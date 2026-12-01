@@ -234,7 +234,7 @@ namespace Vela
     internal sealed class WToc : Control
     {
         readonly string _text;
-        public bool Active;
+        public bool Active = false;
         public Action OnPick;
 
         public WToc(string text)
