@@ -29,6 +29,8 @@ namespace Vela
         static int Main(string[] args)
         {
             string dir = args.Length > 0 ? args[0] : ".";
+            for (int k = 1; k < args.Length; k++)
+                if (args[k] == "light") { ClientPrefs.Set("theme", "light"); T.Apply(true); }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 

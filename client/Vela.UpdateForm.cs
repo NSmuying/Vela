@@ -29,7 +29,7 @@ namespace Vela
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterParent;
             BackColor = T.Bg;
-            Surface = T.Light ? Color.White : Color.FromArgb(34, 39, 51);
+            Surface = T.Light ? Color.FromArgb(218, 225, 240) : Color.FromArgb(30, 38, 56);
             ClientSize = new Size(w, h);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             DoubleBuffered = true;
@@ -82,7 +82,7 @@ namespace Vela
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var b = new SolidBrush(Surface)) g.FillRectangle(b, ClientRectangle);
             using (var pen = new Pen(T.Line)) g.DrawLine(pen, 0, 43, Width, 43);
-            using (var pen2 = new Pen(T.Mix(T.Line, T.Text, 0.10f))) g.DrawRectangle(pen2, 0, 0, Width - 1, Height - 1);
+
             using (var b = new SolidBrush(T.Text)) g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
             using (var b = new SolidBrush(T.Accent2)) g.FillRectangle(b, 8, 15, 3, 14);
         }
