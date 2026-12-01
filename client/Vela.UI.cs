@@ -150,7 +150,7 @@ namespace Vela
             while (c != null)
             {
                 var card = c as Card;
-                if (card != null && card.FillColor.HasValue) return card.FillColor.Value;
+                if (card != null) return card.FillColor.HasValue ? card.FillColor.Value : T.Card;
                 Color bc = c.BackColor;
                 if (bc.A == 255) return bc;
                 c = c.Parent;
