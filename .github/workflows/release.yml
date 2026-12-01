@@ -54,6 +54,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            client/Vela.exe
             dist/Vela-win64.zip
             dist/Vela-server.zip
             dist/SHA256SUMS.txt
