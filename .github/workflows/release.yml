@@ -85,9 +85,8 @@ jobs:
           $pattern = "(?ms)^##\s*" + [regex]::Escape($ver) + ".*?(?=^##\s|\z)"
           $m = [regex]::Match($md, $pattern)
           $body = if ($m.Success) { $m.Value.Trim() } else { "See CHANGELOG.md" }
-          $body += "`r`n`r`n---`r`n`
-Client: download Vela-win64.zip. Server: download Vela-server.zip.`r`n`
-See README.md for setup steps. Checksums are in SHA256SUMS.txt."
+          $foot = "Client: download Vela-win64.zip. Server: download Vela-server.zip. See README.md for setup steps. Checksums are in SHA256SUMS.txt."
+          $body = $body + "`r`n`r`n---`r`n`r`n" + $foot
           [System.IO.File]::WriteAllText("release_notes.md", $body, (New-Object System.Text.UTF8Encoding($false)))
           Write-Host "release notes: $($body.Length) chars"
 
