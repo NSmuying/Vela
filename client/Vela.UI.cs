@@ -1893,7 +1893,7 @@ namespace Vela
                 Location = new Point(18, 330)
             });
 
-            var note = new Card { Bounds = new Rectangle(18, 346, 392, 132), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
+            var note = new Card { Bounds = new Rectangle(18, 334, 392, 144), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
             _noteCard = note;
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {

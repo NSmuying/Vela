@@ -15,6 +15,7 @@ namespace Vela
     internal class MiniForm : Form
     {
         protected string Head = "";
+        protected Color Surface = Color.Empty;
         protected Panel Body;
         Button _close;
 
@@ -28,6 +29,7 @@ namespace Vela
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterParent;
             BackColor = T.Bg;
+            Surface = T.Light ? Color.White : Color.FromArgb(34, 39, 51);
             ClientSize = new Size(w, h);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             DoubleBuffered = true;
@@ -35,7 +37,7 @@ namespace Vela
             _close = new Button();
             _close.FlatStyle = FlatStyle.Flat;
             _close.FlatAppearance.BorderSize = 0;
-            _close.BackColor = T.Bg;
+            _close.BackColor = Surface;
             _close.ForeColor = T.Sub;
             _close.Font = new Font(T.IconFont, 9f);
             _close.Text = "\uE711";
@@ -45,7 +47,7 @@ namespace Vela
             Controls.Add(_close);
 
             Body = new Panel();
-            Body.BackColor = T.Bg;
+            Body.BackColor = Surface;
             Body.Bounds = new Rectangle(0, 44, w, h - 44);
             Controls.Add(Body);
 
@@ -78,8 +80,9 @@ namespace Vela
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var b = new SolidBrush(T.Bg)) g.FillRectangle(b, ClientRectangle);
+            using (var b = new SolidBrush(Surface)) g.FillRectangle(b, ClientRectangle);
             using (var pen = new Pen(T.Line)) g.DrawLine(pen, 0, 43, Width, 43);
+            using (var pen2 = new Pen(T.Mix(T.Line, T.Text, 0.10f))) g.DrawRectangle(pen2, 0, 0, Width - 1, Height - 1);
             using (var b = new SolidBrush(T.Text)) g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
             using (var b = new SolidBrush(T.Accent2)) g.FillRectangle(b, 8, 15, 3, 14);
         }
