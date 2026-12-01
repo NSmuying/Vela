@@ -944,11 +944,20 @@ namespace Vela
             if (_cXferLeft == null) return;
             int lw = Math.Min(430, Math.Max(400, w / 2));
             if (w - lw - 20 < 250) lw = Math.Max(330, w - 270);
-            _cXferLeft.Bounds = new Rectangle(10, 6, lw, Math.Max(360, h - 12));
+            int lcH = Math.Max(360, h - 12);
+            _cXferLeft.Bounds = new Rectangle(10, 6, lw, lcH);
 
             int inner = lw - 36;
-            if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 126, inner, 132);
-            if (_noteCard != null) _noteCard.Bounds = new Rectangle(18, 346, inner, 132);
+            if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 118, inner, 124);
+            if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 252, 112, 32);
+            if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 252, 104, 32);
+            if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 252, 108, 32);
+            if (_noteCard != null)
+            {
+                const int noteTop = 348;
+                int nh = Math.Max(112, lcH - noteTop - 12);
+                _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
+            }
 
             int rx = _cXferLeft.Right + 10;
             int rw = Math.Max(250, w - rx - 10);
@@ -1833,15 +1842,15 @@ namespace Vela
             };
             c.Controls.Add(_dropZone);
 
-            _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 264, 112, 32), Font = T.F(8.8f) };
+            _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 252, 112, 32), Font = T.F(8.8f) };
             _btnPick.Click += delegate { PickFile(); };
             c.Controls.Add(_btnPick);
 
-            _btnPickDir = new Btn { Text = "选择文件夹…", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 264, 104, 32), Font = T.F(8.6f) };
+            _btnPickDir = new Btn { Text = "选择文件夹…", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 252, 104, 32), Font = T.F(8.6f) };
             _btnPickDir.Click += delegate { PickFolder(); };
             c.Controls.Add(_btnPickDir);
 
-            _btnOpenDir = new Btn { Text = "接收目录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(246, 264, 108, 32), Font = T.F(8.6f) };
+            _btnOpenDir = new Btn { Text = "接收目录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(246, 252, 108, 32), Font = T.F(8.6f) };
             _btnOpenDir.Click += delegate { OpenSaveDir(); };
             c.Controls.Add(_btnOpenDir);
 
@@ -1890,10 +1899,10 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(18, 330)
+                Location = new Point(18, 328)
             });
 
-            var note = new Card { Bounds = new Rectangle(18, 334, 392, 144), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
+            var note = new Card { Bounds = new Rectangle(18, 348, 392, 128), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
             _noteCard = note;
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {
@@ -1902,14 +1911,13 @@ namespace Vela
                     "① 发送方上行带宽（家庭宽带 30–100 Mbps）",
                     "② 接收方下行带宽",
                     "③ 经中转时：服务端出网带宽（1–5 Mbps）",
-                    "直连优先；仅当双方均位于 NAT 之后时经中转，",
-                    "此时上限取决于服务端带宽。"
+                    "直连优先；都在 NAT 后走中转，上限即服务器带宽。"
                 };
                 for (int i = 0; i < lines.Length; i++)
                 {
                     using (var f = T.F(8.3f))
                     using (var b = new SolidBrush(i == 0 || i == 1 || i == 2 ? T.Sub : T.Dim))
-                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 56 + i * 13.2f));
+                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 52 + i * 14f));
                 }
             };
             c.Controls.Add(note);
