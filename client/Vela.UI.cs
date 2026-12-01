@@ -19,19 +19,58 @@ namespace Vela
     // ======================================================================== 主题
     static class T
     {
-        public static readonly Color Bg = Color.FromArgb(17, 19, 25);
-        public static readonly Color Nav = Color.FromArgb(21, 24, 32);
-        public static readonly Color Card = Color.FromArgb(28, 32, 43);
-        public static readonly Color Card2 = Color.FromArgb(24, 28, 38);
-        public static readonly Color Line = Color.FromArgb(44, 50, 65);
-        public static readonly Color Text = Color.FromArgb(233, 237, 246);
-        public static readonly Color Sub = Color.FromArgb(138, 148, 168);
-        public static readonly Color Dim = Color.FromArgb(96, 104, 122);
-        public static readonly Color Accent = Color.FromArgb(94, 138, 255);
-        public static readonly Color Accent2 = Color.FromArgb(158, 108, 255);
-        public static readonly Color Ok = Color.FromArgb(66, 200, 145);
-        public static readonly Color Warn = Color.FromArgb(245, 183, 78);
-        public static readonly Color Bad = Color.FromArgb(240, 104, 116);
+        public static bool Light;
+        public static Color Bg, Nav, Card, Card2, Line, Text, Sub, Dim;
+        public static Color Accent, Accent2, Ok, Warn, Bad, Soft, Hover, Input, CapHover, CapClose;
+
+        static T() { Apply(false); }
+
+        public static void Apply(bool light)
+        {
+            Light = light;
+            if (light)
+            {
+                Bg = Color.FromArgb(243, 245, 250);
+                Nav = Color.FromArgb(255, 255, 255);
+                Card = Color.FromArgb(255, 255, 255);
+                Card2 = Color.FromArgb(240, 243, 249);
+                Line = Color.FromArgb(219, 224, 234);
+                Text = Color.FromArgb(26, 30, 40);
+                Sub = Color.FromArgb(90, 99, 117);
+                Dim = Color.FromArgb(142, 150, 168);
+                Accent = Color.FromArgb(76, 118, 240);
+                Accent2 = Color.FromArgb(140, 94, 246);
+                Ok = Color.FromArgb(30, 158, 108);
+                Warn = Color.FromArgb(190, 128, 16);
+                Bad = Color.FromArgb(212, 72, 86);
+                Soft = Color.FromArgb(236, 239, 246);
+                Hover = Color.FromArgb(228, 233, 243);
+                Input = Color.FromArgb(247, 249, 253);
+                CapHover = Color.FromArgb(228, 232, 242);
+                CapClose = Color.FromArgb(196, 43, 28);
+            }
+            else
+            {
+                Bg = Color.FromArgb(17, 19, 25);
+                Nav = Color.FromArgb(21, 24, 32);
+                Card = Color.FromArgb(28, 32, 43);
+                Card2 = Color.FromArgb(24, 28, 38);
+                Line = Color.FromArgb(44, 50, 65);
+                Text = Color.FromArgb(233, 237, 246);
+                Sub = Color.FromArgb(138, 148, 168);
+                Dim = Color.FromArgb(96, 104, 122);
+                Accent = Color.FromArgb(94, 138, 255);
+                Accent2 = Color.FromArgb(158, 108, 255);
+                Ok = Color.FromArgb(66, 200, 145);
+                Warn = Color.FromArgb(245, 183, 78);
+                Bad = Color.FromArgb(240, 104, 116);
+                Soft = Color.FromArgb(36, 41, 54);
+                Hover = Color.FromArgb(28, 32, 43);
+                Input = Color.FromArgb(24, 28, 38);
+                CapHover = Color.FromArgb(40, 45, 58);
+                CapClose = Color.FromArgb(196, 43, 28);
+            }
+        }
 
         public const string UiFont = "Microsoft YaHei UI";
         public const string IconFont = "Segoe MDL2 Assets";
@@ -45,7 +84,7 @@ namespace Vela
         {
             var p = new GraphicsPath();
             if (rad <= 0) { p.AddRectangle(r); return p; }
-            int d = rad * 2;
+            int d = Math.Min(rad * 2, Math.Min(r.Width, r.Height));
             p.AddArc(r.X, r.Y, d, d, 180, 90);
             p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
             p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
@@ -74,6 +113,15 @@ namespace Vela
             using (var path = Round(r, rad))
             using (var p = new Pen(c, 1f)) g.DrawPath(p, path);
         }
+
+        public static Color Mix(Color a, Color b, float t)
+        {
+            t = Math.Max(0f, Math.Min(1f, t));
+            return Color.FromArgb(
+                (int)(a.R + (b.R - a.R) * t),
+                (int)(a.G + (b.G - a.G) * t),
+                (int)(a.B + (b.B - a.B) * t));
+        }
     }
 
     // ======================================================================== 卡片
@@ -84,6 +132,7 @@ namespace Vela
         public string Hint = "";
         public Color? FillColor;
         public Color? BorderColor;
+        public Color Back = T.Bg;   // 圆角外的底色，子卡片要设成父容器的颜色
 
         public Card()
         {
@@ -94,7 +143,7 @@ namespace Vela
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            e.Graphics.Clear(BackColor);
+            e.Graphics.Clear(Back);
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             T.Fill(e.Graphics, r, Radius, FillColor.HasValue ? FillColor.Value : T.Card);
             T.Stroke(e.Graphics, r, Radius, BorderColor.HasValue ? BorderColor.Value : T.Line);
@@ -117,66 +166,139 @@ namespace Vela
     // ======================================================================== 按钮
     class Btn : Control
     {
-        public enum Style { Primary, Ghost, Soft, Danger }
+        public enum Style { Primary, Ghost, Soft, Danger, Caption }
+
         public Style Kind = Style.Primary;
+        public int Radius = 10;
+        public Color Back = T.Card;     // 圆角外的底色，用来贴合父容器的背景
+        public bool Toggled;            // 分段按钮里的“当前选中”
+        public bool Busy;               // 忙碌态：显示转圈
+        public string BusyText = "";
+
         bool _hot, _down;
+        float _press;                   // 0..1 按下深度（弹性用）
+
+        System.Windows.Forms.Timer _anim;
 
         public Btn()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent;
+                     ControlStyles.UserPaint, true);
             Cursor = Cursors.Hand;
             Font = T.FB(9.5f);
             Height = 34;
         }
 
         protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { _hot = false; _down = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { _down = true; Invalidate(); base.OnMouseDown(e); }
-        protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hot = false; _down = false; Anim(0f); Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            _down = true; Anim(1f); Invalidate(); base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            _down = false; Anim(0f); Invalidate(); base.OnMouseUp(e);
+        }
+
+        void Anim(float target)
+        {
+            if (target > _press) { _press = target; return; }
+            if (_anim != null) return;
+            _anim = new System.Windows.Forms.Timer { Interval = 16 };
+            _anim.Tick += delegate
+            {
+                _press -= 0.22f;
+                if (_press <= 0f) { _press = 0f; _anim.Stop(); _anim.Dispose(); _anim = null; }
+                Invalidate();
+            };
+            _anim.Start();
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            var r = new Rectangle(0, 0, Width - 1, Height - 1);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Back);
+
+            int inset = (int)Math.Round(_press * 1.2);
+            var r = new Rectangle(inset, inset, Width - 1 - inset * 2, Height - 1 - inset * 2);
+            if (r.Width < 2 || r.Height < 2) return;
+
+            if (Kind == Style.Caption)
+            {
+                PaintCaption(g, r);
+                return;
+            }
+
             bool on = Enabled;
-            Color c1, c2, txt = Color.White;
+            Color fill, text = Color.White;
 
             switch (Kind)
             {
                 case Style.Primary:
-                    c1 = on ? T.Accent : Color.FromArgb(52, 58, 74);
-                    c2 = on ? T.Accent2 : Color.FromArgb(52, 58, 74);
-                    if (_hot && on) { c1 = Light(c1, 18); c2 = Light(c2, 18); }
-                    if (_down && on) { c1 = Light(c1, -14); c2 = Light(c2, -14); }
-                    T.FillGrad(g, r, 10, c1, c2);
+                {
+                    Color c1 = on ? T.Accent : T.Soft;
+                    Color c2 = on ? T.Accent2 : T.Soft;
+                    if (!_down && _hot && on) { c1 = T.Mix(c1, Color.White, 0.16f); c2 = T.Mix(c2, Color.White, 0.16f); }
+                    if (_down && on) { c1 = T.Mix(c1, Color.Black, 0.18f); c2 = T.Mix(c2, Color.Black, 0.18f); }
+                    T.FillGrad(g, r, Radius, c1, c2);
+                    text = on ? Color.White : T.Dim;
                     break;
+                }
                 case Style.Danger:
-                    T.Fill(g, r, 10, _hot && on ? Color.FromArgb(196, 76, 92) : Color.FromArgb(78, 40, 48));
-                    txt = on ? Color.FromArgb(255, 205, 210) : T.Dim;
-                    T.Stroke(g, r, 10, Color.FromArgb(120, 62, 74));
+                    T.Fill(g, r, Radius, _down ? T.Mix(T.Bad, Color.Black, 0.3f) : (_hot ? T.Bad : T.Soft));
+                    text = _hot || _down ? Color.White : T.Mix(T.Bad, T.Text, 0.3f);
                     break;
                 case Style.Ghost:
-                    T.Fill(g, r, 10, _hot && on ? T.Card : Color.Transparent);
-                    T.Stroke(g, r, 10, T.Line);
-                    txt = on ? T.Text : T.Dim;
+                    T.Fill(g, r, Radius, _down ? T.Hover : (_hot ? T.Hover : Color.Transparent));
+                    T.Stroke(g, r, Radius, Toggled ? T.Accent : T.Line);
+                    text = on ? T.Text : T.Dim;
                     break;
                 default: // Soft
-                    T.Fill(g, r, 10, _hot && on ? T.Card2 : Color.FromArgb(36, 41, 54));
-                    txt = on ? T.Text : T.Dim;
+                    T.Fill(g, r, Radius, _down ? T.Mix(T.Soft, Color.Black, 0.18f) : (_hot ? T.Hover : T.Soft));
+                    text = on ? T.Text : T.Dim;
                     break;
             }
 
-            TextRenderer.DrawText(g, Text, Font, r, txt, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            int textLeft = r.X;
+            if (Busy)
+            {
+                PaintSpinner(g, new Rectangle(r.X + 8, r.Y + r.Height / 2 - 6, 12, 12), T.Light ? T.Accent : Color.White);
+                textLeft += 22;
+            }
+
+            string label = Busy && BusyText.Length > 0 ? BusyText : Text;
+            var tr = new Rectangle(textLeft, r.Y, Math.Max(2, r.Right - textLeft), r.Height);
+            TextRenderer.DrawText(g, label, Font, tr, text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
-        static Color Light(Color c, int d)
+        void PaintCaption(Graphics g, Rectangle r)
         {
-            return Color.FromArgb(
-                Math.Max(0, Math.Min(255, c.R + d)),
-                Math.Max(0, Math.Min(255, c.G + d)),
-                Math.Max(0, Math.Min(255, c.B + d)));
+            bool close = Text == "\uE8BB";
+            Color bg = close ? (_hot ? T.CapClose : Color.Transparent)
+                             : (_down ? T.Mix(T.CapHover, Color.Black, 0.06f) : (_hot ? T.CapHover : Color.Transparent));
+            if (bg.A != 0) using (var b = new SolidBrush(bg)) g.FillRectangle(b, r);
+
+            Color fg = close && _hot ? Color.White : T.Text;
+            using (var f = T.Ico(close ? 10.5f : 11.5f))
+            using (var b = new SolidBrush(fg))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                g.DrawString(Text, f, b, new RectangleF(r.X, r.Y + 1, r.Width, r.Height), sf);
+            }
+        }
+
+        void PaintSpinner(Graphics g, Rectangle b, Color c)
+        {
+            using (var p = new Pen(Color.FromArgb(70, c), 2f))
+                g.DrawEllipse(p, b);
+            float a = (Environment.TickCount % 900) / 900f * 360f;
+            using (var p = new Pen(c, 2f))
+                g.DrawArc(p, b, a, 100f);
         }
     }
 
@@ -205,7 +327,7 @@ namespace Vela
             if (Selected || _hot)
             {
                 var bar = new Rectangle(0, 0, Width - 1, Height - 1);
-                T.Fill(g, bar, 12, Selected ? Color.FromArgb(40, 46, 62) : Color.FromArgb(31, 35, 46));
+                T.Fill(g, bar, 12, Selected ? (T.Light ? T.Soft : Color.FromArgb(40, 46, 62)) : (T.Light ? T.Hover : Color.FromArgb(31, 35, 46)));
                 if (Selected)
                 {
                     T.Fill(g, new Rectangle(-6, Height / 2 - 12, 6, 24), 3, T.Accent);
@@ -232,6 +354,9 @@ namespace Vela
     class Head : Control
     {
         bool _hot;
+        float _phase;
+        System.Windows.Forms.Timer _anim;
+
         public Head()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -241,32 +366,57 @@ namespace Vela
             Cursor = Cursors.Hand;
         }
 
-        protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hot = true;
+            if (_anim == null)
+            {
+                _anim = new System.Windows.Forms.Timer { Interval = 50 };
+                _anim.Tick += delegate { _phase += 0.06f; if (_phase > 1f) _phase -= 1f; Invalidate(); };
+            }
+            _anim.Start();
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hot = false;
+            if (_anim != null) _anim.Stop();
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
             var r = new Rectangle(0, 0, Math.Max(1, Width), Height);
             using (var br = new LinearGradientBrush(r, T.Text, _hot ? T.Accent2 : Color.FromArgb(150, 158, 108, 255), 0f))
             using (var sf = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
             {
                 g.DrawString(Text, Font, br, r, sf);
             }
-            if (_hot)
+
+            if (!_hot) return;
+
+            int tw = TextRenderer.MeasureText(Text, Font).Width;
+            int x0 = 2, x1 = Math.Min(Width - 2, x0 + tw);
+            int y = Height - 3;
+            for (int i = 0; i < 5; i++)
             {
-                var w = Math.Min(r.Width, (int)Math.Max(60, Width * 0.42));
-                using (var p = new LinearGradientBrush(new Rectangle(0, 0, 2, 1), T.Accent, Color.Transparent, 0f))
-                using (var pen = new Pen(T.Accent, 2))
-                    g.DrawLine(pen, 1, Height - 2, w, Height - 2);
+                float t = _phase + i * 0.18f;
+                t = t - (float)Math.Floor(t);
+                int x = x0 + (int)((x1 - x0) * t);
+                int a = (int)(140 * Math.Sin(Math.PI * t));
+                using (var b = new SolidBrush(Color.FromArgb(Math.Max(0, a), T.Accent)))
+                    g.FillEllipse(b, x - 2, y - 2, 4, 4);
             }
         }
     }
 
-
-    // ======================================================================== 传输列表（自绘）
     class TxList : Panel
     {
         static Font _fName = T.FB(9f);
@@ -448,6 +598,8 @@ namespace Vela
         Label _lblLogEmpty;
         Label _lblDiagEmpty;
         Btn[] _segBtns = new Btn[4];
+        Btn _btnTheme;
+        System.Windows.Forms.Timer _spin;
         TextBox _tbFind;
         Btn _btnLogSave, _btnLogClear, _btnLogReport;
         readonly List<string> _logAll = new List<string>();
@@ -460,6 +612,7 @@ namespace Vela
 
         public MainForm()
         {
+            T.Apply(ClientPrefs.Get("theme", "dark") == "light");
             Text = Brand.Name;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -468,6 +621,11 @@ namespace Vela
             AutoScaleMode = AutoScaleMode.None;
             BackColor = T.Bg;
             DoubleBuffered = true;
+            Paint += delegate (object s0, PaintEventArgs e0)
+            {
+                using (var p = new Pen(T.Line))
+                    e0.Graphics.DrawRectangle(p, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+            };
             Font = T.F(9f);
             KeyPreview = true;
             try { Icon = null; } catch (Exception) { }
@@ -489,6 +647,16 @@ namespace Vela
             _logTimer.Tick += delegate { FlushLog(); };
             _logTimer.Start();
 
+            _spin = new System.Windows.Forms.Timer();
+            _spin.Interval = 90;
+            _spin.Tick += delegate
+            {
+                if (_btnUpdate != null && _btnUpdate.Busy) _btnUpdate.Invalidate();
+                if (_btnRescan != null && _btnRescan.Busy) _btnRescan.Invalidate();
+                if (_btnDiag != null && _btnDiag.Busy) _btnDiag.Invalidate();
+            };
+            _spin.Start();
+
             _ui = new System.Windows.Forms.Timer();
             _ui.Interval = 1000;
             _ui.Tick += delegate { RefreshPeers(); RefreshStatus(); };
@@ -509,6 +677,53 @@ namespace Vela
                 FitToScreen();
             };
             FormClosing += OnFormClosing;
+        }
+
+        // ------------------------------------------------------------ 主题切换
+        void ApplyTheme(bool light)
+        {
+            if (T.Light == light) return;
+            T.Apply(light);
+            ClientPrefs.Set("theme", light ? "light" : "dark");
+            RebuildUi();
+        }
+
+        void RebuildUi()
+        {
+            string vServer = _tbServer != null ? _tbServer.Text : "";
+            string vGroup = _tbGroup != null ? _tbGroup.Text : "";
+            string vPass = _tbPass != null ? _tbPass.Text : "";
+            string vVip = _tbVip != null ? _tbVip.Text : "";
+            string vPort = _tbPort != null ? _tbPort.Text : "";
+
+            SuspendLayout();
+            var old = new Control[Controls.Count];
+            Controls.CopyTo(old, 0);
+            Controls.Clear();
+            for (int i = 0; i < old.Length; i++)
+            {
+                try { old[i].Dispose(); } catch (Exception) { }
+            }
+
+            _winGroup = null; _btnTheme = null; _pages = null; _navs = null;
+            BackColor = T.Bg;
+
+            BuildTitleBar();
+            BuildNav();
+            BuildStatusBar();
+            BuildPages();
+
+            if (_tbServer != null) _tbServer.Text = vServer;
+            if (_tbGroup != null) _tbGroup.Text = vGroup;
+            if (_tbPass != null) _tbPass.Text = vPass;
+            if (_tbVip != null) _tbVip.Text = vVip;
+            if (_tbPort != null) _tbPort.Text = vPort;
+
+            LayoutAll();
+            Navigate(_page);
+            ResumeLayout(true);
+            Invalidate(true);
+            RefreshPeers();
         }
 
         // ------------------------------------------------------------ 自适应布局
@@ -548,11 +763,12 @@ namespace Vela
         {
             if (_winGroup != null)
             {
-                _winGroup.Left = w - _winGroup.Width - 8;
+                _winGroup.Left = w - _winGroup.Width - 4;
                 _winGroup.Top = 8;
             }
             if (_btnUpdate != null && _winGroup != null)
-                _btnUpdate.Left = _winGroup.Left - _btnUpdate.Width - 10;
+                _btnUpdate.Left = _winGroup.Left - _btnUpdate.Width - 12;
+            if (_btnTheme != null) _btnTheme.Left = _btnUpdate.Left - _btnTheme.Width - 8;
         }
 
         void Fill(Card c, int w, int h)
@@ -721,7 +937,7 @@ namespace Vela
                 _maxed = false;
                 Bounds = _restoreBounds;
             }
-            if (_btnMax != null) _btnMax.Text = _maxed ? "❐" : "□";
+            if (_btnMax != null) _btnMax.Text = _maxed ? "\uE923" : "\uE922";
             LayoutAll();
         }
 
@@ -764,6 +980,16 @@ namespace Vela
         {
             var bar = new Panel { Bounds = new Rectangle(0, 0, W, BarH), BackColor = T.Bg };
             _bar = bar;
+            bar.Paint += delegate (object s0, PaintEventArgs e0)
+            {
+                var g = e0.Graphics;
+                using (var p = new Pen(T.Line)) g.DrawLine(p, 0, BarH - 1, bar.Width, BarH - 1);
+                var r = new Rectangle(0, BarH - 1, bar.Width, 1);
+                using (var b = new LinearGradientBrush(r,
+                    Color.FromArgb(T.Light ? 120 : 150, T.Accent),
+                    Color.FromArgb(0, T.Accent), LinearGradientMode.Horizontal))
+                    g.FillRectangle(b, r);
+            };
             bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
             Controls.Add(bar);
 
@@ -822,28 +1048,41 @@ namespace Vela
                 WrapContents = false,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                BackColor = Color.Transparent,
-                Location = new Point(W - 122, 8),
+                BackColor = T.Bg,
+                Location = new Point(W - 166, 7),
                 Margin = new Padding(0),
                 Padding = new Padding(0)
             };
             bar.Controls.Add(_winGroup);
 
-            _btnMin = new Btn { Text = "—", Kind = Btn.Style.Ghost, Size = new Size(32, 26), Margin = new Padding(3, 2, 3, 2), Font = T.F(9f) };
+            _btnMin = new Btn { Text = "\uE921", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 0, Back = T.Bg };
             _btnMin.Click += delegate { WindowState = FormWindowState.Minimized; };
             _winGroup.Controls.Add(_btnMin);
 
-            _btnMax = new Btn { Text = "□", Kind = Btn.Style.Ghost, Size = new Size(32, 26), Margin = new Padding(3, 2, 3, 2), Font = T.F(9f) };
+            _btnMax = new Btn { Text = "\uE922", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 0, Back = T.Bg };
             _btnMax.Click += delegate { ToggleMax(); };
             _winGroup.Controls.Add(_btnMax);
 
-            _btnClose = new Btn { Text = "✕", Kind = Btn.Style.Ghost, Size = new Size(32, 26), Margin = new Padding(3, 2, 3, 2), Font = T.F(9f) };
+            _btnClose = new Btn { Text = "\uE8BB", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 0, Back = T.Bg };
             _btnClose.Click += delegate { Close(); };
             _winGroup.Controls.Add(_btnClose);
 
-            _btnUpdate = new Btn { Text = "检查更新", Kind = Btn.Style.Soft, Size = new Size(88, 26), Location = new Point(W - 222, 9), Font = T.F(8.5f) };
+            _btnUpdate = new Btn { Text = "检查更新", BusyText = "检查中", Kind = Btn.Style.Soft, Size = new Size(92, 28), Location = new Point(W - 266, 9), Font = T.F(8.5f), Back = T.Bg };
             _btnUpdate.Click += delegate { CheckUpdate(true); };
             bar.Controls.Add(_btnUpdate);
+
+            _btnTheme = new Btn
+            {
+                Text = "\uE706",
+                Kind = Btn.Style.Ghost,
+                Size = new Size(32, 28),
+                Location = new Point(W - 306, 9),
+                Font = T.Ico(10f),
+                Back = T.Bg,
+                Radius = 8
+            };
+            _btnTheme.Click += delegate { ApplyTheme(!T.Light); };
+            bar.Controls.Add(_btnTheme);
         }
 
         // ------------------------------------------------------------ 导航
@@ -968,8 +1207,26 @@ namespace Vela
             _lblDrvState = Big(host, c3, 18, 52);
             _lblDrvDetail = Small(host, c3, 18, 78, 214);
 
-            _btnRescan = new Btn { Text = "重新检测", Kind = Btn.Style.Soft, Bounds = new Rectangle(688, 2, 92, 28) };
-            _btnRescan.Click += delegate { Rescan(); };
+            _btnRescan = new Btn { Text = "重新检测", BusyText = "检测中", Kind = Btn.Style.Soft, Bounds = new Rectangle(688, 2, 92, 40), Back = T.Bg };
+            _btnRescan.Click += delegate
+            {
+                _btnRescan.Busy = true;
+                _btnRescan.BusyText = "检测中";
+                _btnRescan.Invalidate();
+                Rescan();
+                var t = new System.Windows.Forms.Timer { Interval = 700 };
+                t.Tick += delegate
+                {
+                    t.Stop(); t.Dispose();
+                    if (_btnRescan != null)
+                    {
+                        _btnRescan.Busy = false;
+                        _btnRescan.Text = "重新检测";
+                        _btnRescan.Invalidate();
+                    }
+                };
+                t.Start();
+            };
             host.Controls.Add(_btnRescan);
 
             var c4 = NewCard(10, 208, 774, 140, "约三分钟完成", "首次使用请按下列顺序操作");
@@ -1194,7 +1451,8 @@ namespace Vela
                 Bounds = new Rectangle(x, y, w, 40),
                 Radius = 10,
                 FillColor = T.Card2,
-                BorderColor = T.Line
+                BorderColor = T.Line,
+                Back = T.Card
             };
             parent.Controls.Add(box);
 
@@ -1246,7 +1504,7 @@ namespace Vela
             _peerBar = new Panel { Bounds = new Rectangle(18, 88, 392, 32), BackColor = Color.Transparent };
             c.Controls.Add(_peerBar);
 
-            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14 };
+            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14, Back = T.Card };
             _dropZone.AllowDrop = true;
             _dropZone.Paint += delegate (object s2, PaintEventArgs e2)
             {
@@ -1327,6 +1585,7 @@ namespace Vela
                 {
                     Text = lims[i],
                     Kind = i == 0 ? Btn.Style.Soft : Btn.Style.Ghost,
+                    Toggled = i == 0,
                     Bounds = new Rectangle(52 + i * 82, 300, 76, 26),
                     Font = T.F(8.2f)
                 };
@@ -1334,7 +1593,11 @@ namespace Vela
                 {
                     _hub.LimitKBps = limVal[idx];
                     for (int k = 0; k < _limBtns.Length; k++)
+                    {
                         _limBtns[k].Kind = k == idx ? Btn.Style.Soft : Btn.Style.Ghost;
+                        _limBtns[k].Toggled = k == idx;
+                        _limBtns[k].Invalidate();
+                    }
                     AppendLog("INFO", "发送限速 = " + (limVal[idx] == 0 ? "不限" : lims[idx]));
                 };
                 _limBtns[i] = b;
@@ -1617,7 +1880,7 @@ namespace Vela
             {
                 Bounds = new Rectangle(18, 104, 738, 380),
                 BorderStyle = BorderStyle.None,
-                BackColor = Color.FromArgb(15, 18, 24),
+                BackColor = T.Input,
                 ForeColor = T.Sub,
                 Font = new Font(T.MonoFont, 9.5f),
                 ReadOnly = true,
@@ -1637,7 +1900,7 @@ namespace Vela
                        "每项均标注 [ OK ] 或 [FAIL]，并给出失败原因。",
                 Font = T.F(9.2f),
                 ForeColor = T.Dim,
-                BackColor = Color.FromArgb(15, 18, 24),
+                BackColor = T.Input,
                 AutoSize = false,
                 Bounds = new Rectangle(28, 110, 724, 214)
             };
@@ -1743,7 +2006,7 @@ namespace Vela
             {
                 Bounds = new Rectangle(18, 96, 738, 388),
                 BorderStyle = BorderStyle.None,
-                BackColor = Color.FromArgb(15, 18, 24),
+                BackColor = T.Input,
                 ForeColor = T.Sub,
                 Font = new Font(T.MonoFont, 9f),
                 ReadOnly = true,
@@ -1759,7 +2022,7 @@ namespace Vela
                        "   · 回声超时：服务端未转发，或被防火墙拦截",
                 Font = T.F(8.8f),
                 ForeColor = T.Dim,
-                BackColor = Color.FromArgb(15, 18, 24),
+                BackColor = T.Input,
                 AutoSize = false,
                 Bounds = new Rectangle(28, 104, 640, 80)
             };
@@ -1869,13 +2132,14 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.0.2" };
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.1.0" };
             _cAboutBottom = c2;
             host.Controls.Add(c2);
 
             var notes = new[]
             {
-                "1.0.2   界面按区块自适应，支持拖动边框调整大小、最大化，修复高缩放比例下文字重叠",
+                "1.1.0   深浅色主题、按钮按下反馈与弹性、加载转圈、Windows 风格标题栏、圆角贴合背景",
+                    "1.0.2   界面按区块自适应，支持拖动边框调整大小、最大化，修复高缩放比例下文字重叠",
                     "1.0.1   更新弹窗（稍后提醒 / 本版本不再提醒）、历史版本留存与一键回退、长时间运行稳健性修复",
                 "1.0.0   首个正式版：虚拟网局域网组网、文件互传（队列/续传/限速）、自检、上报、自动更新",
                 "0.9.0   界面重构：左侧导航、卡片式布局、状态栏、日志筛选、悬停反馈",
@@ -2152,6 +2416,9 @@ namespace Vela
             _tbDiag.Clear();
             if (_lblDiagEmpty != null) _lblDiagEmpty.Visible = false;
             _btnDiag.Enabled = false;
+            _btnDiag.Busy = true;
+            _btnDiag.BusyText = "自检中";
+            _btnDiag.Invalidate();
             _lblDiagHint.Text = "正在执行自检，预计 5–10 秒…";
             AppendDiag("[ INFO ] 开始自检，请确保服务器地址填写正确", T.Sub);
 
@@ -2181,6 +2448,9 @@ namespace Vela
                 {
                     if (report.Length > 0) AppendDiag("\n" + report, T.Text);
                     _btnDiag.Enabled = true;
+                    _btnDiag.Busy = false;
+                    _btnDiag.Text = "开始自检";
+                    _btnDiag.Invalidate();
                     _busy = false;
                     _lblDiagHint.Text = "自检完成。红色那一行就是问题所在，可以“保存报告”。";
                 });
@@ -2254,6 +2524,7 @@ namespace Vela
             {
                 if (_segBtns[i] == null) continue;
                 _segBtns[i].Kind = i == idx ? Btn.Style.Soft : Btn.Style.Ghost;
+                _segBtns[i].Toggled = i == idx;
                 _segBtns[i].Invalidate();
             }
             FlushLog();
@@ -2448,7 +2719,9 @@ namespace Vela
         void CheckUpdate(bool manual)
         {
             _btnUpdate.Enabled = false;
-            _btnUpdate.Text = "检查中";
+            _btnUpdate.Busy = true;
+            _btnUpdate.BusyText = "检查中";
+            _btnUpdate.Invalidate();
             var t = new Thread(delegate ()
             {
                 UpdateInfo info = null;
@@ -2458,7 +2731,9 @@ namespace Vela
                 Safe(delegate
                 {
                     _btnUpdate.Enabled = true;
+                    _btnUpdate.Busy = false;
                     _btnUpdate.Text = "检查更新";
+                    _btnUpdate.Invalidate();
                     if (info == null)
                     {
                         if (manual) MessageBox.Show(this, "检查更新失败：\n" + err + "\n\n（可能是网络不通，或更新地址还没配置）", "检查更新");

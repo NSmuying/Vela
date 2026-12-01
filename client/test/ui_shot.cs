@@ -25,6 +25,13 @@ namespace Vela
             string outDir = args.Length > 0 ? args[0] : "shots";
             Directory.CreateDirectory(outDir);
             Environment.SetEnvironmentVariable("VELA_NO_TRAY", "1");
+            bool themeSet = false;
+            for (int k = 1; k < args.Length; k++)
+            {
+                if (args[k] == "light") { ClientPrefs.Set("theme", "light"); themeSet = true; }
+                if (args[k] == "dark") { ClientPrefs.Set("theme", "dark"); themeSet = true; }
+            }
+            if (!themeSet) ClientPrefs.Set("theme", "dark");
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
