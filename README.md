@@ -303,6 +303,16 @@ python3 manage-groups.py list --conf /opt/vela/groups.conf
 
 服务端日志可以对照：`+ join group=Rolinn …` 与 `+ join group=GroupB …` 会分别出现，成员推送也各自独立。
 
+#### 容量与限制
+
+| 项目 | 上限 |
+|---|---|
+| 单个组同时在线 | 32 人（`MAX_PEERS = 32`） |
+| 组数 | 不限制，受内存与带宽约束 |
+| 组空闲成员超时 | 60 秒无报文自动移出成员表（`PEER_TTL = 60`），重连即可 |
+
+如果某一批人超过 32 人，把它拆成两个组（例如 `GroupB1` / `GroupB2`），客户端配置完全一样，只是组名不同。
+
 ---
 
 ### C. 三条最常遇到的坑
