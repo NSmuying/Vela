@@ -572,7 +572,7 @@ namespace Vela
     public class MainForm : Form
     {
         const int W = 900, H = 588;
-        const int NavW = 88, BarH = 46, StatusH = 34;
+        const int NavW = 88, BarH = 46, StatusH = 34, EdgeMargin = 6;
 
         Link _link = new Link();
         Cfg _cfg = new Cfg();
@@ -855,17 +855,22 @@ namespace Vela
         {
             if (_pages == null || _pages.Length < 6) return;
             int w = ClientSize.Width, h = ClientSize.Height;
-            int contentW = Math.Max(320, w - NavW - 16);
-            int contentH = Math.Max(280, h - BarH - StatusH - 12);
 
-            if (_bar != null) _bar.Width = w;
-            if (_navStrip != null) _navStrip.Height = h - BarH - StatusH;
+            // 四周留出 M 像素的空白带：子控件铺满窗口时 Windows 只会把
+            // WM_NCHITTEST 发给子控件，窗体收不到，四边与四角就拖不动。
+            int M = EdgeMargin;
+            int bw = w - M * 2, bh = h - M * 2;
+            int contentW = Math.Max(320, bw - NavW - 16);
+            int contentH = Math.Max(280, bh - BarH - StatusH - 12);
+
+            if (_bar != null) _bar.Bounds = new Rectangle(M, M, bw, BarH);
+            if (_navStrip != null) _navStrip.Bounds = new Rectangle(M, M + BarH, NavW, bh - BarH - StatusH);
             if (_foot != null && _navStrip != null) _foot.Top = _navStrip.Height - 26;
-            if (_status != null) { _status.Top = h - StatusH; _status.Width = w; }
-            LayTitleBar(w);
+            if (_status != null) _status.Bounds = new Rectangle(M, h - M - StatusH, bw, StatusH);
+            LayTitleBar(_bar != null ? _bar.Width : bw);
 
             for (int i = 0; i < _pages.Length; i++)
-                _pages[i].Bounds = new Rectangle(NavW + 8, BarH + 6, contentW, contentH);
+                _pages[i].Bounds = new Rectangle(M + NavW + 8, M + BarH + 6, contentW, contentH);
 
             ApplyWindowRegion();
             LayHome(contentW, contentH);
@@ -1037,6 +1042,8 @@ namespace Vela
 
         void OnFormClosing(object sender, FormClosingEventArgs e)
         {
+            SaveCfgFromUi();
+
             bool automated = Environment.GetEnvironmentVariable("VELA_NO_TRAY") == "1";
             if (_reallyExit || automated || e.CloseReason != CloseReason.UserClosing)
             {
@@ -3033,6 +3040,24 @@ namespace Vela
         void SaveCfg()
         {
             try { _cfg.Save(_cfgPath); } catch (Exception) { }
+        }
+
+        // 把界面上的参数写回配置：连接前、退出前、切到后台前都会调用
+        void SaveCfgFromUi()
+        {
+            try
+            {
+                if (_tbServer == null || _tbGroup == null) return;
+                _cfg.Server = _tbServer.Text.Trim();
+                _cfg.Group = _tbGroup.Text.Trim();
+                _cfg.Password = _tbPass.Text;
+                _cfg.Vip = _tbVip.Text.Trim();
+                int p;
+                _cfg.LocalPort = int.TryParse(_tbPort.Text.Trim(), out p) ? p : 0;
+                _cfg.ForceRelay = _cbRelay.Checked;
+                SaveCfg();
+            }
+            catch (Exception) { }
         }
 
         // ============================================================ 杂项
