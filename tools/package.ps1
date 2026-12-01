@@ -64,8 +64,9 @@ Copy-Item (Join-Path $client 'driver\tap-windows-9.21.2.exe') (Join-Path $work '
 New-Item -ItemType Directory -Force (Join-Path $work 'tools') | Out-Null
 Copy-Item (Join-Path $client 'tools\安装虚拟网卡.bat') (Join-Path $work 'tools\') -Force
 Copy-Item (Join-Path $client 'tools\安装虚拟网卡.ps1') (Join-Path $work 'tools\') -Force
+Copy-Item (Join-Path $root 'tools\download.ps1') (Join-Path $work 'tools\') -Force
 New-Item -ItemType Directory -Force (Join-Path $work 'docs') | Out-Null
-foreach ($n in @('客户端使用说明.md', '安全与杀软误报说明.md', '服务端部署说明.md')) {
+foreach ($n in @('客户端使用说明.md', '安全与杀软误报说明.md', '服务端部署说明.md', '测试验收清单.md')) {
     $src = Join-Path $docs $n
     if (Test-Path $src) { Copy-Item $src (Join-Path $work 'docs\') -Force }
 }
@@ -87,7 +88,13 @@ Vela 客户端 $Version — 快速部署说明
     方式一：启动 Vela.exe，进入「首页」，查看「虚拟网卡」卡片；显示「已就绪」即已具备。
     方式二：执行 tools\安装虚拟网卡.bat；脚本会先检测，已安装则直接退出，不会重复安装。
 
-三、启动客户端
+三、用命令行获取（可选）
+    已发布版本可用脚本自动下载、校验并解压：
+        powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Unzip
+    也可直接用 curl 下载最新客户端包：
+        curl -fL -o Vela-win64.zip https://github.com/NSmuying/Vela/releases/latest/download/Vela-win64.zip
+
+四、启动客户端
     运行 Vela.exe。若「首页」的「运行权限」显示为限制状态，点击「以管理员重启」。
 
 四、配置连接参数
@@ -123,7 +130,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # ---------- 3. 生成服务端包 ----------
 $workSrv = Join-Path $dist 'work-server'
 New-Item -ItemType Directory -Force $workSrv | Out-Null
-foreach ($f in @('vela_server.py', 'selftest.py', 'deploy.sh', 'install-windows.ps1', 'groups.conf.example')) {
+foreach ($f in @('vela_server.py', 'selftest.py', 'deploy.sh', 'get-server.sh', 'install-windows.ps1', 'groups.conf.example')) {
     Copy-Item (Join-Path $server $f) (Join-Path $workSrv $f) -Force
 }
 New-Item -ItemType Directory -Force (Join-Path $workSrv 'docs') | Out-Null
@@ -137,6 +144,9 @@ Vela 服务端 $srvVer — 部署说明
 一、Linux 部署（Ubuntu / Debian / CentOS / Rocky / AlmaLinux / 统信 / 麒麟）
     cd server
     sudo bash deploy.sh --port 9528 --group "组名:密码"
+
+  也可用一条命令直接从 Release 下载并安装（无需先手动上传）：
+     curl -fsSL https://raw.githubusercontent.com/NSmuying/Vela/main/server/get-server.sh | sudo bash -s -- /opt/vela 9528 "组名:密码"
 
 二、Windows 部署
     1. 安装 Python 3.6 及以上版本，安装时勾选 Add Python to PATH

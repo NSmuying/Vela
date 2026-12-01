@@ -40,6 +40,42 @@ Vela 通过在终端之间建立加密隧道，将位于不同网络环境的设
 | 服务端 | Python 3.6 及以上；Linux（Ubuntu、Debian、CentOS、Rocky、统信、麒麟）或 Windows 10 / Server 2016 及以上 |
 | 网络 | 服务端需一个可放通的 UDP 端口（默认 9528）；客户端可访问该端口 |
 
+## 用命令直接下载
+
+不想手动找链接的话，两种包都有对应的命令。
+
+**Windows（客户端或服务端）**
+
+```powershell
+# 下载客户端包到当前目录的 Vela-client 并解压
+powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Unzip
+
+# 下载服务端包到 D:\vela-server 并解压
+powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part server -Dest D:\vela-server -Unzip
+
+# 指定版本；或从镜像源下载
+powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Version v1.2.0
+powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -BaseUrl https://你的镜像域名/vela
+```
+
+脚本会校验 `SHA256SUMS.txt` 里的哈希，不匹配就删除文件并报错。
+
+**Linux 服务端（一条命令，无需先上传）**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NSmuying/Vela/main/server/get-server.sh | \
+  sudo bash -s -- /opt/vela 9528 "组名:密码"
+```
+
+它会下载最新的 `Vela-server.zip`、校验哈希、解压到 `/opt/vela`，然后用你给的端口和组名直接调 `deploy.sh` 完成安装。
+
+**纯 curl 下载**（不校验，自己核对 SHA-256）
+
+```bash
+curl -fL -O https://github.com/NSmuying/Vela/releases/latest/download/Vela-server.zip
+curl -fL -O https://github.com/NSmuying/Vela/releases/latest/download/Vela-win64.zip
+```
+
 ## 快速开始
 
 ### 一、下载
