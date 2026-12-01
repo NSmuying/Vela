@@ -143,6 +143,8 @@ Release 附件应包含：`Vela.exe`、`Vela-win64.zip`、`Vela-server.zip`、`S
 
 ## 6. update.json 字段说明
 
+该文件由流水线在打 tag 时生成，并作为 Release 资产上传；客户端通过 `releases/latest/download/update.json` 获取。仓库根目录不存放副本，避免与真实构建结果不一致。
+
 ```json
 {
   "version": "1.0.0",

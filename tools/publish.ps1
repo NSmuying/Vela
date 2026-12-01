@@ -3,7 +3,7 @@
 #
 #  用法：
 #    powershell -ExecutionPolicy Bypass -File tools\publish.ps1
-#    powershell -ExecutionPolicy Bypass -File tools\publish.ps1 -Repo "你的用户名/vela"
+#    powershell -ExecutionPolicy Bypass -File tools\publish.ps1 -Repo "你的用户名/Vela"
 #    powershell -ExecutionPolicy Bypass -File tools\publish.ps1 -SkipPackage
 #
 #  前置条件：GitHub 上已经存在一个空仓库（不要勾 README / LICENSE / .gitignore）
@@ -40,8 +40,8 @@ if ($brand -match 'RepoUrl\s*=\s*"https://github\.com/([^"/]+/[^"/]+)"') { $repo
 if ($Repo -eq "") { $Repo = $repoFromBrand }
 if ($Repo -eq "" -or $Repo -like "YOURNAME*") {
     Warn "还没有设置仓库地址。"
-    Warn "请把 client\Vela.Brand.cs 里的三处地址改成你的仓库，例如 https://github.com/zhangsan/vela"
-    Warn "或者直接带参数运行： -Repo ""zhangsan/vela"""
+    Warn "请把 client\Vela.Brand.cs 里的三处地址改成你的仓库，例如 https://github.com/zhangsan/Vela"
+    Warn "或者直接带参数运行： -Repo ""zhangsan/Vela"""
     exit 1
 }
 Write-Host "  仓库       : $Repo"
@@ -55,7 +55,7 @@ if ($LASTEXITCODE -ne 0) {
     Warn ""
     Warn "请先在浏览器里创建空仓库（30 秒）："
     Warn "  1. 打开 https://github.com/new"
-    Warn "  2. Repository name 填：vela"
+    Warn "  2. Repository name 填：Vela"
     Warn "  3. 选 Public（想私有也行，但别人就下载不到 Releases）"
     Warn "  4. 下面的 Add a README / Add .gitignore / Choose a license 全部【不要勾】"
     Warn "  5. 点 Create repository"

@@ -172,7 +172,7 @@ $sumPath = Join-Path $dist 'SHA256SUMS.txt'
 
 # ---------- 5. update.json ----------
 $exeHash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
-$repo = 'YOURNAME/vela'
+$repo = 'YOURNAME/Vela'
 $brandText = Get-Content (Join-Path $Root 'client\Vela.Brand.cs') -Raw -Encoding UTF8
 if ($brandText -match 'RepoUrl\s*=\s*"https://github\.com/([^"/]+/[^"/]+)"') { $repo = $Matches[1] }
 $brand = [System.IO.File]::ReadAllText((Join-Path $client 'Vela.Brand.cs'))
@@ -206,5 +206,5 @@ if ($repo -like 'YOURNAME*') {
 } else {
   Write-Host "  1. 仓库地址 = $repo"
 }
-Write-Host '  2. update.json 里的 url/sha256 上传到仓库根目录'
+Write-Host '  2. update.json 由流水线随 Release 上传，无需复制到仓库根目录'
 Write-Host ("  3. git tag v{0} && git push origin v{0}" -f $Version)

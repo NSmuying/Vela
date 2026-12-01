@@ -55,14 +55,27 @@ jobs:
           $ver = (Select-String -Path client/Vela.Brand.cs -Pattern 'Version\s*=\s*"([0-9.]+)"').Matches[0].Groups[1].Value
           powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1 -Version $ver -SkipBuild
 
+      - name: Release notes
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path client/Vela.Brand.cs -Pattern 'Version\s*=\s*"([0-9.]+)"').Matches[0].Groups[1].Value
+          $md = Get-Content CHANGELOG.md -Raw -Encoding UTF8
+          $pattern = "(?ms)^##\s*" + [regex]::Escape($ver) + ".*?(?=^##\s|\z)"
+          $m = [regex]::Match($md, $pattern)
+          $body = if ($m.Success) { $m.Value.Trim() } else { "本次发布内容详见 CHANGELOG.md。" }
+          $body += "`r`n`r`n---`r`n下载：客户端请取 ``Vela-win64.zip``，服务端请取 ``Vela-server.zip``。安装与部署步骤见 ``README.md``。" +
+                   "`r`n`r`nSHA-256 校验值见 ``SHA256SUMS.txt``。"
+          [System.IO.File]::WriteAllText("release_notes.md", $body, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "release notes: $($body.Length) chars"
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release_notes.md
           files: |
             client/Vela.exe
             dist/Vela-win64.zip
             dist/Vela-server.zip
             dist/SHA256SUMS.txt
             dist/update.json
-          generate_release_notes: true
           fail_on_unmatched_files: true

@@ -9,13 +9,13 @@ namespace Vela
         public const string CnName = "维拉";
         public const string Version = "1.0.0";
         public const string ProtoName = "VELA/2";
-        public const string Tagline = "把异地设备接进同一个局域网";
+        public const string Tagline = "自建服务器的虚拟局域网与组内文件传输";
 
         // 发布后把下面三个地址换成你自己的 GitHub 仓库
-        public const string RepoUrl = "https://github.com/NSmuying/vela";
-        public const string UpdateUrl = "https://github.com/NSmuying/vela/releases/latest/download/update.json";
-        public const string IssuesUrl = "https://github.com/NSmuying/vela/issues";
-        public const string ReleasesUrl = "https://github.com/NSmuying/vela/releases";
+        public const string RepoUrl = "https://github.com/NSmuying/Vela";
+        public const string UpdateUrl = "https://github.com/NSmuying/Vela/releases/latest/download/update.json";
+        public const string IssuesUrl = "https://github.com/NSmuying/Vela/issues";
+        public const string ReleasesUrl = "https://github.com/NSmuying/Vela/releases";
 
         public const string Copyright = "Copyright (c) 2026 Vela contributors · MIT License";
     }
