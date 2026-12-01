@@ -64,9 +64,9 @@ namespace Vela
                 Text = "还没有保存的服务器。\r\n在下面输入地址后点「保存」，之后可以直接选用并测速。",
                 Font = T.F(8.8f),
                 ForeColor = T.Dim,
-                BackColor = T.Card,
+                BackColor = T.Bg,
                 AutoSize = false,
-                Bounds = new Rectangle(30, 60, 560, 44)
+                Bounds = new Rectangle(26, 62, 560, 48)
             };
             Body.Controls.Add(_lblEmpty);
             _lblEmpty.BringToFront();
@@ -80,9 +80,9 @@ namespace Vela
             _btnDel.Click += delegate { RemoveSelected(); };
             _btnUse = new Btn { Text = "使用此服务器", Kind = Btn.Style.Primary, Bounds = new Rectangle(258, 312, 132, 32), Font = T.F(8.8f) };
             _btnUse.Click += delegate { UseSelected(); };
-            var btnAdd2 = new Btn { Text = "保存", Kind = Btn.Style.Primary, Bounds = new Rectangle(438, 366, 104, 32), Font = T.F(8.6f) };
+            var btnAdd2 = new Btn { Text = "保存", Kind = Btn.Style.Primary, Bounds = new Rectangle(436, 366, 96, 32), Font = T.F(8.6f) };
             btnAdd2.Click += delegate { AddCurrent(); };
-            var btnClose = new Btn { Text = "关闭", Kind = Btn.Style.Ghost, Bounds = new Rectangle(510, 366, 92, 32), Font = T.F(8.6f) };
+            var btnClose = new Btn { Text = "关闭", Kind = Btn.Style.Ghost, Bounds = new Rectangle(540, 366, 64, 32), Font = T.F(8.6f) };
             btnClose.Click += delegate { DialogResult = DialogResult.Cancel; };
 
             Body.Controls.Add(_btnProbe);
@@ -153,13 +153,9 @@ namespace Vela
                 _lv.Items.Add(it);
             }
             _lv.EndUpdate();
-            if (_lv.Items.Count == 0)
-            {
-                var hint = new ListViewItem("还没有保存的服务器 —— 在下面输入地址后点「保存」");
-                hint.ForeColor = T.Dim;
-                hint.Tag = null;
-                _lv.Items.Add(hint);
-            }
+            bool empty = _lv.Items.Count == 0;
+            if (_lblEmpty != null) _lblEmpty.Visible = empty;
+            _lv.Visible = !empty;
         }
 
         void FillInputs()

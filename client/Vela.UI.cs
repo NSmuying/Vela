@@ -21,7 +21,7 @@ namespace Vela
     {
         public static bool Light;
         public static Color Bg, Nav, Card, Card2, Line, Text, Sub, Dim;
-        public static Color Accent, Accent2, Ok, Warn, Bad, Soft, Hover, Input, CapHover, CapClose;
+        public static Color Accent, Accent2, Ok, Warn, Bad, Soft, Hover, Input, CapHover, CapClose, SelBg, SelFg, SelLine;
 
         static T() { Apply(false); }
 
@@ -46,6 +46,9 @@ namespace Vela
                 Soft = Color.FromArgb(236, 239, 246);
                 Hover = Color.FromArgb(228, 233, 243);
                 Input = Color.FromArgb(247, 249, 253);
+                SelBg = Color.FromArgb(223, 233, 255);
+                SelFg = Color.FromArgb(40, 78, 190);
+                SelLine = Color.FromArgb(140, 170, 240);
                 CapHover = Color.FromArgb(228, 232, 242);
                 CapClose = Color.FromArgb(196, 43, 28);
             }
@@ -67,6 +70,9 @@ namespace Vela
                 Soft = Color.FromArgb(36, 41, 54);
                 Hover = Color.FromArgb(28, 32, 43);
                 Input = Color.FromArgb(24, 28, 38);
+                SelBg = Color.FromArgb(48, 70, 122);
+                SelFg = Color.FromArgb(230, 238, 255);
+                SelLine = Color.FromArgb(96, 132, 214);
                 CapHover = Color.FromArgb(40, 45, 58);
                 CapClose = Color.FromArgb(196, 43, 28);
             }
@@ -143,6 +149,8 @@ namespace Vela
         {
             while (c != null)
             {
+                var card = c as Card;
+                if (card != null && card.FillColor.HasValue) return card.FillColor.Value;
                 Color bc = c.BackColor;
                 if (bc.A == 255) return bc;
                 c = c.Parent;
@@ -289,13 +297,14 @@ namespace Vela
                     text = _hot || _down ? Color.White : T.Mix(T.Bad, T.Text, 0.3f);
                     break;
                 case Style.Ghost:
-                    T.Fill(g, r, Radius, _down ? T.Hover : (_hot ? T.Hover : Color.Transparent));
-                    T.Stroke(g, r, Radius, Toggled ? T.Accent : T.Line);
-                    text = on ? T.Text : T.Dim;
+                    T.Fill(g, r, Radius, Toggled ? T.SelBg : (_down ? T.Hover : (_hot ? T.Hover : Color.Transparent)));
+                    T.Stroke(g, r, Radius, Toggled ? T.SelLine : T.Line);
+                    text = Toggled ? T.SelFg : (on ? T.Text : T.Dim);
                     break;
                 default: // Soft
-                    T.Fill(g, r, Radius, _down ? T.Mix(T.Soft, Color.Black, 0.18f) : (_hot ? T.Hover : T.Soft));
-                    text = on ? T.Text : T.Dim;
+                    T.Fill(g, r, Radius, Toggled ? T.SelBg : (_down ? T.Mix(T.Soft, Color.Black, 0.18f) : (_hot ? T.Hover : T.Soft)));
+                    if (Toggled) T.Stroke(g, r, Radius, T.SelLine);
+                    text = Toggled ? T.SelFg : (on ? T.Text : T.Dim);
                     break;
             }
 
@@ -1493,8 +1502,8 @@ namespace Vela
             {
                 Text = "\uE70D",
                 Kind = Btn.Style.Soft,
-                Bounds = new Rectangle(282, 84, 30, 42),
-                Font = T.Ico(9f)
+                Bounds = new Rectangle(282, 84, 32, 42),
+                Font = T.Ico(11f)
             };
             _btnSrvPick.Click += delegate { PickServer(); };
             left.Controls.Add(_btnSrvPick);
