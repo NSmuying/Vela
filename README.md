@@ -418,26 +418,21 @@ flowchart TB
 - 业务报文端到端加密，服务端仅充当中转，无法读取应用数据。
 - 直连优先；直连不可用时自动切换为服务端中转，界面中明确标识当前链路类型。
 
-## 自测
+## 质量自测
 
-以下命令在项目根目录执行，用于验证构建与协议正确性。
+每次发布前，流水线都会在干净环境中跑完下列测试；任何一个失败都不会产出 Release。
 
-```bash
-# 服务端环境自检、协议自检、协议联调
-python server/vela_server.py --version
-python server/vela_server.py --check
-python server/vela_server.py --selftest
-python server/selftest.py
-```
+| 测试 | 项数 | 覆盖内容 |
+|---|---|---|
+| 服务端环境自检 | 5 | Python 版本、操作系统、配置文件、端口占用、随机源 |
+| 服务端协议自检 | 18 | 挑战应答、错误密码、重放、VIP 冲突、畸形包 |
+| 服务端协议联调 | 23 | 真实 UDP 收发、组成员推送、隔离、限流 |
+| 客户端生产链路 | 10 | 真实 `Link` 类握手、回声、断开 |
+| 客户端鲁棒性 | 29 | 报文边界、序号回绕、ETA 溢出、版本比较 |
+| 客户端文件传输 | 11 | 完整性校验、断点续传、文件夹打包、限速 |
+| 客户端边缘判定 | 10 | 缩放热区、窗口描边 |
 
-```powershell
-# 客户端编译与生产链路自测（无需管理员权限）
-powershell -NoProfile -ExecutionPolicy Bypass -File client\build.ps1
-$env:VELA_SKIP_TAP = '1'
-.\client\link_selftest.exe 127.0.0.1:9610 组名 密码
-```
-
-当前版本自测结果：环境自检 5/5、协议自检 18/18、协议联调 23/23、生产链路 10/10、文件传输 11/11。
+最近一次发布结果：全部通过。
 
 ## 目录结构
 
@@ -462,32 +457,6 @@ $env:VELA_SKIP_TAP = '1'
 | `signing/` | 代码签名的 artifact 配置 |
 | `tools/` | 打包、发布、下载脚本 |
 | `.github/workflows/` | 持续集成与发布流水线 |
-
-## 哪些文件不能提交到仓库
-
-本仓库是公开的。下面这些内容只留在本机或服务器上，`.gitignore` 已经覆盖，**不要用 `git add -f` 强行加入**：
-
-| 文件 | 里面有什么 | 泄露后果 |
-|---|---|---|
-| `client/vela.cfg` | 客户端记住的服务器地址、组名、密码、虚拟 IP | 相当于把服务器和密码公开 |
-| `client/servers.txt` | 服务器地址簿（可含备注、延迟） | 暴露你的服务器列表 |
-| `groups.conf`、`server/groups.conf`（服务器端 `/opt/vela/groups.conf`） | 所有组名与密码 | 任何人都能连进你的组网 |
-| `*.log` | 公网 IP、组名、成员虚拟 IP、连接时间 | 暴露拓扑与使用规律 |
-| `dist/`、`*.zip`、`*.exe`（`client/driver/*.exe` 除外） | 构建产物 | 体积大，且应由 Release 分发 |
-| `vela.prefs`、`versions/`、`update/` | 本机偏好、历史版本、下载缓存 | 含本机信息 |
-
-提交前自检（三条都应当**没有输出**）：
-
-```powershell
-git status --short
-git ls-files | Select-String -Pattern "vela\.cfg|servers\.txt|groups\.conf$|\.log$"
-git grep -n -I -E "你的真实服务器IP|你的真实组密码"
-```
-
-> README 与文档里的 `1.2.3.4:9528`、`组名:密码` 都是**占位示例**，不要照抄成真实值。
-> 图床/截图里也不要出现真实服务器地址与成员 IP。
-
----
 
 ## 安全模型
 

@@ -308,3 +308,48 @@ git remote set-url origin https://用户名:令牌@github.com/用户名/Vela.git
 2. 设置社交预览图（Settings → Social preview），使用 `docs/screenshots/home.png`；
 3. 启用 Discussions 作为使用交流区，Issues 仅保留缺陷与需求；
 4. 在 README 顶部保留版本、许可证与平台徽章，便于快速判断可用性。
+
+## 9. 仓库卫生：哪些内容不能提交
+
+本仓库是公开的。下面这些内容只留在本机或服务器上，`.gitignore` 已覆盖，**不要用 `git add -f` 强行加入**：
+
+| 文件 | 内容 | 泄露后果 |
+|---|---|---|
+| `client/vela.cfg` | 客户端记住的服务器地址、组名、密码、虚拟 IP | 相当于公开服务器与密码 |
+| `client/servers.txt` | 服务器地址簿（含备注、延迟） | 暴露服务器列表 |
+| `groups.conf`（含服务器端 `/opt/vela/groups.conf`） | 所有组名与密码 | 任何人都能连进组网 |
+| `*.log` | 公网 IP、组名、成员虚拟 IP、连接时间 | 暴露拓扑与使用规律 |
+| `dist/`、`*.zip`、`*.exe`（`client/driver/*.exe` 除外） | 构建产物 | 体积大，应由 Release 分发 |
+| `vela.prefs`、`versions/`、`update/` | 本机偏好、历史版本、下载缓存 | 含本机信息 |
+
+提交前自检（三条都应**没有输出**）：
+
+```powershell
+git status --short
+git ls-files | Select-String -Pattern "vela\.cfg|servers\.txt|groups\.conf$|\.log$"
+git grep -n -I -E "47\.108\.224\.61|你的真实组密码"
+```
+
+README 与文档里的 `1.2.3.4:9528`、`组名:密码` 都是占位示例，不要写成真实值；截图里也不要出现真实服务器地址与成员 IP。
+
+## 10. 本地自测命令
+
+发布前建议在本机先跑一遍（与流水线同款）：
+
+```bash
+python server/vela_server.py --version
+python server/vela_server.py --check
+python server/vela_server.py --selftest
+python server/selftest.py
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File client\build.ps1
+$env:VELA_SKIP_TAP = '1'
+.\client\link_selftest.exe 127.0.0.1:9610 组名 密码
+.\client\robust_selftest.exe
+.\client\hit_test.exe
+```
+
+客户端编译需要 `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`（Windows 自带 .NET Framework 4.x 即有）。
+
