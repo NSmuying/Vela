@@ -1444,9 +1444,14 @@ namespace Vela
                 BackColor = Color.Transparent,
                 AutoSize = false,
                 Bounds = new Rectangle(12, 64, 660, 20),
-                Cursor = Cursors.Hand
+                Visible = false
             };
-            _lblUpdateBanner.Click += delegate { CheckUpdate(true); };
+            // 只有真的显示「发现新版本」时才可点，避免空白区域吞掉点击
+            _lblUpdateBanner.Click += delegate
+            {
+                if (_lblUpdateBanner.Text.Length == 0) return;
+                CheckUpdate(true);
+            };
             host.Controls.Add(_lblUpdateBanner);
 
             // 三张环境卡
@@ -3031,6 +3036,8 @@ namespace Vela
                         {
                             _lblNewVer.Text = "有新版本 v" + info.Version;
                             _lblUpdateBanner.Text = "发现新版本 v" + info.Version + "，点这里查看并更新（当前 v" + Brand.Version + "）";
+            _lblUpdateBanner.Visible = true;
+            _lblUpdateBanner.Cursor = Cursors.Hand;
                             if (ClientPrefs.IsSkipped(info.Version)) return;   // 用户勾过“本版本不再提醒”
                             PromptUpdate(info, false);
                         });
