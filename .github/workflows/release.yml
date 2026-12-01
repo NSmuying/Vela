@@ -52,10 +52,8 @@ jobs:
       - name: Client robustness test
         shell: pwsh
         run: |
-          csc /nologo /target:exe /optimize+ /codepage:65001 /main:Vela.RobustSelfTest /out:client/robust_selftest.exe `
-            /reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll `
-            client/Vela.Brand.cs client/Vela.Core.cs client/Vela.Update.cs client/Vela.Versions.cs client/Vela.UpdateForm.cs client/Vela.Transfer.cs client/Vela.UI.cs client/test/robust_selftest.cs
-          if ($LASTEXITCODE -ne 0) { throw "robust_selftest build failed" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File client/test/build-tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "build-tests failed" }
           ./client/robust_selftest.exe
           if ($LASTEXITCODE -ne 0) { throw "robust_selftest failed" }
 
