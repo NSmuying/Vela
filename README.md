@@ -403,17 +403,15 @@ powershell -ExecutionPolicy Bypass -File .\tools\安装虚拟网卡.ps1 -Force
 
 ## 工作原理
 
-```
-        ┌──────────── 服务端（Vela server，仅中转）────────────┐
-        │  1. 认证：HELLO → CHALLENGE → AUTH（挑战应答，cookie 绑定 IP）│
-        │  2. 名册：向组内成员推送对端公网地址与虚拟 IP（MEMBERS）      │
-        │  3. 转发：按目的 MAC 转发报文，服务端不解密业务数据           │
-        └───────▲──────────────────────────────────────▲─────────────┘
-                │ UDP                                        │ UDP
-        ┌──────┴──────┐                            ┌────────┴──────┐
-        │ 客户端 A    │  加密点对点 / UDP 数据流    │ 客户端 B      │
-        │ + TAP 网卡  │◄──────────────────────────►│ + TAP 网卡    │
-        └─────────────┘                            └───────────────┘
+```mermaid
+flowchart TB
+    C1["客户端 A<br/>+ TAP 虚拟网卡"]
+    C2["客户端 B<br/>+ TAP 虚拟网卡"]
+    S["服务端 Vela server（仅中转）<br/>① 认证：HELLO → CHALLENGE → AUTH<br/>② 名册：推送组内成员的公网地址与虚拟 IP<br/>③ 转发：按目的 MAC 转发，不解密业务数据"]
+
+    C1 <-->|"加密的 UDP 数据流（直连优先）"| C2
+    C1 ---|UDP 9528| S
+    C2 ---|UDP 9528| S
 ```
 
 - 认证阶段不建立服务端状态，未通过认证的来源无法触发资源分配。
@@ -443,26 +441,27 @@ $env:VELA_SKIP_TAP = '1'
 
 ## 目录结构
 
-```
-Vela/
-├─ client/                 客户端（C# 5，单文件编译）
-│  ├─ Vela.Brand.cs        品牌与版本常量
-│  ├─ Vela.Core.cs         协议、加密、虚拟网卡、连接状态机
-│  ├─ Vela.Transfer.cs     文件传输与报告生成
-│  ├─ Vela.Update.cs       自动更新
-│  ├─ Vela.UI.cs           界面
-│  ├─ driver/              TAP-Windows 安装包
-│  ├─ tools/               虚拟网卡安装助手
-│  └─ test/                自测程序
-├─ server/                 服务端（Python 标准库）
-│  ├─ vela_server.py       服务端主程序
-│  ├─ selftest.py          协议联调测试
-│  ├─ deploy.sh            Linux 一键部署
-│  └─ install-windows.ps1  Windows 部署
-├─ docs/                   文档
-├─ tools/                  打包与发布脚本
-└─ .github/workflows/      持续集成与发布流水线
-```
+| 路径 | 内容 |
+|---|---|
+| `client/` | 客户端（C# 5，单文件编译，无第三方依赖） |
+| `client/Vela.Brand.cs` | 品牌与版本常量 |
+| `client/Vela.Core.cs` | 协议、加密、虚拟网卡、连接状态机 |
+| `client/Vela.Transfer.cs` | 文件传输与问题报告生成 |
+| `client/Vela.Update.cs` | 自动更新 |
+| `client/Vela.UI.cs` | 界面与主题 |
+| `client/driver/` | TAP-Windows 安装包 |
+| `client/tools/` | 虚拟网卡安装助手、解除锁定脚本 |
+| `client/test/` | 自测程序（协议联调、鲁棒性、UI 冒烟） |
+| `server/` | 服务端（Python 3 标准库，无第三方依赖） |
+| `server/vela_server.py` | 服务端主程序 |
+| `server/selftest.py` | 协议联调测试 |
+| `server/manage-groups.py` | 组管理（增删改查） |
+| `server/deploy.sh` | Linux 一键部署 |
+| `server/install-windows.ps1` | Windows 部署 |
+| `docs/` | 使用与部署文档 |
+| `signing/` | 代码签名的 artifact 配置 |
+| `tools/` | 打包、发布、下载脚本 |
+| `.github/workflows/` | 持续集成与发布流水线 |
 
 ## 哪些文件不能提交到仓库
 
