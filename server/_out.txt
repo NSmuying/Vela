@@ -1,5 +1,0 @@
-2026-12-01 21:42:56 INFO  groups loaded: testgrp
-2026-12-01 21:42:56 DEBUG Using selector: SelectSelector
-2026-12-01 21:42:56 INFO  listening on 0.0.0.0:9610/udp  proto=2  groups=1
-2026-12-01 21:42:58 INFO  + join group=testgrp 02:a6:bc:98:aa:f5 vip=192.168.7.9 addr=127.0.0.1:52887
-2026-12-01 21:42:59 INFO  - leave group=testgrp 02:a6:bc:98:aa:f5 vip=192.168.7.9 addr=127.0.0.1:52887

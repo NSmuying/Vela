@@ -33,3 +33,8 @@ update/
 vela.prefs
 *.old
 *.new
+
+# 调试输出
+_out*.txt
+_err*.txt
+server/_*.txt
