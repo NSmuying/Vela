@@ -384,8 +384,18 @@ namespace Vela
         System.Windows.Forms.Timer _ui, _logTimer;
 
         // 标题栏
-        Btn _btnUpdate, _btnMin, _btnClose;
+        Btn _btnUpdate, _btnMin, _btnMax, _btnClose;
         Label _lblNewVer;
+        Panel _bar, _navStrip, _status;
+        Label _foot;
+        bool _maxed;
+        Rectangle _restoreBounds;
+
+        // 页面主卡片（用于自适应重排）
+        Card _cNic, _cAdmin, _cDrv, _cGuide, _cFaq;
+        Card _cConnLeft, _cConnSteps, _cConnMembers;
+        Card _cXferLeft, _cXferRight;
+        Card _cDiag, _cLog, _cAboutTop, _cAboutBottom;
 
         // 导航
         Nav[] _navs;
@@ -451,6 +461,8 @@ namespace Vela
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(W, H);
+            MinimumSize = new Size(900, 588);
+            AutoScaleMode = AutoScaleMode.None;
             BackColor = T.Bg;
             DoubleBuffered = true;
             Font = T.F(9f);
@@ -487,8 +499,146 @@ namespace Vela
             Navigate(0);
             Rescan();
             StartSilentUpdateCheck();
-            Shown += delegate { Activate(); };
+            Shown += delegate
+            {
+                Activate();
+                FitToScreen();
+            };
             FormClosing += delegate { try { _link.Stop(); } catch (Exception) { } };
+        }
+
+        // ------------------------------------------------------------ 自适应布局
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            LayoutAll();
+        }
+
+        void LayoutAll()
+        {
+            if (_pages == null || _pages.Length < 6) return;
+            int w = ClientSize.Width, h = ClientSize.Height;
+            int contentW = Math.Max(320, w - NavW - 16);
+            int contentH = Math.Max(280, h - BarH - StatusH - 12);
+
+            if (_bar != null) _bar.Width = w;
+            if (_navStrip != null) _navStrip.Height = h - BarH - StatusH;
+            if (_foot != null && _navStrip != null) _foot.Top = _navStrip.Height - 26;
+            if (_status != null) { _status.Top = h - StatusH; _status.Width = w; }
+
+            for (int i = 0; i < _pages.Length; i++)
+                _pages[i].Bounds = new Rectangle(NavW + 8, BarH + 6, contentW, contentH);
+
+            LayHome(contentW, contentH);
+            LayConnect(contentW, contentH);
+            LayTransfer(contentW, contentH);
+            Fill(_cDiag, contentW, contentH);
+            Fill(_cLog, contentW, contentH);
+            Fill(_cAboutTop, contentW, contentH);
+            if (_cAboutBottom != null)
+                _cAboutBottom.Bounds = new Rectangle(10, 290, Math.Max(240, contentW - 20), Math.Max(90, contentH - 296));
+        }
+
+        void Fill(Card c, int w, int h)
+        {
+            if (c != null) c.Bounds = new Rectangle(10, 6, Math.Max(240, w - 20), Math.Max(200, h - 12));
+        }
+
+        void LayHome(int w, int h)
+        {
+            if (_cNic == null) return;
+            int gap = 12;
+            int cw = Math.Max(190, (w - 20 - 2 * gap) / 3);
+            _cNic.Bounds = new Rectangle(10, 88, cw, 112);
+            _cAdmin.Bounds = new Rectangle(10 + cw + gap, 88, cw, 112);
+            _cDrv.Bounds = new Rectangle(10 + 2 * (cw + gap), 88, cw, 112);
+            if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(320, w - 20), 140);
+            if (_cFaq != null) _cFaq.Bounds = new Rectangle(10, 356, Math.Max(320, w - 20), Math.Max(60, h - 364));
+            if (_btnRescan != null) _btnRescan.Bounds = new Rectangle(Math.Max(20, w - 112), 2, 92, 28);
+        }
+
+        void LayConnect(int w, int h)
+        {
+            if (_cConnLeft == null) return;
+            _cConnLeft.Bounds = new Rectangle(10, 6, 330, Math.Max(320, h - 12));
+            int rx = 352;
+            int rw = Math.Max(280, w - rx - 10);
+            int mTop = Math.Max(220, h - 180);
+            if (_cConnSteps != null)
+                _cConnSteps.Bounds = new Rectangle(rx, 6, rw, Math.Max(120, mTop - 18));
+            if (_cConnMembers != null)
+                _cConnMembers.Bounds = new Rectangle(rx, mTop, rw, 160);
+        }
+
+        void LayTransfer(int w, int h)
+        {
+            if (_cXferLeft == null) return;
+            _cXferLeft.Bounds = new Rectangle(10, 6, Math.Min(430, Math.Max(360, w / 2)), Math.Max(360, h - 12));
+            int rx = _cXferLeft.Right + 10;
+            int rw = Math.Max(250, w - rx - 10);
+            if (_cXferRight != null) _cXferRight.Bounds = new Rectangle(rx, 6, rw, Math.Max(220, h - 12));
+        }
+
+        // 桌面过小时自动收缩到可用区域
+        void FitToScreen()
+        {
+            try
+            {
+                var wa = Screen.FromControl(this).WorkingArea;
+                if (wa.Width < Width || wa.Height < Height)
+                {
+                    MinimumSize = new Size(760, 480);
+                    int w = Math.Min(Width, Math.Max(760, wa.Width - 20));
+                    int h = Math.Min(Height, Math.Max(480, wa.Height - 40));
+                    ClientSize = new Size(w, h);
+                    Location = new Point(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 2);
+                    LayoutAll();
+                }
+            }
+            catch (Exception) { }
+        }
+
+        // ------------------------------------------------------------ 最大化
+        void ToggleMax()
+        {
+            if (!_maxed)
+            {
+                _restoreBounds = Bounds;
+                var wa = Screen.FromControl(this).WorkingArea;
+                WindowState = FormWindowState.Normal;
+                Bounds = new Rectangle(wa.X, wa.Y, wa.Width, wa.Height);
+                _maxed = true;
+            }
+            else
+            {
+                _maxed = false;
+                Bounds = _restoreBounds;
+            }
+            if (_btnMax != null) _btnMax.Text = _maxed ? "❐" : "□";
+            LayoutAll();
+        }
+
+        // ------------------------------------------------------------ 边缘拖拽缩放
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != 0x0084 || _maxed) return;
+
+            int lp = m.LParam.ToInt32();
+            var screen = new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+            var p = PointToClient(screen);
+            const int G = 6;
+            bool left = p.X <= G, right = p.X >= ClientSize.Width - G;
+            bool top = p.Y <= G, bottom = p.Y >= ClientSize.Height - G;
+
+            if (top && left) m.Result = (IntPtr)13;
+            else if (top && right) m.Result = (IntPtr)14;
+            else if (bottom && left) m.Result = (IntPtr)16;
+            else if (bottom && right) m.Result = (IntPtr)17;
+            else if (left) m.Result = (IntPtr)10;
+            else if (right) m.Result = (IntPtr)11;
+            else if (top) m.Result = (IntPtr)12;
+            else if (bottom) m.Result = (IntPtr)15;
         }
 
         // ------------------------------------------------------------ 窗口拖动
@@ -506,6 +656,7 @@ namespace Vela
         void BuildTitleBar()
         {
             var bar = new Panel { Bounds = new Rectangle(0, 0, W, BarH), BackColor = T.Bg };
+            _bar = bar;
             bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
             Controls.Add(bar);
 
@@ -558,12 +709,19 @@ namespace Vela
             bar.Controls.Add(_lblNewVer);
 
             _btnClose = new Btn { Text = "✕", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 42, 12, 30, 24), Font = T.F(9f) };
+            _btnClose.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _btnClose.Click += delegate { Close(); };
             bar.Controls.Add(_btnClose);
 
             _btnMin = new Btn { Text = "—", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 76, 12, 30, 24), Font = T.F(9f) };
+            _btnMin.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _btnMin.Click += delegate { WindowState = FormWindowState.Minimized; };
             bar.Controls.Add(_btnMin);
+
+            _btnMax = new Btn { Text = "□", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 110, 12, 30, 24), Font = T.F(9f) };
+            _btnMax.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnMax.Click += delegate { ToggleMax(); };
+            bar.Controls.Add(_btnMax);
 
             _btnUpdate = new Btn { Text = "检查更新", Kind = Btn.Style.Soft, Bounds = new Rectangle(W - 172, 12, 88, 24), Font = T.F(8.5f) };
             _btnUpdate.Click += delegate { CheckUpdate(true); };
@@ -574,6 +732,7 @@ namespace Vela
         void BuildNav()
         {
             var strip = new Panel { Bounds = new Rectangle(0, BarH, NavW, H - BarH - StatusH), BackColor = T.Nav };
+            _navStrip = strip;
             Controls.Add(strip);
 
             string[] glyphs = { "\uE80F", "\uE71B", "\uE898", "\uE9D9", "\uE7C3", "\uE946" };
@@ -604,6 +763,7 @@ namespace Vela
                 Bounds = new Rectangle(0, strip.Height - 26, NavW, 20)
             };
             strip.Controls.Add(foot);
+            _foot = foot;
         }
 
         void Navigate(int i)
@@ -673,6 +833,7 @@ namespace Vela
             var c1 = NewCard(10, 88, 250, 112, "虚拟网卡", "点击一次即可完成配置");
             var c2 = NewCard(272, 88, 250, 112, "运行权限", "配置网卡需管理员权限");
             var c3 = NewCard(534, 88, 250, 112, "驱动状态", "TAP-Windows 版本");
+            _cNic = c1; _cAdmin = c2; _cDrv = c3;
 
             _lblNicState = Big(host, c1, 18, 52);
             _lblNicDetail = Small(host, c1, 18, 78, 214);
@@ -694,6 +855,7 @@ namespace Vela
             host.Controls.Add(_btnRescan);
 
             var c4 = NewCard(10, 208, 774, 140, "约三分钟完成", "首次使用请按下列顺序操作");
+            _cGuide = c4;
             var lines = new[]
             {
                 "1   在服务器上部署服务端（Linux 执行一条命令 / Windows 运行脚本），记录其公网 IP 与端口",
@@ -715,6 +877,7 @@ namespace Vela
             }
 
             var c5 = NewCard(10, 356, 774, 130, "常见问题", "可在客户端内查阅，无需访问网页");
+            _cFaq = c5;
             var faq = new[]
             {
                 "无法连接        →  请在「诊断」页执行「开始自检」，逐项定位失败环节",
@@ -788,6 +951,7 @@ namespace Vela
         void BuildConnect(Panel host)
         {
             var left = new Card { Bounds = new Rectangle(10, 6, 330, 476), Title = "连接设置", Hint = "参数填写正确即可接入" };
+            _cConnLeft = left;
             host.Controls.Add(left);
 
             _tbServer = Field(left, 18, 84, 294, "服务器地址", "例如 1.2.3.4:9528");
@@ -831,11 +995,13 @@ namespace Vela
             left.Controls.Add(_lblConnHint);
 
             var right = new Card { Bounds = new Rectangle(352, 6, 432, 300), Title = "连接过程", Hint = "每一步都验过才算连上" };
+            _cConnSteps = right;
             host.Controls.Add(right);
-            _stepHost = new Panel { Bounds = new Rectangle(14, 56, 404, 232), BackColor = Color.Transparent };
+            _stepHost = new Panel { Bounds = new Rectangle(14, 56, 404, 232), BackColor = Color.Transparent, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
             right.Controls.Add(_stepHost);
 
             var peers = new Card { Bounds = new Rectangle(352, 316, 432, 160), Title = "组内成员", Hint = "" };
+            _cConnMembers = peers;
             host.Controls.Add(peers);
 
             _lvPeers = new ListView
@@ -946,6 +1112,7 @@ namespace Vela
         void BuildTransfer(Panel host)
         {
             var c = new Card { Bounds = new Rectangle(10, 6, 430, 482), Title = "发送文件", Hint = "支持拖拽添加，或使用下方按钮选择" };
+            _cXferLeft = c;
             host.Controls.Add(c);
 
             c.Controls.Add(new Label
@@ -1067,6 +1234,7 @@ namespace Vela
             });
 
             var note = new Card { Bounds = new Rectangle(18, 346, 392, 132), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速" };
+            note.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {
                 string[] lines =
@@ -1081,19 +1249,21 @@ namespace Vela
                 {
                     using (var f = T.F(8.3f))
                     using (var b = new SolidBrush(i == 0 || i == 1 || i == 2 ? T.Sub : T.Dim))
-                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 46 + i * 13.2f));
+                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 56 + i * 13.2f));
                 }
             };
             c.Controls.Add(note);
 
             var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 476), Title = "传输记录", Hint = "点击已完成记录可直接打开对应文件" };
+            _cXferRight = c2;
             host.Controls.Add(c2);
 
-            _txList = new TxList { Bounds = new Rectangle(14, 56, 306, 362), Hub = _hub };
+            _txList = new TxList { Bounds = new Rectangle(14, 56, 306, 362), Hub = _hub, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
             _txList.OpenAsked += delegate (TransferItem it) { OpenPath(it.Incoming ? it.Path : it.Path); };
             c2.Controls.Add(_txList);
 
             _btnTxClear = new Btn { Text = "清空记录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(14, 428, 88, 30), Font = T.F(8.4f) };
+            _btnTxClear.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             _btnTxClear.Click += delegate
             {
                 _hub.ClearFinished();
@@ -1109,7 +1279,8 @@ namespace Vela
                 BackColor = Color.Transparent,
                 AutoSize = false,
                 Bounds = new Rectangle(112, 458, 210, 18),
-                TextAlign = ContentAlignment.MiddleRight
+                TextAlign = ContentAlignment.MiddleRight,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
             };
             c2.Controls.Add(_lblTxSelf);
             RefreshPeerCombo();
@@ -1295,6 +1466,7 @@ namespace Vela
         void BuildDiag(Panel host)
         {
             var c = new Card { Bounds = new Rectangle(10, 6, 774, 502), Title = "自检", Hint = "从头到尾跑一遍，哪一步红了就是哪一步的问题" };
+            _cDiag = c;
             host.Controls.Add(c);
 
             _btnDiag = new Btn { Text = "开始自检", Bounds = new Rectangle(18, 56, 110, 36) };
@@ -1358,6 +1530,7 @@ namespace Vela
         void BuildLog(Panel host)
         {
             var c = new Card { Bounds = new Rectangle(10, 6, 774, 502), Title = "运行日志", Hint = "排查问题时把这里的内容发出来" };
+            _cLog = c;
             host.Controls.Add(c);
 
             string[] segs = { "全部", "信息", "警告", "错误" };
@@ -1461,6 +1634,7 @@ namespace Vela
         void BuildAbout(Panel host)
         {
             var c = new Card { Bounds = new Rectangle(10, 6, 774, 276), Title = "" };
+            _cAboutTop = c;
             host.Controls.Add(c);
 
             var logo = new Card { Bounds = new Rectangle(24, 24, 56, 56), Radius = 16, FillColor = T.Accent, BorderColor = T.Accent };
@@ -1559,12 +1733,14 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.0.1" };
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.0.2" };
+            _cAboutBottom = c2;
             host.Controls.Add(c2);
 
             var notes = new[]
             {
-                "1.0.1   更新弹窗（稍后提醒 / 本版本不再提醒）、历史版本留存与一键回退、长时间运行稳健性修复",
+                "1.0.2   界面按区块自适应，支持拖动边框调整大小、最大化，修复高缩放比例下文字重叠",
+                    "1.0.1   更新弹窗（稍后提醒 / 本版本不再提醒）、历史版本留存与一键回退、长时间运行稳健性修复",
                 "1.0.0   首个正式版：虚拟网局域网组网、文件互传（队列/续传/限速）、自检、上报、自动更新",
                 "0.9.0   界面重构：左侧导航、卡片式布局、状态栏、日志筛选、悬停反馈",
                 "0.8.0   协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫",
@@ -1588,6 +1764,7 @@ namespace Vela
         void BuildStatusBar()
         {
             var bar = new Panel { Bounds = new Rectangle(0, H - StatusH, W, StatusH), BackColor = T.Nav };
+            _status = bar;
             Controls.Add(bar);
 
             _dot = new Label
@@ -1622,6 +1799,7 @@ namespace Vela
                 TextAlign = ContentAlignment.MiddleRight,
                 Bounds = new Rectangle(W - 480, 8, 464, 20)
             };
+            _lblRight.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             bar.Controls.Add(_lblRight);
         }
 

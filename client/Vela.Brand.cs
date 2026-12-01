@@ -7,7 +7,7 @@ namespace Vela
     {
         public const string Name = "Vela";
         public const string CnName = "维拉";
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
         public const string ProtoName = "VELA/2";
         public const string Tagline = "自建服务器的虚拟局域网与组内文件传输";
 

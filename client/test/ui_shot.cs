@@ -33,6 +33,13 @@ namespace Vela
             f.Show();
             for (int i = 0; i < 40; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
 
+            if (args.Length > 2 && args[1] != "dump")
+            {
+                f.ClientSize = new Size(int.Parse(args[1]), int.Parse(args[2]));
+                for (int i = 0; i < 20; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                Console.WriteLine("resized to " + f.ClientSize);
+            }
+
             if (args.Length > 1 && args[1] == "dump")
             {
                 Dump(f, 0);
