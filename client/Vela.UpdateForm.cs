@@ -51,6 +51,20 @@ namespace Vela
 
             MouseDown += delegate (object s, MouseEventArgs e) { DragWindow(e); };
             Body.MouseDown += delegate (object s, MouseEventArgs e) { DragWindow(e); };
+
+            try { Icon = Owner != null ? Owner.Icon : T.MakeAppIcon(); } catch (Exception) { }
+
+            int rad = 8;
+            var rr = new Rectangle(0, 0, w, h);
+            using (var path = new GraphicsPath())
+            {
+                path.AddArc(rr.X, rr.Y, rad * 2, rad * 2, 180, 90);
+                path.AddArc(rr.Right - rad * 2, rr.Y, rad * 2, rad * 2, 270, 90);
+                path.AddArc(rr.Right - rad * 2, rr.Bottom - rad * 2, rad * 2, rad * 2, 0, 90);
+                path.AddArc(rr.X, rr.Bottom - rad * 2, rad * 2, rad * 2, 90, 90);
+                path.CloseFigure();
+                Region = new Region(path);
+            }
         }
 
         void DragWindow(MouseEventArgs e)

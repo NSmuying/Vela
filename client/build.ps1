@@ -1,4 +1,4 @@
-# Vela client build script (Windows PowerShell 5.1 compatible)
+﻿# Vela client build script (Windows PowerShell 5.1 compatible)
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -8,7 +8,7 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe' }
 if (-not (Test-Path $csc)) { throw 'Cannot find csc.exe (needs .NET Framework 4.x)' }
 
-$src = 'Vela.Brand.cs', 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Versions.cs', 'Vela.UpdateForm.cs', 'Vela.Transfer.cs', 'Vela.UI.cs'
+$src = 'Vela.Brand.cs', 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Versions.cs', 'Vela.UpdateForm.cs', 'Vela.Transfer.cs', 'Vela.Servers.cs', 'Vela.ServersDialog.cs', 'Vela.UI.cs'
 $ref = '/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll'
 
 Write-Host '--- building Vela.exe ---'

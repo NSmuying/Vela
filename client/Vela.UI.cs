@@ -80,6 +80,30 @@ namespace Vela
         public static Font FB(float size) { return new Font(UiFont, size, FontStyle.Bold); }
         public static Font Ico(float size) { return new Font(IconFont, size); }
 
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool DestroyIcon(IntPtr hIcon);
+
+        public static Icon MakeAppIcon()
+        {
+            using (var bmp = new Bitmap(64, 64))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    using (var br = new LinearGradientBrush(new Rectangle(0, 0, 64, 64), Accent, Accent2, 45f))
+                        g.FillEllipse(br, 1, 1, 62, 62);
+                    using (var f = new Font("Segoe UI", 30f, FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                    using (var wb = new SolidBrush(Color.White))
+                        g.DrawString("V", f, wb, new RectangleF(0, 0, 64, 64), sf);
+                }
+                IntPtr h = bmp.GetHicon();
+                try { return (Icon)Icon.FromHandle(h).Clone(); }
+                finally { DestroyIcon(h); }
+            }
+        }
+
         public static GraphicsPath Round(Rectangle r, int rad)
         {
             var p = new GraphicsPath();
@@ -132,7 +156,7 @@ namespace Vela
         public string Hint = "";
         public Color? FillColor;
         public Color? BorderColor;
-        public Color Back = T.Bg;   // 圆角外的底色，子卡片要设成父容器的颜色
+        public Color Back = Color.Empty;   // 圆角外的底色；留空则自动取父容器背景
 
         public Card()
         {
@@ -143,7 +167,7 @@ namespace Vela
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            e.Graphics.Clear(Back);
+            e.Graphics.Clear(Back.IsEmpty ? (Parent != null ? Parent.BackColor : T.Bg) : Back);
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             T.Fill(e.Graphics, r, Radius, FillColor.HasValue ? FillColor.Value : T.Card);
             T.Stroke(e.Graphics, r, Radius, BorderColor.HasValue ? BorderColor.Value : T.Line);
@@ -170,7 +194,7 @@ namespace Vela
 
         public Style Kind = Style.Primary;
         public int Radius = 10;
-        public Color Back = T.Card;     // 圆角外的底色，用来贴合父容器的背景
+        public Color Back = Color.Empty;   // 圆角外的底色；留空则自动取父容器背景
         public bool Toggled;            // 分段按钮里的“当前选中”
         public bool Busy;               // 忙碌态：显示转圈
         public string BusyText = "";
@@ -220,7 +244,8 @@ namespace Vela
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Back);
+            Color back = Back.IsEmpty ? (Parent != null ? Parent.BackColor : T.Card) : Back;
+            g.Clear(back);
 
             int inset = (int)Math.Round(_press * 1.2);
             var r = new Rectangle(inset, inset, Width - 1 - inset * 2, Height - 1 - inset * 2);
@@ -594,7 +619,7 @@ namespace Vela
         // 日志页
         RichTextBox _tbLog;
         int _logLevel = 0;
-        Label _lblFindHint;
+        const string FindPlaceholder = "输入关键字过滤…";
         Label _lblLogEmpty;
         Label _lblDiagEmpty;
         Font _logBold, _logNorm;
@@ -602,6 +627,7 @@ namespace Vela
         Btn _btnTheme;
         System.Windows.Forms.Timer _spin;
         TextBox _tbFind;
+        Btn _btnSrvPick;
         Btn _btnLogSave, _btnLogClear, _btnLogReport;
         readonly List<string> _logAll = new List<string>();
         bool _autoScroll = true;
@@ -629,7 +655,7 @@ namespace Vela
             };
             Font = T.F(9f);
             KeyPreview = true;
-            try { Icon = null; } catch (Exception) { }
+            try { Icon = T.MakeAppIcon(); } catch (Exception) { }
 
             _hub = new TransferHub();
             _hub.Changed += delegate { Safe(delegate { if (_txList != null) _txList.Invalidate(); }); };
@@ -978,15 +1004,20 @@ namespace Vela
 
             e.Cancel = true;
 
-            string pref = ClientPrefs.Get("closeaction", "");
-            if (pref == "exit") { ExitApp(); return; }
-            if (pref == "tray") { HideToTray(); return; }
-
             using (var dlg = new CloseDialog())
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                if (dlg.Remember) ClientPrefs.Set("closeaction", dlg.Result == 1 ? "tray" : "exit");
                 if (dlg.Result == 1) HideToTray(); else ExitApp();
+            }
+        }
+
+        void PickServer()
+        {
+            using (var dlg = new ServersDialog(_tbServer != null ? _tbServer.Text.Trim() : "",
+                                               _tbGroup != null ? _tbGroup.Text.Trim() : ""))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                if (_tbServer != null && dlg.Chosen.Length > 0) _tbServer.Text = dlg.Chosen;
             }
         }
 
@@ -1340,7 +1371,7 @@ namespace Vela
                 {
                     Text = lines[i],
                     Font = T.F(9f),
-                    ForeColor = i == 0 ? T.Text : T.Sub,
+                    ForeColor = T.Text,
                     BackColor = Color.Transparent,
                     AutoSize = false,
                     Bounds = new Rectangle(18, 54 + i * 26, 740, 24)
@@ -1426,7 +1457,16 @@ namespace Vela
             _cConnLeft = left;
             host.Controls.Add(left);
 
-            _tbServer = Field(left, 18, 84, 294, "服务器地址", "例如 1.2.3.4:9528");
+            _tbServer = Field(left, 18, 84, 258, "服务器地址", "例如 1.2.3.4:9528");
+            _btnSrvPick = new Btn
+            {
+                Text = "\uE70D",
+                Kind = Btn.Style.Soft,
+                Bounds = new Rectangle(282, 84, 30, 42),
+                Font = T.Ico(9f)
+            };
+            _btnSrvPick.Click += delegate { PickServer(); };
+            left.Controls.Add(_btnSrvPick);
             _tbGroup = Field(left, 18, 160, 294, "组名", "大家约定的名字，区分大小写");
             _tbPass = Field(left, 18, 236, 294, "密码", "和服务端配置文件里的一致");
             _tbPass.UseSystemPasswordChar = true;
@@ -1613,7 +1653,8 @@ namespace Vela
             c.Controls.Add(_peerBar);
 
             _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14, Back = T.Card };
-            _dropZone.AllowDrop = true;
+            _dropZone.BorderColor = Color.Transparent;
+            _dropZone.AllowDrop = false;
             _dropZone.Paint += delegate (object s2, PaintEventArgs e2)
             {
                 var g = e2.Graphics;
@@ -2044,31 +2085,26 @@ namespace Vela
                 _logTools.Controls.Add(b);
             }
 
-            var findBox = new Card { Size = new Size(190, 28), Radius = 8, Margin = new Padding(6, 0, 6, 0) };
-            _logTools.Controls.Add(findBox);
             _tbFind = new TextBox
             {
-                Bounds = new Rectangle(10, 5, 170, 18),
+                Text = FindPlaceholder,
+                Size = new Size(190, 24),
+                Margin = new Padding(10, 0, 6, 0),
                 BorderStyle = BorderStyle.None,
-                BackColor = T.Card2,
-                ForeColor = T.Text,
+                BackColor = T.Card,
+                ForeColor = T.Dim,
                 Font = T.F(8.6f)
             };
-            findBox.Controls.Add(_tbFind);
-            _lblFindHint = new Label
+            _tbFind.GotFocus += delegate
             {
-                Text = "输入关键字过滤…",
-                Font = T.F(8.4f),
-                ForeColor = T.Dim,
-                BackColor = T.Card2,
-                AutoSize = false,
-                Bounds = new Rectangle(10, 6, 164, 16),
-                Cursor = Cursors.IBeam
+                if (_tbFind.Text == FindPlaceholder) { _tbFind.Text = ""; _tbFind.ForeColor = T.Text; }
             };
-            _lblFindHint.Click += delegate { _tbFind.Focus(); };
-            findBox.Controls.Add(_lblFindHint);
-            _lblFindHint.BringToFront();
-            _tbFind.TextChanged += delegate { _lblFindHint.Visible = _tbFind.Text.Length == 0; };
+            _tbFind.LostFocus += delegate
+            {
+                if (_tbFind.Text.Trim().Length == 0) { _tbFind.Text = FindPlaceholder; _tbFind.ForeColor = T.Dim; }
+            };
+            _logTools.Controls.Add(_tbFind);
+            _tbFind.TextChanged += delegate { FlushLog(); };
 
             var btnFind = new Btn { Text = "筛选", Kind = Btn.Style.Soft, Size = new Size(60, 28), Margin = new Padding(0, 0, 6, 0), Font = T.F(8.5f) };
             btnFind.Click += delegate { FlushLog(); };
@@ -2315,6 +2351,7 @@ namespace Vela
             _btnDisc.Enabled = ok;
             if (ok)
             {
+                ServerBook.Remember(_tbServer != null ? _tbServer.Text : "");
                 _lblConnHint.Text = "已连上。可以切到「传输」发文件，也可以直接访问对方的内网服务。";
                 string ip = _cfg.Vip.Length > 0 ? _cfg.Vip : (_tbVip != null ? _tbVip.Text.Trim() : "");
                 int dot = ip.LastIndexOf('.');
@@ -2574,7 +2611,7 @@ namespace Vela
         {
             if (_logQ.IsEmpty) return;
             string level = _logLevel == 1 ? "INFO" : (_logLevel == 2 ? "WARN" : (_logLevel == 3 ? "ERROR" : ""));
-            string find = _tbFind.Text.Trim();
+            string find = _tbFind.Text == FindPlaceholder ? "" : _tbFind.Text.Trim();
             int n = 0;
             string[] item;
             _tbLog.SuspendLayout();
@@ -2959,35 +2996,20 @@ namespace Vela
     internal class CloseDialog : MiniForm
     {
         public int Result;
-        public bool Remember;
-        Tick _remember;
 
-        public CloseDialog() : base("关闭 " + Brand.Name, 480, 276)
+        public CloseDialog() : base("关闭 " + Brand.Name, 480, 262)
         {
             Body.Paint += PaintBody;
 
-            _remember = new Tick { Text = "记住我的选择", Bounds = new Rectangle(24, 140, 220, 20) };
+            var bTray = new Btn { Text = "最小化到托盘", Kind = Btn.Style.Primary, Bounds = new Rectangle(24, 168, 132, 32), Font = T.F(9f) };
+            bTray.Click += delegate { Result = 1; DialogResult = DialogResult.OK; };
 
-            var bTray = new Btn { Text = "最小化到托盘", Kind = Btn.Style.Primary, Bounds = new Rectangle(24, 178, 132, 32), Font = T.F(9f) };
-            bTray.Click += delegate
-            {
-                Result = 1;
-                Remember = _remember.Checked;
-                DialogResult = DialogResult.OK;
-            };
+            var bExit = new Btn { Text = "退出程序", Kind = Btn.Style.Soft, Bounds = new Rectangle(166, 168, 96, 32), Font = T.F(9f) };
+            bExit.Click += delegate { Result = 2; DialogResult = DialogResult.OK; };
 
-            var bExit = new Btn { Text = "退出程序", Kind = Btn.Style.Soft, Bounds = new Rectangle(166, 178, 96, 32), Font = T.F(9f) };
-            bExit.Click += delegate
-            {
-                Result = 2;
-                Remember = _remember.Checked;
-                DialogResult = DialogResult.OK;
-            };
-
-            var bCancel = new Btn { Text = "取消", Kind = Btn.Style.Ghost, Bounds = new Rectangle(272, 178, 72, 32), Font = T.F(9f) };
+            var bCancel = new Btn { Text = "取消", Kind = Btn.Style.Ghost, Bounds = new Rectangle(272, 168, 72, 32), Font = T.F(9f) };
             bCancel.Click += delegate { DialogResult = DialogResult.Cancel; };
 
-            Body.Controls.Add(_remember);
             Body.Controls.Add(bTray);
             Body.Controls.Add(bExit);
             Body.Controls.Add(bCancel);

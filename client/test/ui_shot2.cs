@@ -44,6 +44,7 @@ namespace Vela
             Shoot(new UpdateForm(info, false), Path.Combine(dir, "dialog-update.png"));
             Shoot(new VersionsForm(), Path.Combine(dir, "dialog-versions.png"));
             Shoot(new CloseDialog(), Path.Combine(dir, "dialog-close.png"));
+            Shoot(new ServersDialog("47.108.224.61:9528", "Rolinn"), Path.Combine(dir, "dialog-servers.png"));
             return 0;
         }
     }
