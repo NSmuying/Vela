@@ -55,7 +55,7 @@ if (-not (Test-Path $conf)) {
     if (Test-Path (Join-Path $src 'groups.conf.example')) {
         Copy-Item -Force (Join-Path $src 'groups.conf.example') $conf
     } else {
-        Set-Content -Path $conf -Value 'Rolinn=change-me' -Encoding ASCII
+        Set-Content -Path $conf -Value 'myteam=change-me' -Encoding ASCII
     }
 }
 if ($Group) {

@@ -3,7 +3,7 @@
 #
 #   用法：  sudo bash deploy.sh                     # 默认 UDP 9528
 #           sudo bash deploy.sh --port 9600         # 换端口
-#           sudo bash deploy.sh --group "Rolinn:密码"   # 顺手写一个组
+#           sudo bash deploy.sh --group "myteam:密码"   # 顺手写一个组
 #           sudo bash deploy.sh --uninstall         # 卸载
 #
 # 说明：只依赖 python3 标准库，不联网装任何 pip 包。
@@ -62,7 +62,7 @@ cp -f "$SRC/vela_server.py" "$DIR/vela_server.py"
 if [ ! -f "$DIR/groups.conf" ]; then
   cp -f "$SRC/groups.conf.example" "$DIR/groups.conf" 2>/dev/null || true
   if [ ! -f "$DIR/groups.conf" ]; then
-    printf 'Rolinn=改成你的密码\n' > "$DIR/groups.conf"
+    printf 'myteam=改成你的密码\n' > "$DIR/groups.conf"
   fi
 fi
 if [ -n "$GROUP" ]; then

@@ -529,10 +529,10 @@ def run_selftest(args):
     print("=== Vela server selftest  v%s ===" % VERSION)
     c = Checker()
 
-    master = derive_master("Rolinn", "secret")
+    master = derive_master("myteam", "secret")
     c.check(len(master) == 32, "主密钥 32 字节", "%d" % len(master))
-    c.check(derive_master("Rolinn", "secret") == master, "密钥派生可重复")
-    c.check(derive_master("Rolinn", "Secret") != master, "密码区分大小写")
+    c.check(derive_master("myteam", "secret") == master, "密钥派生可重复")
+    c.check(derive_master("myteam", "Secret") != master, "密码区分大小写")
 
     k1 = kdf(master, "ctrl", b"a" * 16, b"b" * 16)
     k2 = kdf(master, "ctrl", b"a" * 16, b"c" * 16)
@@ -540,7 +540,7 @@ def run_selftest(args):
 
     # 认证证明
     nonce_c, nonce_s, cookie = b"c" * 16, b"s" * 16, b"k" * 8
-    mac, vip, group = b"\x02" + b"\x11" * 5, b"\xc0\xa8\x07\x02", b"Rolinn"
+    mac, vip, group = b"\x02" + b"\x11" * 5, b"\xc0\xa8\x07\x02", b"myteam"
     want = hmac.new(master, digestmod=hashlib.sha256)
     want.update(b"auth|2|")
     want.update(nonce_c + nonce_s + cookie + mac + vip + group)
@@ -567,7 +567,7 @@ def run_selftest(args):
     c.check(got == 3, "令牌桶突发=3", "实际 %d" % got)
 
     # cookie
-    srv = Server({"Rolinn": master}, args)
+    srv = Server({"myteam": master}, args)
     srv.cookie_secret = b"S" * 32
     ck = srv._cookie_for("1.2.3.4")
     c.check(srv._cookie_ok("1.2.3.4", ck), "cookie 校验通过")
@@ -579,11 +579,11 @@ def run_selftest(args):
     fd, path = tempfile.mkstemp(suffix=".conf")
     os.close(fd)
     with open(path, "w", encoding="utf-8") as f:
-        f.write("# comment\nRolinn = pass1\nBlue:pass2\n")
+        f.write("# comment\nmyteam = pass1\nBlue:pass2\n")
     conf = load_conf(path, ["Cli:pw"])
     os.unlink(path)
-    c.check(set(conf.keys()) == {"Rolinn", "Blue", "Cli"}, "配置文件解析", ",".join(sorted(conf)))
-    c.check(conf["Rolinn"] == derive_master("Rolinn", "pass1"), "配置文件密钥正确")
+    c.check(set(conf.keys()) == {"myteam", "Blue", "Cli"}, "配置文件解析", ",".join(sorted(conf)))
+    c.check(conf["myteam"] == derive_master("myteam", "pass1"), "配置文件密钥正确")
 
     print("\n结果: %d 通过 / %d 失败" % (c.ok, c.bad))
     return 0 if c.bad == 0 else 1
@@ -756,7 +756,7 @@ def main(argv=None):
     setup_logging(args)
     if not getattr(args, "conf", None) and not getattr(args, "group", None):
         print("错误：至少要用 --conf 或 --group 配置一个组的密码。")
-        print("例： python vela_server.py --group Rolinn:你的密码 --port 9528")
+        print("例： python vela_server.py --group myteam:你的密码 --port 9528")
         return 2
 
     conf = load_conf(args.conf, args.group)

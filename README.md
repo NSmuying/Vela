@@ -56,7 +56,7 @@ Vela 通过在终端之间建立加密隧道，将位于不同网络环境的设
 ```bash
 # 上传 Vela-server.zip 并解压后
 cd server
-sudo bash deploy.sh --port 9528 --group "Rolinn:设置一个足够长的密码"
+sudo bash deploy.sh --port 9528 --group "myteam:设置一个足够长的密码"
 ```
 
 输出 `Active: active (running)` 即部署成功。随后须在云控制台安全组中放通 UDP 9528 入方向。

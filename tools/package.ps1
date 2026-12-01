@@ -87,7 +87,7 @@ Vela 客户端 $Version — 快速部署说明
 
 四、配置连接参数
     进入「连接」页，填写以下四项：
-        服务器      公网 IP:端口，例如 47.108.224.61:9528
+        服务器      公网 IP:端口，例如 203.0.113.10:9528
         组名        与服务端 groups.conf 一致，区分大小写
         密码        与服务端 groups.conf 一致
         我的虚拟 IP 前三段与组内一致，末段各不相同，例如 192.168.12.2 / .3 / .4
@@ -172,7 +172,7 @@ $sumPath = Join-Path $dist 'SHA256SUMS.txt'
 
 # ---------- 5. update.json ----------
 $exeHash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
-$repo = 'YOURNAME/Vela'
+$repo = ''
 $brandText = Get-Content (Join-Path $Root 'client\Vela.Brand.cs') -Raw -Encoding UTF8
 if ($brandText -match 'RepoUrl\s*=\s*"https://github\.com/([^"/]+/[^"/]+)"') { $repo = $Matches[1] }
 $brand = [System.IO.File]::ReadAllText((Join-Path $client 'Vela.Brand.cs'))
@@ -201,8 +201,8 @@ Write-Host "校验文件: $sumPath"
 Write-Host "更新清单: $(Join-Path $dist 'update.json')"
 Write-Host ''
 Write-Host '发布前检查：'
-if ($repo -like 'YOURNAME*') {
-  Write-Host '  1. !! 还没设置仓库地址：请改 client\Vela.Brand.cs 的 RepoUrl 为 https://github.com/你的用户名/vela'
+if ($repo -eq '') {
+  Write-Host '  1. !! 还没设置仓库地址：请改 client\Vela.Brand.cs 的 RepoUrl 为你的仓库地址'
 } else {
   Write-Host "  1. 仓库地址 = $repo"
 }

@@ -38,7 +38,7 @@ if ($srv -match 'VERSION\s*=\s*"([^"]+)"') {
 # ---------- 2. 仓库地址 ----------
 if ($brand -match 'RepoUrl\s*=\s*"https://github\.com/([^"/]+/[^"/]+)"') { $repoFromBrand = $Matches[1] } else { $repoFromBrand = "" }
 if ($Repo -eq "") { $Repo = $repoFromBrand }
-if ($Repo -eq "" -or $Repo -like "YOURNAME*") {
+if ($Repo -eq "") {
     Warn "还没有设置仓库地址。"
     Warn "请把 client\Vela.Brand.cs 里的三处地址改成你的仓库，例如 https://github.com/zhangsan/Vela"
     Warn "或者直接带参数运行： -Repo ""zhangsan/Vela"""

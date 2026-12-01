@@ -651,7 +651,7 @@ namespace Vela
             catch (Exception e)
             {
                 Step("打开虚拟网卡", false, e.Message);
-                err = "打开虚拟网卡失败：需要管理员权限，或被 n2n/迅游占用";
+                err = "打开虚拟网卡失败：需要管理员权限，或该网卡正被其他虚拟网卡软件占用";
                 return false;
             }
 
@@ -1208,7 +1208,7 @@ namespace Vela
                 }
                 catch (Exception e)
                 {
-                    R("打开 TAP 设备", false, e.Message + "（需要管理员运行，或被 n2n 等占用）");
+                    R("打开 TAP 设备", false, e.Message + "（需要管理员运行，或网卡被其他虚拟网卡软件占用）");
                 }
             }
 
