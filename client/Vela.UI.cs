@@ -21,7 +21,7 @@ namespace Vela
     {
         public static bool Light;
         public static Color Bg, Nav, Card, Card2, Line, Text, Sub, Dim;
-        public static Color Accent, Accent2, Ok, Warn, Bad, Soft, Hover, Input, CapHover, CapClose, SelBg, SelFg, SelLine;
+        public static Color Accent, Accent2, Ok, Warn, Bad, Soft, Hover, Input, CapHover, CapClose, SelBg, SelFg, SelLine, Bar;
 
         static T() { Apply(false); }
 
@@ -46,6 +46,7 @@ namespace Vela
                 Soft = Color.FromArgb(236, 239, 246);
                 Hover = Color.FromArgb(228, 233, 243);
                 Input = Color.FromArgb(247, 249, 253);
+                Bar = Color.FromArgb(233, 237, 245);
                 SelBg = Color.FromArgb(223, 233, 255);
                 SelFg = Color.FromArgb(40, 78, 190);
                 SelLine = Color.FromArgb(140, 170, 240);
@@ -70,6 +71,7 @@ namespace Vela
                 Soft = Color.FromArgb(36, 41, 54);
                 Hover = Color.FromArgb(28, 32, 43);
                 Input = Color.FromArgb(24, 28, 38);
+                Bar = Color.FromArgb(22, 25, 33);
                 SelBg = Color.FromArgb(48, 70, 122);
                 SelFg = Color.FromArgb(230, 238, 255);
                 SelLine = Color.FromArgb(96, 132, 214);
@@ -2329,7 +2331,11 @@ namespace Vela
         // ============================================================ 状态栏
         void BuildStatusBar()
         {
-            var bar = new Panel { Bounds = new Rectangle(0, H - StatusH, W, StatusH), BackColor = T.Nav };
+            var bar = new Panel { Bounds = new Rectangle(0, H - StatusH, W, StatusH), BackColor = T.Bar };
+            bar.Paint += delegate (object s0, PaintEventArgs e0)
+            {
+                using (var p = new Pen(T.Line)) e0.Graphics.DrawLine(p, 0, 0, bar.Width, 0);
+            };
             _status = bar;
             Controls.Add(bar);
 
