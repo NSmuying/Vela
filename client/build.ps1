@@ -9,7 +9,7 @@ if (-not (Test-Path $csc)) { $csc = 'C:\Windows\Microsoft.NET\Framework\v4.0.303
 if (-not (Test-Path $csc)) { throw 'Cannot find csc.exe (needs .NET Framework 4.x)' }
 
 $src = 'Vela.Brand.cs', 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Transfer.cs', 'Vela.UI.cs'
-$ref = '/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll'
+$ref = '/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll'
 
 Write-Host '--- building Vela.exe ---'
 & $csc /nologo /target:winexe /optimize+ /codepage:65001 /platform:anycpu /win32manifest:app.manifest "/out:Vela.exe" $ref $src

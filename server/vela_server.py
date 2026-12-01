@@ -33,7 +33,7 @@ import sys
 import threading
 import time
 
-VERSION = "2.2.0"
+VERSION = "1.0.0"
 MAGIC = b"VELA"
 PROTO = 2
 HDR = struct.Struct("<4sBBH6s6sIQH")   # magic ver type flags src dst seq ts plen

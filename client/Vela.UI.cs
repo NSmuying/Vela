@@ -300,9 +300,8 @@ namespace Vela
             base.OnMouseDown(e);
             if (Hub == null) return;
             int idx = (e.Y + _scroll - 4) / 64;
-            System.Collections.Generic.List<TransferItem> list;
-            lock (Hub.Items) list = new System.Collections.Generic.List<TransferItem>(Hub.Items);
-            if (idx >= 0 && idx < list.Count && list[idx].Finished)
+            System.Collections.Generic.List<TransferItem> list = Hub.Items;
+            if (idx >= 0 && idx < list.Count && list[idx].State == "完成")
             {
                 var h = OpenAsked;
                 if (h != null) h(list[idx]);
@@ -315,9 +314,8 @@ namespace Vela
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var b = new SolidBrush(T.Bg)) g.FillRectangle(b, ClientRectangle);
 
-            System.Collections.Generic.List<TransferItem> items;
-            if (Hub == null) items = new System.Collections.Generic.List<TransferItem>();
-            else lock (Hub.Items) items = new System.Collections.Generic.List<TransferItem>(Hub.Items);
+            System.Collections.Generic.List<TransferItem> items =
+                Hub == null ? new System.Collections.Generic.List<TransferItem>() : Hub.Items;
 
             if (items.Count == 0)
             {
@@ -340,7 +338,7 @@ namespace Vela
         {
             T.Fill(g, r, 10, T.Card2);
 
-            Color accent = it.State == "完成" ? T.Ok : (it.Failed ? T.Bad : T.Accent);
+            Color accent = it.State == "完成" ? T.Ok : (it.State == "失败" ? T.Bad : T.Accent);
             T.Fill(g, new Rectangle(r.X, r.Y + 10, 3, r.Height - 20), 2, accent);
 
             string dir = it.Incoming ? "← " : "→ ";
@@ -348,11 +346,11 @@ namespace Vela
             TextRenderer.DrawText(g, title, _fName, new Rectangle(r.X + 12, r.Y + 8, r.Width - 80, 18), T.Text,
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             TextRenderer.DrawText(g, it.ProgressText, _fPct, new Rectangle(r.X + r.Width - 66, r.Y + 9, 58, 16),
-                it.Failed ? T.Bad : T.Sub, TextFormatFlags.Right);
+                (it.State == "失败" ? T.Bad : T.Sub), TextFormatFlags.Right);
 
             var track = new Rectangle(r.X + 12, r.Y + 30, r.Width - 24, 6);
             T.Fill(g, track, 3, Color.FromArgb(46, 52, 68));
-            int pw = it.Percent;
+            int pw = (int)Math.Round(it.Percent);
             if (pw > 0)
             {
                 int w = Math.Max(4, track.Width * pw / 100);
@@ -363,7 +361,7 @@ namespace Vela
             TextRenderer.DrawText(g, sub, _fSub, new Rectangle(r.X + 12, r.Y + 40, 120, 16), T.Dim,
                 TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g, it.SpeedText, _fSub, new Rectangle(r.X + 130, r.Y + 40, r.Width - 142, 16),
-                it.Failed ? T.Bad : T.Sub, TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
+                (it.State == "失败" ? T.Bad : T.Sub), TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
         }
     }
 
@@ -421,7 +419,8 @@ namespace Vela
         string _selPeer = "";
         string _peerSig = "\u0001";
         Card _dropZone;
-        Btn _btnPick, _btnOpenDir, _btnTxClear;
+        Btn _btnPick, _btnPickDir, _btnOpenDir, _btnTxClear;
+        Btn[] _limBtns = new Btn[4];
         Label _lblTxSelf;
 
         // 诊断页
@@ -946,7 +945,7 @@ namespace Vela
         // ============================================================ 传输页
         void BuildTransfer(Panel host)
         {
-            var c = new Card { Bounds = new Rectangle(10, 6, 430, 502), Title = "发送文件", Hint = "拖进来最快，也可以点下面的按钮" };
+            var c = new Card { Bounds = new Rectangle(10, 6, 430, 482), Title = "发送文件", Hint = "拖进来最快，也可以点下面的按钮" };
             host.Controls.Add(c);
 
             c.Controls.Add(new Label
@@ -962,7 +961,7 @@ namespace Vela
             _peerBar = new Panel { Bounds = new Rectangle(18, 88, 392, 32), BackColor = Color.Transparent };
             c.Controls.Add(_peerBar);
 
-            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 140), Radius = 14 };
+            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14 };
             _dropZone.AllowDrop = true;
             _dropZone.Paint += delegate (object s2, PaintEventArgs e2)
             {
@@ -1001,54 +1000,103 @@ namespace Vela
                 _dropZone.Invalidate();
                 var files = e2.Data.GetData(DataFormats.FileDrop) as string[];
                 if (files == null || files.Length == 0) return;
-                foreach (var f in files) SendOne(f);
+                string peer = PickedPeer();
+                if (peer == null)
+                {
+                    MessageBox.Show(this, "先在「收件人」里选一个成员（要大家都连上才会出现）。", "Vela",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                foreach (var f in files) SendOne(f, peer);
             };
             c.Controls.Add(_dropZone);
 
-            _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 276, 120, 32), Font = T.F(8.8f) };
+            _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 264, 112, 32), Font = T.F(8.8f) };
             _btnPick.Click += delegate { PickFile(); };
             c.Controls.Add(_btnPick);
 
-            _btnOpenDir = new Btn { Text = "打开接收文件夹", Kind = Btn.Style.Ghost, Bounds = new Rectangle(146, 276, 132, 32), Font = T.F(8.6f) };
+            _btnPickDir = new Btn { Text = "选文件夹…", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 264, 104, 32), Font = T.F(8.6f) };
+            _btnPickDir.Click += delegate { PickFolder(); };
+            c.Controls.Add(_btnPickDir);
+
+            _btnOpenDir = new Btn { Text = "接收文件夹", Kind = Btn.Style.Ghost, Bounds = new Rectangle(246, 264, 108, 32), Font = T.F(8.6f) };
             _btnOpenDir.Click += delegate { OpenSaveDir(); };
             c.Controls.Add(_btnOpenDir);
 
-            var note = new Card { Bounds = new Rectangle(18, 312, 392, 168), Title = "速度由三方决定", Hint = "不是软件限速，而是链路物理上限" };
+            // ---- 限速 ----
+            c.Controls.Add(new Label
+            {
+                Text = "限速",
+                Font = T.F(8.4f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(18, 306)
+            });
+            string[] lims = { "不限", "2 MB/s", "5 MB/s", "10 MB/s" };
+            int[] limVal = { 0, 2048, 5120, 10240 };
+            for (int i = 0; i < lims.Length; i++)
+            {
+                int idx = i;
+                var b = new Btn
+                {
+                    Text = lims[i],
+                    Kind = i == 0 ? Btn.Style.Soft : Btn.Style.Ghost,
+                    Bounds = new Rectangle(52 + i * 82, 300, 76, 26),
+                    Font = T.F(8.2f)
+                };
+                b.Click += delegate
+                {
+                    _hub.LimitKBps = limVal[idx];
+                    for (int k = 0; k < _limBtns.Length; k++)
+                        _limBtns[k].Kind = k == idx ? Btn.Style.Soft : Btn.Style.Ghost;
+                    AppendLog("INFO", "发送限速 = " + (limVal[idx] == 0 ? "不限" : lims[idx]));
+                };
+                _limBtns[i] = b;
+                c.Controls.Add(b);
+            }
+
+            c.Controls.Add(new Label
+            {
+                Text = "支持多文件排队 · 断电断网后重发会自动续传",
+                Font = T.F(8.2f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(18, 330)
+            });
+
+            var note = new Card { Bounds = new Rectangle(18, 346, 392, 132), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速" };
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {
                 string[] lines =
                 {
-                    "① 你的上行带宽（家宽常见 30–100 Mbps）",
+                    "① 你的上行带宽（家宽 30–100 Mbps）",
                     "② 对方的下载带宽",
-                    "③ 走中转时：服务器的出网带宽",
-                    "    云主机常见 1–5 Mbps，最容易成为上限",
-                    "",
-                    "优先点对点直连；双方都在运营商 NAT",
-                    "后面时才走中转，此时上限=服务器带宽。"
+                    "③ 走中转时：服务器出网带宽（1–5 Mbps）",
+                    "直连最快；都在 NAT 后走中转时，",
+                    "上限就是服务器带宽。"
                 };
                 for (int i = 0; i < lines.Length; i++)
                 {
                     using (var f = T.F(8.3f))
                     using (var b = new SolidBrush(i == 0 || i == 1 || i == 2 ? T.Sub : T.Dim))
-                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 52 + i * 14.4f));
+                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 46 + i * 13.2f));
                 }
             };
             c.Controls.Add(note);
 
-            var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 502), Title = "传输记录", Hint = "点一下已完成的记录可以直接打开文件" };
+            var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 476), Title = "传输记录", Hint = "点一下已完成的记录可以直接打开文件" };
             host.Controls.Add(c2);
 
-            _txList = new TxList { Bounds = new Rectangle(14, 56, 306, 388), Hub = _hub };
+            _txList = new TxList { Bounds = new Rectangle(14, 56, 306, 362), Hub = _hub };
             _txList.OpenAsked += delegate (TransferItem it) { OpenPath(it.Incoming ? it.Path : it.Path); };
             c2.Controls.Add(_txList);
 
-            _btnTxClear = new Btn { Text = "清空记录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(14, 452, 88, 30), Font = T.F(8.4f) };
+            _btnTxClear = new Btn { Text = "清空记录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(14, 428, 88, 30), Font = T.F(8.4f) };
             _btnTxClear.Click += delegate
             {
-                lock (_hub.Items)
-                {
-                    for (int i = _hub.Items.Count - 1; i >= 0; i--) if (_hub.Items[i].Finished) _hub.Items.RemoveAt(i);
-                }
+                _hub.ClearFinished();
                 _txList.Invalidate();
             };
             c2.Controls.Add(_btnTxClear);
@@ -1180,14 +1228,32 @@ namespace Vela
             }
         }
 
-        void SendOne(string path)
+        void PickFolder()
         {
             if (_link.State != "已连接")
             {
                 MessageBox.Show(this, "先点「连接」，连上之后再发文件。", "还没连接");
                 return;
             }
-            string ip = PickedPeer();
+            using (var dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "选择要发送的文件夹（会先打包成 zip 再传）";
+                dlg.ShowNewFolderButton = false;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                SendOne(dlg.SelectedPath);
+            }
+        }
+
+        void SendOne(string path) { SendOne(path, null); }
+
+        void SendOne(string path, string forcedPeer)
+        {
+            if (_link.State != "已连接")
+            {
+                MessageBox.Show(this, "先点「连接」，连上之后再发文件。", "还没连接");
+                return;
+            }
+            string ip = forcedPeer ?? PickedPeer();
             if (ip == null)
             {
                 MessageBox.Show(this, "现在组里还没有别的成员。\r\n\r\n确认对方也填了相同的组名和密码，并且已经点了「连接」。", "没有可发送的对象");
@@ -1195,7 +1261,9 @@ namespace Vela
             }
             try
             {
-                _hub.Send(ip, path);
+                TransferItem it = _hub.Enqueue(path, ip);
+                if (it != null)
+                    AppendLog("INFO", "已加入发送队列：" + it.Name + " → " + ip);
                 Navigate(2);
                 if (_txList != null) _txList.Invalidate();
             }
@@ -1484,15 +1552,15 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "最近四个版本" };
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.0.0 正式版" };
             host.Controls.Add(c2);
 
             var notes = new[]
             {
-                "2.2.0   文件互传（拖放即传、传完校验）、一键上报日志、界面细节与悬停效果、开源声明",
-                "2.1.0   全新界面：左侧导航、卡片式布局、状态栏；新增自检报告、日志筛选、自动更新",
-                "2.0.0   新协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫；文件结构重做",
-                "1.0.0   首个可用版本：虚拟局域网组网、五步连接验证、服务端中转"
+                "1.0.0   首个正式版：虚拟局域网组网、文件互传（队列/续传/限速）、自检、上报、自动更新",
+                "0.9.0   界面重构：左侧导航、卡片式布局、状态栏、日志筛选、悬停反馈",
+                "0.8.0   协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫",
+                "0.7.0   首个可用版本：五步连接验证、服务端中转、跨平台服务端"
             };
             for (int i = 0; i < notes.Length; i++)
             {
@@ -1816,6 +1884,11 @@ namespace Vela
         }
 
         // ============================================================ 日志刷新（批量）
+        void AppendLog(string level, string msg)
+        {
+            _logQ.Enqueue(new[] { level, msg });
+        }
+
         void FlushLog()
         {
             if (_logQ.IsEmpty) return;
@@ -1891,14 +1964,20 @@ namespace Vela
         {
             try
             {
-                int peers = _link.State == "已连接" ? _link.Peers().Count : 0;
+                var peerLines = new List<string>();
+                if (_link.State == "已连接")
+                {
+                    foreach (var p in _link.Peers())
+                        peerLines.Add(p.Vip + "  " + p.Mac + "  " + (p.Direct ? "直连" : "中转") +
+                                      "  " + p.Rtt.ToString("0") + "ms  丢包 " + p.Loss.ToString("0") + "%");
+                }
                 string text = ReportMaker.Build(
                     Brand.Version,
                     _tbServer == null ? "" : _tbServer.Text.Trim(),
                     _tbGroup == null ? "" : _tbGroup.Text.Trim(),
                     _tbVip == null ? "" : _tbVip.Text.Trim(),
-                    peers,
-                    _logAll.ToArray(),
+                    peerLines,
+                    _logAll,
                     _tbDiag == null ? "" : _tbDiag.Text,
                     IsAdmin());
                 string path = ReportMaker.SaveToDesktop(text);

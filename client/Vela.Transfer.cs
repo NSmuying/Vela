@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -10,7 +11,12 @@ using System.Threading;
 
 namespace Vela
 {
-    // ======================================================================== 一条传输任务
+    // =====================================================================
+    //  组内文件互传
+    //  · 直连对方虚拟 IP 的 9530 端口（不经过服务器，也不上传到任何第三方）
+    //  · 支持：多文件队列、文件夹（自动打包）、断点续传、限速
+    //  · 每个文件传完做一次 SHA-256 校验，不一致就丢弃并提示
+    // =====================================================================
     public class TransferItem
     {
         public string Id = Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -18,33 +24,45 @@ namespace Vela
         public string Peer = "";
         public long Size;
         public long Done;
+        public long Offset;          // 断点续传的起点
         public bool Incoming;
-        public string State = "等待";
+        public string State = "排队中";   // 排队中 / 连接中 / 传输中 / 校验中 / 完成 / 失败 / 已取消
         public string Error = "";
-        public string Path = "";
+        public string Path = "";         // 发：源文件；收：最终保存路径
+        public string TempPath = "";     // 文件夹打包的临时 zip
         public DateTime Start = DateTime.Now;
+        public long LastBytes;
+        public DateTime LastTick = DateTime.Now;
+        public double Speed;             // bytes/s
+        public double AvgSpeed;
+        public int Eta;                  // 秒
+        public bool CancelAsked;
+        public bool IsFolder;
 
-        public bool Finished { get { return State == "完成" || State == "失败" || State == "已取消"; } }
-        public bool Failed { get { return State == "失败" || State == "已取消"; } }
-        public int Percent { get { return Size <= 0 ? 0 : (int)Math.Min(100, Done * 100L / Size); } }
-
-        public double Speed;          // 字节/秒（当前）
-        public double AvgSpeed;       // 字节/秒（平均）
-        public string Eta = "";
-
-        public string SizeText
+        public double Percent
         {
-            get { return Fmt(Size); }
+            get { return Size <= 0 ? 0 : Math.Min(100.0, Done * 100.0 / Size); }
         }
+
+        public static string Fmt(long b)
+        {
+            if (b < 1024) return b + " B";
+            if (b < 1024L * 1024) return (b / 1024.0).ToString("0.0") + " KB";
+            if (b < 1024L * 1024 * 1024) return (b / 1048576.0).ToString("0.0") + " MB";
+            return (b / 1073741824.0).ToString("0.00") + " GB";
+        }
+
+        public string SizeText { get { return Fmt(Size); } }
 
         public string ProgressText
         {
             get
             {
-                if (Size <= 0) return State;
-                if (State == "完成") return Fmt(Size) + " · " + State;
-                if (Failed) return Fmt(Done) + " / " + Fmt(Size) + " · " + State;
-                return Fmt(Done) + " / " + Fmt(Size) + " · " + Percent + "%";
+                if (State == "完成") return SizeText;
+                if (State == "失败") return Error.Length > 0 ? Error : "失败";
+                if (State == "已取消") return "已取消";
+                if (State == "排队中" || State == "连接中") return State + " · " + SizeText;
+                return Fmt(Done) + " / " + SizeText + "  " + Percent.ToString("0") + "%";
             }
         }
 
@@ -52,392 +70,596 @@ namespace Vela
         {
             get
             {
-                if (State == "完成") return "平均 " + Fmt((long)AvgSpeed) + "/s";
-                if (Failed) return Error.Length > 0 ? Error : State;
-                if (Speed <= 0) return "准备中…";
-                return Fmt((long)Speed) + "/s" + (Eta.Length > 0 ? " · 剩余 " + Eta : "");
+                if (State == "完成")
+                {
+                    double s = AvgSpeed > 1 ? AvgSpeed : Speed;
+                    if (s < 1) return "已完成";
+                    return "平均 " + (s / 1048576.0).ToString("0.0") + " MB/s";
+                }
+                if (State == "失败" || State == "已取消") return State;
+                if (State == "校验中") return "校验中…";
+                string t = Speed > 1 ? (Speed / 1048576.0).ToString("0.0") + " MB/s" : "…";
+                if (Eta > 0 && Eta < 86400) t += " · 剩余 " + Eta + "s";
+                return t;
             }
-        }
-
-        public static string Fmt(long b)
-        {
-            if (b >= 1073741824L) return (b / 1073741824.0).ToString("0.00") + " GB";
-            if (b >= 1048576L) return (b / 1048576.0).ToString("0.0") + " MB";
-            if (b >= 1024L) return (b / 1024.0).ToString("0.0") + " KB";
-            return b + " B";
         }
     }
 
-    // ======================================================================== 文件互传（跑在虚拟内网上：TCP over TAP）
     public class TransferHub
     {
         public const int DefaultPort = 9530;
-        const string Magic = "VELATX1\n";     // 8 字节
-        const string OkMagic = "VELAOK!!";    // 8 字节
-        const string ErMagic = "VELAER!!";    // 8 字节
+        const string Magic = "VELATX2\n";
+        const string OkMagic = "VELAOK!!";
+        const string ErMagic = "VELAER!!";
         const int MaxName = 200;
+        const int BufSize = 64 * 1024;
 
-        public int Port = DefaultPort;
+        public event Action Changed;
+        public event Action<string, string> LogLine;
+
         public string SaveDir;
-        public string IpPrefix = "";          // 只接受本组网段，例如 "192.168.12."
+        public string IpPrefix = "";
+        public int Port = DefaultPort;
+        public int LimitKBps;                 // 0 = 不限速
+        public string LastError = "";
+        public bool Running { get { return _listening; } }
 
-        TcpListener _srv;
+        readonly List<TransferItem> _items = new List<TransferItem>();
+        readonly object _lock = new object();
+        readonly List<TransferItem> _queue = new List<TransferItem>();
+        readonly object _qlock = new object();
+
+        TcpListener _listen;
         Thread _accept;
-        volatile bool _run;
-
-        public readonly List<TransferItem> Items = new List<TransferItem>();
-        public event Action Changed;          // 任意任务进度变化（后台线程）
-        public event Action<string, string> LogLine;   // level, message
+        volatile bool _running;
+        volatile bool _listening;
+        Thread _worker;
+        volatile bool _workerRun;
+        readonly AutoResetEvent _signal = new AutoResetEvent(false);
 
         public TransferHub()
         {
-            SaveDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "Vela", "收到的文件");
+            SaveDir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vela", "收到的文件");
         }
 
-        void Log(string lv, string msg)
+        void Log(string level, string msg)
         {
-            var h = LogLine;
-            if (h != null) { try { h(lv, msg); } catch { } }
+            Action<string, string> h = LogLine;
+            if (h != null) { try { h(level, msg); } catch { } }
         }
 
-        void Touch()
+        void Changed2()
         {
-            var h = Changed;
+            Action h = Changed;
             if (h != null) { try { h(); } catch { } }
         }
 
-        // ---------------------------------------------------------------- 生命期
+        public List<TransferItem> Items
+        {
+            get { lock (_lock) { return new List<TransferItem>(_items); } }
+        }
 
-        public bool Running { get { return _run; } }
+        public TransferItem Find(string id)
+        {
+            lock (_lock)
+            {
+                for (int i = 0; i < _items.Count; i++) if (_items[i].Id == id) return _items[i];
+            }
+            return null;
+        }
 
+        // ------------------------------------------------------------- 启停
         public bool Start()
         {
-            if (_run) return true;
-            try { Directory.CreateDirectory(SaveDir); } catch { }
+            if (_listening) return true;
+            LastError = "";
             try
             {
-                _srv = new TcpListener(IPAddress.Any, Port);
-                _srv.Start();
+                if (!Directory.Exists(SaveDir)) Directory.CreateDirectory(SaveDir);
+                _listen = new TcpListener(IPAddress.Any, Port);
+                _listen.Start();
+                _listening = true;
+                _running = true;
+                _accept = new Thread(AcceptLoop);
+                _accept.IsBackground = true;
+                _accept.Name = "vela-tx-accept";
+                _accept.Start();
+
+                _workerRun = true;
+                _worker = new Thread(WorkerLoop);
+                _worker.IsBackground = true;
+                _worker.Name = "vela-tx-worker";
+                _worker.Start();
+
+                Log("INFO", "文件接收已就绪，端口 " + Port + "，保存到 " + SaveDir);
+                return true;
             }
             catch (Exception ex)
             {
-                Log("ERROR", "文件接收端口 " + Port + " 打开失败：" + ex.Message + "（端口被占用或需要管理员权限）");
+                LastError = ex.Message;
+                Log("ERROR", "文件接收端口 " + Port + " 打不开：" + ex.Message);
                 return false;
             }
-            _run = true;
-            _accept = new Thread(AcceptLoop) { IsBackground = true, Name = "vela-accept" };
-            _accept.Start();
-            Log("INFO", "文件接收已就绪：端口 " + Port + "，保存到 " + SaveDir);
-            return true;
         }
 
         public void Stop()
         {
-            _run = false;
-            try { if (_srv != null) _srv.Stop(); } catch { }
-            _srv = null;
-        }
-
-        void AcceptLoop()
-        {
-            while (_run)
+            _running = false;
+            _listening = false;
+            try { if (_listen != null) _listen.Stop(); } catch { }
+            _listen = null;
+            _workerRun = false;
+            try { _signal.Set(); } catch { }
+            lock (_lock)
             {
-                TcpClient cli = null;
-                try { cli = _srv.AcceptTcpClient(); }
-                catch { break; }
-                var c = cli;
-                var t = new Thread(delegate () { ServeOne(c); }) { IsBackground = true, Name = "vela-recv" };
-                t.Start();
-            }
-        }
-
-        // ---------------------------------------------------------------- 接收
-
-        void ServeOne(TcpClient cli)
-        {
-            TransferItem it = null;
-            FileStream fs = null;
-            string tmp = null;
-            try
-            {
-                cli.NoDelay = true;
-                cli.ReceiveTimeout = 15000;
-                var ns = cli.GetStream();
-                var head = new byte[8];
-                ReadExact(ns, head, 8);
-                if (Encoding.ASCII.GetString(head) != Magic) { Log("WARN", "收到一个非 Vela 传输的连接，已断开"); return; }
-
-                string remote = ((IPEndPoint)cli.Client.RemoteEndPoint).Address.ToString();
-                if (IpPrefix.Length > 0 && !remote.StartsWith(IpPrefix))
+                for (int i = 0; i < _items.Count; i++)
                 {
-                    Log("WARN", "拒绝了网段外的传输请求：" + remote);
-                    WriteStatus(ns, false, "只接受本组虚拟网段内的设备");
-                    return;
-                }
-
-                var one = new byte[1];
-                ReadExact(ns, one, 1);
-                if (one[0] != (byte)'S') { WriteStatus(ns, false, "协议不认识"); return; }
-
-                var lb = new byte[2];
-                ReadExact(ns, lb, 2);
-                int nlen = (lb[0] << 8) | lb[1];
-                if (nlen <= 0 || nlen > MaxName) { WriteStatus(ns, false, "文件名太长"); return; }
-                var nb = new byte[nlen];
-                ReadExact(ns, nb, nlen);
-                string name = Encoding.UTF8.GetString(nb);
-
-                var sb = new byte[8];
-                ReadExact(ns, sb, 8);
-                long size = 0;
-                for (int i = 0; i < 8; i++) size = (size << 8) | sb[i];
-
-                name = SafeName(name);
-                it = new TransferItem
-                {
-                    Name = name,
-                    Peer = remote,
-                    Size = size,
-                    Incoming = true,
-                    State = "传输中"
-                };
-                lock (Items) { Items.Insert(0, it); }
-                Touch();
-                WriteStatus(ns, true, "OK");
-                Log("INFO", "开始接收 " + name + " (" + TransferItem.Fmt(size) + ") 来自 " + remote);
-
-                string final = UniquePath(Path.Combine(SaveDir, name));
-                tmp = final + ".part";
-                fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 65536);
-                it.Path = final;
-
-                var sha = SHA256.Create();
-                var buf = new byte[65536];
-                long left = size;
-                var sw = Stopwatch.StartNew();
-                long markBytes = 0;
-                var markTime = DateTime.Now;
-                while (left > 0)
-                {
-                    int want = (int)Math.Min(buf.Length, left);
-                    int got = ns.Read(buf, 0, want);
-                    if (got <= 0) throw new IOException("对端中断了传输");
-                    fs.Write(buf, 0, got);
-                    sha.TransformBlock(buf, 0, got, null, 0);
-                    left -= got;
-                    it.Done = size - left;
-                    var now = DateTime.Now;
-                    double dt = (now - markTime).TotalSeconds;
-                    if (dt >= 0.35)
+                    TransferItem it = _items[i];
+                    if (it.State == "传输中" || it.State == "连接中" || it.State == "排队中")
                     {
-                        it.Speed = (it.Done - markBytes) / dt;
-                        markBytes = it.Done; markTime = now;
-                        it.Eta = Eta(it.Size - it.Done, it.Speed);
-                        Touch();
+                        it.State = "已取消";
+                        it.Error = "连接已断开";
                     }
                 }
-                sha.TransformFinalBlock(new byte[0], 0, 0);
-                fs.Flush(); fs.Close(); fs = null;
-
-                var want2 = new byte[32];
-                ReadExact(ns, want2, 32);
-                bool same = BytesEq(sha.Hash, want2);
-                if (!same)
-                {
-                    try { File.Delete(tmp); } catch { }
-                    tmp = null;
-                    it.State = "失败";
-                    it.Error = "校验不一致";
-                    WriteStatus(ns, false, "文件校验失败，已丢弃");
-                    Log("ERROR", "接收 " + name + " 校验失败，已删除");
-                    Touch();
-                    return;
-                }
-
-                try { if (File.Exists(final)) File.Delete(final); File.Move(tmp, final); }
-                catch (Exception ex2) { it.Error = ex2.Message; }
-                tmp = null;
-                it.State = "完成";
-                it.Done = it.Size;
-                double secs = Math.Max(0.001, sw.Elapsed.TotalSeconds);
-                it.AvgSpeed = it.Size / secs;
-                it.Speed = 0;
-                WriteStatus(ns, true, "文件已收好");
-                Log("INFO", "接收完成 " + name + "，用时 " + secs.ToString("0.0") + " 秒，平均 " + TransferItem.Fmt((long)it.AvgSpeed) + "/s");
-                Touch();
             }
-            catch (Exception ex)
-            {
-                try { if (fs != null) fs.Close(); } catch { }
-                if (tmp != null) { try { File.Delete(tmp); } catch { } }
-                if (it != null && !it.Finished) { it.State = "失败"; it.Error = ex.Message; Touch(); }
-                Log("ERROR", "接收失败：" + ex.Message);
-            }
-            finally
-            {
-                try { cli.Close(); } catch { }
-            }
+            lock (_qlock) _queue.Clear();
+            Changed2();
         }
 
-        // ---------------------------------------------------------------- 发送
-
-        public TransferItem Send(string peerIp, string filePath)
+        // ------------------------------------------------------------- 发送队列
+        public TransferItem Enqueue(string path, string peerIp)
         {
-            var fi = new FileInfo(filePath);
-            var it = new TransferItem
+            TransferItem it = new TransferItem();
+            it.Peer = peerIp;
+            it.Path = path;
+            it.Incoming = false;
+            it.IsFolder = Directory.Exists(path);
+            it.Name = System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
+            if (it.IsFolder && it.Name.Length == 0) it.Name = "文件夹";
+            try
             {
-                Name = fi.Name,
-                Peer = peerIp,
-                Size = fi.Length,
-                Incoming = false,
-                State = "连接中",
-                Path = filePath
-            };
-            lock (Items) { Items.Insert(0, it); }
-            Touch();
-            var t = new Thread(delegate () { SendWorker(it, peerIp, filePath); }) { IsBackground = true, Name = "vela-send" };
-            t.Start();
+                if (it.IsFolder) it.Size = 0; // 打包后才知道
+                else it.Size = new FileInfo(path).Length;
+            }
+            catch { it.Size = 0; }
+            it.State = "排队中";
+
+            lock (_lock) _items.Insert(0, it);
+            lock (_qlock) _queue.Add(it);
+            _signal.Set();
+            Changed2();
             return it;
         }
 
-        void SendWorker(TransferItem it, string peerIp, string filePath)
+        public void Cancel(string id)
         {
+            TransferItem it = Find(id);
+            if (it == null) return;
+            it.CancelAsked = true;
+            if (it.State == "排队中")
+            {
+                lock (_qlock) _queue.Remove(it);
+                it.State = "已取消";
+            }
+            Changed2();
+        }
+
+        public void ClearFinished()
+        {
+            lock (_lock)
+            {
+                for (int i = _items.Count - 1; i >= 0; i--)
+                    if (_items[i].State == "完成" || _items[i].State == "失败" || _items[i].State == "已取消")
+                        _items.RemoveAt(i);
+            }
+            Changed2();
+        }
+
+        void WorkerLoop()
+        {
+            while (_workerRun)
+            {
+                TransferItem it = null;
+                lock (_qlock)
+                {
+                    if (_queue.Count > 0)
+                    {
+                        it = _queue[0];
+                        _queue.RemoveAt(0);
+                    }
+                }
+                if (it == null)
+                {
+                    try { _signal.WaitOne(500); } catch { Thread.Sleep(500); }
+                    continue;
+                }
+                if (it.CancelAsked) { it.State = "已取消"; Changed2(); continue; }
+                try { DoSend(it); }
+                catch (Exception ex)
+                {
+                    if (it.State != "完成" && it.State != "已取消")
+                    {
+                        it.State = "失败";
+                        it.Error = Short(ex.Message);
+                        Log("ERROR", "发送失败 " + it.Name + "：" + ex.Message);
+                    }
+                }
+                Changed2();
+            }
+        }
+
+        static string Short(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "失败";
+            s = s.Replace("\r", " ").Replace("\n", " ").Trim();
+            return s.Length > 40 ? s.Substring(0, 40) + "…" : s;
+        }
+
+        void DoSend(TransferItem it)
+        {
+            string srcPath = it.Path;
+            string tmpZip = null;
             try
             {
-                var cli = new TcpClient();
-                var ar = cli.BeginConnect(peerIp, Port, null, null);
+                if (it.IsFolder)
+                {
+                    it.State = "连接中";
+                    it.Error = "";
+                    Changed2();
+                    tmpZip = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+                        "vela-pack-" + it.Id + ".zip");
+                    if (File.Exists(tmpZip)) File.Delete(tmpZip);
+                    ZipFile.CreateFromDirectory(it.Path, tmpZip, CompressionLevel.Optimal, false);
+                    it.TempPath = tmpZip;
+                    srcPath = tmpZip;
+                    it.Name = it.Name + ".zip";
+                    it.Size = new FileInfo(tmpZip).Length;
+                    Log("INFO", "文件夹已打包：" + it.Name + "（" + TransferItem.Fmt(it.Size) + "）");
+                }
+
+                it.State = "连接中";
+                it.Error = "";
+                it.Start = DateTime.Now;
+                it.LastTick = DateTime.Now;
+                Changed2();
+
+                TcpClient cli = new TcpClient();
+                IAsyncResult ar = cli.BeginConnect(it.Peer, Port, null, null);
                 if (!ar.AsyncWaitHandle.WaitOne(8000))
                 {
                     try { cli.Close(); } catch { }
-                    Fail(it, "对方没有响应（8 秒超时）—— 确认你们都在同一个组且都显示「已连接」");
-                    return;
+                    throw new Exception("对方没有回应（" + it.Peer + ":" + Port + "）");
                 }
                 cli.EndConnect(ar);
                 cli.NoDelay = true;
-                var ns = cli.GetStream();
 
-                var ns8 = Encoding.ASCII.GetBytes(Magic);
-                ns.Write(ns8, 0, 8);
-                ns.WriteByte((byte)'S');
+                NetworkStream ns = cli.GetStream();
+                ns.ReadTimeout = 15000;
 
-                var nb = Encoding.UTF8.GetBytes(it.Name);
-                if (nb.Length > MaxName) { Fail(it, "文件名太长"); cli.Close(); return; }
-                ns.WriteByte((byte)(nb.Length >> 8));
-                ns.WriteByte((byte)(nb.Length & 0xFF));
-                ns.Write(nb, 0, nb.Length);
-                var szb = new byte[8];
-                long s = it.Size;
-                for (int i = 7; i >= 0; i--) { szb[i] = (byte)(s & 0xFF); s >>= 8; }
-                ns.Write(szb, 0, 8);
+                byte[] nameBytes = Encoding.UTF8.GetBytes(it.Name);
+                if (nameBytes.Length > MaxName) throw new Exception("文件名太长");
+
+                MemoryStream hb = new MemoryStream();
+                byte[] mg = Encoding.ASCII.GetBytes(Magic);
+                hb.Write(mg, 0, mg.Length);
+                hb.WriteByte((byte)'S');
+                hb.WriteByte((byte)(nameBytes.Length >> 8));
+                hb.WriteByte((byte)(nameBytes.Length & 0xFF));
+                hb.Write(nameBytes, 0, nameBytes.Length);
+                WriteLong(hb, it.Size);
+
+                byte[] head = hb.ToArray();
+                ns.Write(head, 0, head.Length);
                 ns.Flush();
 
-                byte[] st = ReadStatus(ns);
-                if (st == null || st[0] != 1) { Fail(it, "对方拒绝了这次传输：" + (st == null ? "无应答" : Encoding.UTF8.GetString(st, 1, st.Length - 1))); cli.Close(); return; }
+                // 对方回应：是否同意 + 断点位置
+                string st = ReadStatus(ns, out it.Error);
+                if (st != "OK")
+                {
+                    if (it.Error.Length == 0) it.Error = "对方拒绝接收";
+                    throw new Exception(it.Error);
+                }
+                long accept = ReadLongFrom(ns);
+                if (accept < 0 || accept > it.Size) accept = 0;
+                it.Offset = accept;
+                it.Done = accept;
+                if (accept > 0)
+                    Log("INFO", "断点续传：" + it.Name + " 从 " + TransferItem.Fmt(accept) + " 继续");
 
                 it.State = "传输中";
-                Touch();
-                Log("INFO", "开始发送 " + it.Name + " (" + TransferItem.Fmt(it.Size) + ") 到 " + peerIp);
+                it.LastBytes = it.Done;
+                it.LastTick = DateTime.Now;
+                Changed2();
 
-                var sha = SHA256.Create();
-                using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536))
+                using (FileStream fs = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufSize))
                 {
-                    var buf = new byte[65536];
-                    var sw = Stopwatch.StartNew();
-                    long markBytes = 0;
-                    var markTime = DateTime.Now;
+                    fs.Seek(accept, SeekOrigin.Begin);
+                    byte[] buf = new byte[BufSize];
+                    long startTick = Environment.TickCount;
+                    long sentSinceStart = 0;
                     int n;
                     while ((n = fs.Read(buf, 0, buf.Length)) > 0)
                     {
+                        if (it.CancelAsked) throw new Exception("已取消");
                         ns.Write(buf, 0, n);
-                        sha.TransformBlock(buf, 0, n, null, 0);
                         it.Done += n;
-                        var now = DateTime.Now;
-                        double dt = (now - markTime).TotalSeconds;
-                        if (dt >= 0.35)
+                        sentSinceStart += n;
+
+                        // 限速：按"已用时间 vs 应花时间"节流
+                        if (LimitKBps > 0)
                         {
-                            it.Speed = (it.Done - markBytes) / dt;
-                            markBytes = it.Done; markTime = now;
-                            it.Eta = Eta(it.Size - it.Done, it.Speed);
-                            Touch();
+                            double should = sentSinceStart / (LimitKBps * 1024.0);
+                            double used = (Environment.TickCount - startTick) / 1000.0;
+                            if (should > used)
+                            {
+                                int ms = (int)((should - used) * 1000);
+                                if (ms > 0 && ms < 2000) Thread.Sleep(ms);
+                            }
+                        }
+
+                        double dt = (DateTime.Now - it.LastTick).TotalSeconds;
+                        if (dt >= 0.4)
+                        {
+                            double inst = (it.Done - it.LastBytes) / dt;
+                            it.Speed = inst;
+                            double total = (DateTime.Now - it.Start).TotalSeconds;
+                            it.AvgSpeed = total > 0.2 ? (it.Done - it.Offset) / total : inst;
+                            if (it.Speed > 1 && it.Size > it.Done)
+                                it.Eta = (int)Math.Min(86400, (it.Size - it.Done) / it.Speed);
+                            it.LastBytes = it.Done;
+                            it.LastTick = DateTime.Now;
+                            Changed2();
                         }
                     }
-                    sha.TransformFinalBlock(new byte[0], 0, 0);
-                    ns.Write(sha.Hash, 0, 32);
-                    ns.Flush();
-
-                    byte[] fin = ReadStatus(ns);
-                    if (fin == null || fin[0] != 1)
-                    {
-                        Fail(it, "对方没有确认收到：" + (fin == null ? "无应答" : Encoding.UTF8.GetString(fin, 1, fin.Length - 1)));
-                        cli.Close();
-                        return;
-                    }
-                    double secs = Math.Max(0.001, sw.Elapsed.TotalSeconds);
-                    it.State = "完成";
-                    it.Done = it.Size;
-                    it.Speed = 0;
-                    it.AvgSpeed = it.Size / secs;
-                    Log("INFO", "发送完成 " + it.Name + "，用时 " + secs.ToString("0.0") + " 秒，平均 " + TransferItem.Fmt((long)it.AvgSpeed) + "/s");
                 }
-                cli.Close();
-                Touch();
+
+                it.State = "校验中";
+                it.Speed = 0;
+                Changed2();
+                byte[] sha = null;
+                using (FileStream fs = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufSize))
+                using (SHA256 h = SHA256.Create())
+                    sha = h.ComputeHash(fs);
+                ns.Write(sha, 0, sha.Length);
+                ns.Flush();
+
+                string fin = ReadStatus(ns, out it.Error);
+                try { cli.Close(); } catch { }
+
+                if (fin == "OK")
+                {
+                    it.State = "完成";
+                    it.Error = "";
+                    double total = (DateTime.Now - it.Start).TotalSeconds;
+                    if (total < 0.05) total = 0.05;
+                    it.AvgSpeed = (it.Size - it.Offset) / total;
+                    if (it.AvgSpeed < 1) it.AvgSpeed = 1;
+                    it.Done = it.Size;
+                    Log("INFO", "已发送 " + it.Name + "（" + TransferItem.Fmt(it.Size) + "，平均 " +
+                        (it.AvgSpeed / 1048576.0).ToString("0.0") + " MB/s）");
+                }
+                else
+                {
+                    it.State = "失败";
+                    if (it.Error.Length == 0) it.Error = "对方校验失败";
+                    Log("ERROR", "发送失败 " + it.Name + "：" + it.Error);
+                }
+            }
+            finally
+            {
+                if (tmpZip != null)
+                {
+                    try { if (File.Exists(tmpZip)) File.Delete(tmpZip); } catch { }
+                }
+                Changed2();
+            }
+        }
+
+        // ------------------------------------------------------------- 接收
+        void AcceptLoop()
+        {
+            while (_running)
+            {
+                try
+                {
+                    TcpClient c = _listen.AcceptTcpClient();
+                    Thread t = new Thread(delegate () { ServeOne(c); });
+                    t.IsBackground = true;
+                    t.Name = "vela-tx-recv";
+                    t.Start();
+                }
+                catch (Exception ex)
+                {
+                    if (!_running) break;
+                    Log("WARN", "接收连接出错：" + ex.Message);
+                    Thread.Sleep(300);
+                }
+            }
+        }
+
+        void ServeOne(TcpClient c)
+        {
+            TransferItem it = null;
+            string partPath = null;
+            try
+            {
+                c.NoDelay = true;
+                c.ReceiveTimeout = 20000;
+                NetworkStream ns = c.GetStream();
+
+                byte[] mg = ReadExact(ns, Magic.Length);
+                if (!BytesEq(mg, Encoding.ASCII.GetBytes(Magic)))
+                {
+                    WriteStatus(ns, "ERR", "协议不匹配");
+                    return;
+                }
+                int typ = ns.ReadByte();
+                if (typ != 'S') { WriteStatus(ns, "ERR", "未知类型"); return; }
+
+                int nl = (ns.ReadByte() << 8) | ns.ReadByte();
+                if (nl <= 0 || nl > MaxName) { WriteStatus(ns, "ERR", "文件名非法"); return; }
+                string name = Encoding.UTF8.GetString(ReadExact(ns, nl));
+                long size = ReadLongFrom(ns);
+                if (size < 0) { WriteStatus(ns, "ERR", "文件大小非法"); return; }
+
+                string fromIp = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString();
+                if (IpPrefix.Length > 0 && !fromIp.StartsWith(IpPrefix))
+                {
+                    WriteStatus(ns, "ERR", "不在同一虚拟网段");
+                    Log("WARN", "拒绝来自 " + fromIp + " 的文件（不在同组网段）");
+                    return;
+                }
+
+                if (!Directory.Exists(SaveDir)) Directory.CreateDirectory(SaveDir);
+                string safe = SafeName(name);
+                string dst = UniquePath(System.IO.Path.Combine(SaveDir, safe));
+                partPath = dst + ".part";
+
+                long offset = 0;
+                if (File.Exists(partPath))
+                {
+                    try
+                    {
+                        long have = new FileInfo(partPath).Length;
+                        if (have > 0 && have < size) offset = have;
+                        else File.Delete(partPath);
+                    }
+                    catch { }
+                }
+
+                it = new TransferItem();
+                it.Incoming = true;
+                it.Name = safe;
+                it.Peer = fromIp;
+                it.Size = size;
+                it.Done = offset;
+                it.Offset = offset;
+                it.Path = dst;
+                it.State = offset > 0 ? "传输中" : "传输中";
+                it.LastBytes = offset;
+                it.LastTick = DateTime.Now;
+                lock (_lock) _items.Insert(0, it);
+                Changed2();
+
+                WriteStatus(ns, "OK", "");
+                WriteLongTo(ns, offset);
+
+                if (offset > 0)
+                    Log("INFO", "接收断点续传：" + safe + " 从 " + TransferItem.Fmt(offset) + " 继续（来自 " + fromIp + "）");
+                else
+                    Log("INFO", "开始接收 " + safe + "（" + TransferItem.Fmt(size) + "）来自 " + fromIp);
+
+                // ---- 收数据（续传时追加到 .part）----
+                it.State = "传输中";
+                it.Start = DateTime.Now;
+                it.LastBytes = offset;
+                it.LastTick = DateTime.Now;
+                Changed2();
+
+                using (FileStream fs = new FileStream(partPath, offset == 0 ? FileMode.Create : FileMode.Append,
+                                                      FileAccess.Write, FileShare.Read, BufSize))
+                {
+                    byte[] buf = new byte[BufSize];
+                    long left = size - offset;
+                    while (left > 0)
+                    {
+                        int want = (int)Math.Min(buf.Length, left);
+                        int r = ns.Read(buf, 0, want);
+                        if (r <= 0) throw new IOException("发送方中断了连接");
+                        fs.Write(buf, 0, r);
+                        it.Done += r;
+                        left -= r;
+
+                        double dt = (DateTime.Now - it.LastTick).TotalSeconds;
+                        if (dt >= 0.4)
+                        {
+                            it.Speed = (it.Done - it.LastBytes) / dt;
+                            double total = (DateTime.Now - it.Start).TotalSeconds;
+                            it.AvgSpeed = total > 0.2 ? (it.Done - it.Offset) / total : it.Speed;
+                            if (it.Speed > 1 && it.Size > it.Done)
+                                it.Eta = (int)Math.Min(86400, (it.Size - it.Done) / it.Speed);
+                            it.LastBytes = it.Done;
+                            it.LastTick = DateTime.Now;
+                            Changed2();
+                        }
+                    }
+                    fs.Flush();
+                }
+
+                // ---- 校验 ----
+                it.State = "校验中";
+                it.Speed = 0;
+                Changed2();
+
+                byte[] expect = ReadExact(ns, 32);
+                byte[] actual;
+                using (FileStream fs = new FileStream(partPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufSize))
+                using (SHA256 h = SHA256.Create())
+                    actual = h.ComputeHash(fs);
+
+                bool same = true;
+                for (int k = 0; k < 32; k++) if (expect[k] != actual[k]) { same = false; break; }
+
+                if (same)
+                {
+                    string final = UniquePath(dst);
+                    if (File.Exists(final))
+                    {
+                        // 理论上不会发生（dst 由 UniquePath 给出），保险起见再取一次
+                        final = UniquePath(System.IO.Path.Combine(SaveDir, safe));
+                    }
+                    File.Move(partPath, final);
+                    it.Path = final;
+                    it.Done = it.Size;
+                    it.State = "完成";
+                    it.Error = "";
+                    double total = (DateTime.Now - it.Start).TotalSeconds;
+                    if (total < 0.05) total = 0.05;
+                    it.AvgSpeed = (it.Size - it.Offset) / total;
+                    if (it.AvgSpeed < 1) it.AvgSpeed = 1;
+                    Log("INFO", "接收完成 " + System.IO.Path.GetFileName(final) + "（" + TransferItem.Fmt(it.Size) +
+                                "，平均 " + (it.AvgSpeed / 1048576.0).ToString("0.0") + " MB/s）");
+                    WriteStatus(ns, "OK", "");
+                }
+                else
+                {
+                    try { File.Delete(partPath); } catch { }
+                    it.State = "失败";
+                    it.Error = "文件校验失败（已丢弃，请重发）";
+                    Log("ERROR", "校验失败：" + safe + "，已删除临时文件");
+                    WriteStatus(ns, "ERR", "文件校验失败，已丢弃，请重新发送");
+                }
+                ns.Flush();
             }
             catch (Exception ex)
             {
-                Fail(it, ex.Message);
+                if (it != null && it.State != "完成")
+                {
+                    it.State = "失败";
+                    it.Error = Short(ex.Message);
+                }
+                Log("WARN", "接收出错：" + ex.Message);
+            }
+            finally
+            {
+                try { c.Close(); } catch { }
+                Changed2();
             }
         }
 
-        void Fail(TransferItem it, string msg)
+        // ------------------------------------------------------------- 小工具
+        static byte[] ReadExact(Stream s, int n)
         {
-            it.State = "失败";
-            it.Error = msg;
-            it.Speed = 0;
-            Touch();
-            Log("ERROR", "传输失败：" + it.Name + " — " + msg);
-        }
-
-        // ---------------------------------------------------------------- 工具
-
-        static void ReadExact(Stream s, byte[] buf, int n)
-        {
+            byte[] b = new byte[n];
             int got = 0;
             while (got < n)
             {
-                int r = s.Read(buf, got, n - got);
-                if (r <= 0) throw new IOException("连接被对方关闭");
+                int r = s.Read(b, got, n - got);
+                if (r <= 0) throw new IOException("连接已断开");
                 got += r;
             }
-        }
-
-        static void WriteStatus(Stream s, bool ok, string msg)
-        {
-            var m = Encoding.UTF8.GetBytes(msg ?? "");
-            var b = new byte[8 + 2 + m.Length];
-            var magic = Encoding.ASCII.GetBytes(ok ? OkMagic : ErMagic);
-            Array.Copy(magic, 0, b, 0, 8);
-            b[8] = (byte)(m.Length >> 8);
-            b[9] = (byte)(m.Length & 0xFF);
-            Array.Copy(m, 0, b, 10, m.Length);
-            s.Write(b, 0, b.Length);
-            s.Flush();
-        }
-
-        static byte[] ReadStatus(Stream s)
-        {
-            var h = new byte[10];
-            ReadExact(s, h, 10);
-            string magic = Encoding.ASCII.GetString(h, 0, 8);
-            if (magic != OkMagic && magic != ErMagic) throw new IOException("对方应答格式不对");
-            int len = (h[8] << 8) | h[9];
-            var m = new byte[len];
-            if (len > 0) ReadExact(s, m, len);
-            var all = new byte[1 + len];
-            all[0] = (byte)(magic == OkMagic ? 1 : 0);
-            Array.Copy(m, 0, all, 1, len);
-            return all;
+            return b;
         }
 
         static bool BytesEq(byte[] a, byte[] b)
@@ -447,110 +669,146 @@ namespace Vela
             return true;
         }
 
+        static void WriteLong(Stream s, long v)
+        {
+            byte[] b = new byte[8];
+            for (int i = 7; i >= 0; i--) { b[i] = (byte)(v & 0xFF); v >>= 8; }
+            s.Write(b, 0, 8);
+        }
+
+        static void WriteLongTo(Stream s, long v) { WriteLong(s, v); s.Flush(); }
+
+        static long ReadLongFrom(Stream s)
+        {
+            byte[] b = ReadExact(s, 8);
+            long v = 0;
+            for (int i = 0; i < 8; i++) v = (v << 8) | b[i];
+            return v;
+        }
+
+        static void WriteStatus(Stream s, string kind, string msg)
+        {
+            byte[] k = Encoding.ASCII.GetBytes(kind == "OK" ? OkMagic : ErMagic);
+            byte[] m = Encoding.UTF8.GetBytes(msg ?? "");
+            s.Write(k, 0, k.Length);
+            s.WriteByte((byte)(m.Length >> 8));
+            s.WriteByte((byte)(m.Length & 0xFF));
+            s.Write(m, 0, m.Length);
+            s.Flush();
+        }
+
+        static string ReadStatus(Stream s, out string msg)
+        {
+            byte[] k = ReadExact(s, 8);
+            int len = (s.ReadByte() << 8) | s.ReadByte();
+            msg = "";
+            if (len > 0 && len < 4096) msg = Encoding.UTF8.GetString(ReadExact(s, len));
+            if (BytesEq(k, Encoding.ASCII.GetBytes(OkMagic))) return "OK";
+            return "ERR";
+        }
+
         static string SafeName(string name)
         {
-            foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            name = name.Replace("..", "_").Trim();
-            if (name.Length == 0) name = "file";
-            if (name.Length > 150) name = name.Substring(0, 150);
-            return name;
-        }
-
-        static string UniquePath(string p)
-        {
-            if (!File.Exists(p) && !File.Exists(p + ".part")) return p;
-            string dir = Path.GetDirectoryName(p);
-            string name = Path.GetFileNameWithoutExtension(p);
-            string ext = Path.GetExtension(p);
-            for (int i = 2; i < 1000; i++)
+            StringBuilder sb = new StringBuilder();
+            char[] bad = { '\\', '/', ':', '*', '?', '"', '<', '>', '|', '\r', '\n', '\t' };
+            foreach (char ch in name)
             {
-                string q = Path.Combine(dir, name + " (" + i + ")" + ext);
-                if (!File.Exists(q) && !File.Exists(q + ".part")) return q;
+                bool ok = true;
+                for (int i = 0; i < bad.Length; i++) if (ch == bad[i]) { ok = false; break; }
+                if (ok) sb.Append(ch);
             }
-            return p;
+            string s = sb.ToString().Trim();
+            if (s.Length == 0) s = "file";
+            if (s.Length > 180) s = s.Substring(0, 180);
+            return s;
         }
 
-        static string Eta(long left, double bps)
+        static string UniquePath(string path)
         {
-            if (bps <= 1) return "";
-            double s = left / bps;
-            if (s > 86400) return "";
-            if (s >= 60) return ((int)(s / 60)) + " 分 " + ((int)(s % 60)) + " 秒";
-            return ((int)s) + " 秒";
+            if (!File.Exists(path)) return path;
+            string dir = System.IO.Path.GetDirectoryName(path);
+            string name = System.IO.Path.GetFileNameWithoutExtension(path);
+            string ext = System.IO.Path.GetExtension(path);
+            for (int i = 2; i < 9999; i++)
+            {
+                string p = System.IO.Path.Combine(dir, name + " (" + i + ")" + ext);
+                if (!File.Exists(p)) return p;
+            }
+            return path;
         }
     }
 
-    // ======================================================================== 一键上报日志
+    // =====================================================================
+    //  一键上报：生成报告文本 + 打开邮件
+    // =====================================================================
     public static class ReportMaker
     {
         public const string MailTo = "208193959@qq.com";
 
         public static string Build(string version, string server, string group, string vip,
-                                   int peers, IEnumerable<string> logTail, string diagText, bool admin)
+                                   List<string> peerLines, List<string> logTail, string diagText, bool admin)
         {
-            var sb = new StringBuilder();
-            sb.AppendLine("==== Vela 运行报告 ====");
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("==== Vela 问题报告 ====");
             sb.AppendLine("生成时间 : " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-            sb.AppendLine("客户端版本: " + version);
-            sb.AppendLine("操作系统 : " + Environment.OSVersion.VersionString);
-            sb.AppendLine("系统架构 : " + (Environment.Is64BitOperatingSystem ? "64 位" : "32 位"));
-            sb.AppendLine("进程权限 : " + (admin ? "管理员" : "普通用户"));
-            sb.AppendLine("服务器   : " + (server.Length == 0 ? "（未填写）" : server));
-            sb.AppendLine("组名     : " + (group.Length == 0 ? "（未填写）" : group));
-            sb.AppendLine("虚拟 IP  : " + (vip.Length == 0 ? "（未填写）" : vip));
-            sb.AppendLine("在线成员 : " + peers);
+            sb.AppendLine("客户端   : Vela " + version + " (" + Brand.ProtoName + ")");
+            sb.AppendLine("系统     : " + Environment.OSVersion.VersionString + " / " +
+                          (Environment.Is64BitProcess ? "64 位" : "32 位") + " / .NET " +
+                          Environment.Version.ToString());
+            sb.AppendLine("管理员   : " + (admin ? "是" : "否"));
+            sb.AppendLine("服务器   : " + (string.IsNullOrEmpty(server) ? "(未填)" : server));
+            sb.AppendLine("组名     : " + (string.IsNullOrEmpty(group) ? "(未填)" : group));
+            sb.AppendLine("虚拟 IP  : " + (string.IsNullOrEmpty(vip) ? "(未填)" : vip));
             sb.AppendLine();
-            sb.AppendLine("---- 自检结果 ----");
-            sb.AppendLine(string.IsNullOrEmpty(diagText) ? "（本次没有运行自检）" : diagText.TrimEnd());
+            sb.AppendLine("---- 成员 ----");
+            if (peerLines == null || peerLines.Count == 0) sb.AppendLine("(无)");
+            else foreach (string s in peerLines) sb.AppendLine(s);
             sb.AppendLine();
-            sb.AppendLine("---- 日志（最近的 " + Count(logTail) + " 行）----");
-            foreach (var l in logTail) sb.AppendLine(l);
+            sb.AppendLine("---- 自检 ----");
+            sb.AppendLine(string.IsNullOrEmpty(diagText) ? "(未运行自检)" : diagText.Trim());
             sb.AppendLine();
-            sb.AppendLine("---- 说明 ----");
-            sb.AppendLine("这份文件只包含上面这些文本，不含密码、不含文件内容。");
-            sb.AppendLine("如果时间允许，请把「诊断」页的自检结果也一起发来。");
+            sb.AppendLine("---- 最近日志 ----");
+            if (logTail == null || logTail.Count == 0) sb.AppendLine("(无)");
+            else foreach (string s in logTail) sb.AppendLine(s);
+            sb.AppendLine();
+            sb.AppendLine("---- 请把本文件作为附件发到 " + MailTo + " ----");
             return sb.ToString();
-        }
-
-        static int Count(IEnumerable<string> e)
-        {
-            int n = 0;
-            if (e != null) foreach (var _ in e) n++;
-            return n;
         }
 
         public static string SaveToDesktop(string text)
         {
-            string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            if (desk.Length == 0) desk = Path.GetTempPath();
-            string p = Path.Combine(desk, "Vela-报告-" + DateTime.Now.ToString("MMdd-HHmmss") + ".txt");
-            try { File.WriteAllText(p, text, new UTF8Encoding(true)); }
+            string name = "Vela-报告-" + DateTime.Now.ToString("MMdd-HHmmss") + ".txt";
+            string path = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), name);
+            try
+            {
+                File.WriteAllText(path, text, new UTF8Encoding(true));
+                return path;
+            }
             catch
             {
-                p = Path.Combine(Path.GetTempPath(), "Vela-报告-" + DateTime.Now.ToString("MMdd-HHmmss") + ".txt");
-                File.WriteAllText(p, text, new UTF8Encoding(true));
+                string alt = System.IO.Path.Combine(System.IO.Path.GetTempPath(), name);
+                File.WriteAllText(alt, text, new UTF8Encoding(true));
+                return alt;
             }
-            return p;
         }
 
-        /// <summary>打开系统邮件客户端，正文带上简短说明与报告路径。</summary>
-        public static void OpenMail(string reportPath, string version)
+        public static void OpenMail(string attachPath, string version)
         {
-            string subject = "Vela 使用问题反馈（v" + version + "）";
-            string body =
-                "你好，我在使用 Vela 时遇到问题，下面是我的环境：\r\n\r\n" +
-                "客户端版本：" + version + "\r\n" +
-                "问题描述：（请在这里补一句你遇到的症状，例如「连接后看不到成员」）\r\n\r\n" +
-                "我已经把详细日志存在这个文件里，请把它作为附件添加：\r\n" +
-                reportPath + "\r\n\r\n" +
-                "（这个报告不含密码和文件内容）";
+            string subject = "Vela 问题反馈 (" + version + ")";
+            string body = "问题描述：\r\n\r\n\r\n" +
+                          "请把附件 " + System.IO.Path.GetFileName(attachPath) + " 一起发送（在 " + attachPath + "）。\r\n";
             string url = "mailto:" + MailTo +
                          "?subject=" + Uri.EscapeDataString(subject) +
                          "&body=" + Uri.EscapeDataString(body);
             try { Process.Start(url); }
             catch
             {
-                try { Process.Start("notepad.exe", reportPath); } catch { }
+                try
+                {
+                    System.Windows.Forms.Clipboard.SetText(MailTo);
+                }
+                catch { }
             }
         }
     }

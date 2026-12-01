@@ -11,6 +11,14 @@ namespace Vela
 {
     public static class UiShot
     {
+
+        static void Dump(Control c, int depth)
+        {
+            Console.WriteLine(new string(' ', depth * 2) + c.GetType().Name + "  bounds=" + c.Bounds +
+                              "  client=" + c.ClientSize);
+            foreach (Control ch in c.Controls) Dump(ch, depth + 1);
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
@@ -24,6 +32,13 @@ namespace Vela
             f.Location = new Point(-2200, 50);
             f.Show();
             for (int i = 0; i < 40; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(25); }
+
+            if (args.Length > 1 && args[1] == "dump")
+            {
+                Dump(f, 0);
+                f.Close();
+                return 0;
+            }
 
             string[] names = { "home", "connect", "transfer", "diag", "log", "about" };
             var nav = typeof(MainForm).GetMethod("Navigate", BindingFlags.NonPublic | BindingFlags.Instance);
