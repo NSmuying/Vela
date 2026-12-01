@@ -182,7 +182,6 @@ namespace Vela
             if (e != null)
             {
                 if (name.Length > 0) { e.Name = name; ServerBook.Save(); }
-                _group = _group;
             }
             _tbName.Text = _nameHint;
             _tbName.ForeColor = T.Dim;

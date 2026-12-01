@@ -176,7 +176,7 @@ namespace Vela
         public int Radius = 14;
         public string Title = "";
         public string Hint = "";
-        public Color? FillColor;
+        public Color? FillColor { get; set; }
         public Color? BorderColor;
         public Color Back = Color.Empty;   // 圆角外的底色；留空则自动取父容器背景
 
@@ -280,7 +280,7 @@ namespace Vela
             }
 
             bool on = Enabled;
-            Color fill, text = Color.White;
+            Color text = Color.White;
 
             switch (Kind)
             {
@@ -582,7 +582,7 @@ namespace Vela
         System.Windows.Forms.Timer _ui, _logTimer;
 
         // 标题栏
-        Btn _btnUpdate, _btnMin, _btnMax, _btnClose;
+        Btn _btnMin, _btnMax, _btnClose;
         Label _lblNewVer;
         Panel _bar, _navStrip, _status;
         Label _foot;
@@ -702,7 +702,7 @@ namespace Vela
             _spin.Interval = 90;
             _spin.Tick += delegate
             {
-                if (_btnUpdate != null && _btnUpdate.Busy) _btnUpdate.Invalidate();
+                
                 if (_btnRescan != null && _btnRescan.Busy) _btnRescan.Invalidate();
                 if (_btnDiag != null && _btnDiag.Busy) _btnDiag.Invalidate();
             };
@@ -2894,7 +2894,7 @@ namespace Vela
 
         void CheckUpdate(bool manual)
         {
-            if (_btnUpdate != null) { _btnUpdate.Enabled = false; _btnUpdate.Busy = true; _btnUpdate.BusyText = "检查中"; _btnUpdate.Invalidate(); }
+            
             var t = new Thread(delegate ()
             {
                 UpdateInfo info = null;
@@ -2903,7 +2903,7 @@ namespace Vela
                 catch (Exception ex) { err = ex.Message; }
                 Safe(delegate
                 {
-                    if (_btnUpdate != null) { _btnUpdate.Enabled = true; _btnUpdate.Busy = false; _btnUpdate.Text = "检查更新"; _btnUpdate.Invalidate(); }
+                    
                     if (info == null)
                     {
                         if (manual) MessageBox.Show(this, "检查更新失败：\n" + err + "\n\n（可能是网络不通，或更新地址还没配置）", "检查更新");
@@ -2938,8 +2938,6 @@ namespace Vela
 
         void DoUpdate(UpdateInfo info)
         {
-            _btnUpdate.Text = "下载中";
-            _btnUpdate.Enabled = false;
             var prog = new DownloadForm(info.Version);
             prog.Show(this);
             var t = new Thread(delegate ()
@@ -2953,15 +2951,11 @@ namespace Vela
                     try { prog.Close(); } catch (Exception) { }
                     if (!ok)
                     {
-                        _btnUpdate.Text = "检查更新";
-                        _btnUpdate.Enabled = true;
                         MessageBox.Show(this, "下载失败：" + err, "更新");
                         return;
                     }
                     if (!Updater.ApplyAndRestart(dest, info.Version, out err))
                     {
-                        _btnUpdate.Text = "检查更新";
-                        _btnUpdate.Enabled = true;
                         MessageBox.Show(this, "更新未完成：" + err + "\n程序会继续使用当前版本。", "更新");
                     }
                 });

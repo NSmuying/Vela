@@ -1,4 +1,4 @@
-﻿# Vela client build script (Windows PowerShell 5.1 compatible)
+# Vela client build script (Windows PowerShell 5.1 compatible)
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -11,9 +11,28 @@ if (-not (Test-Path $csc)) { throw 'Cannot find csc.exe (needs .NET Framework 4.
 $src = 'Vela.Brand.cs', 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Versions.cs', 'Vela.UpdateForm.cs', 'Vela.Transfer.cs', 'Vela.Servers.cs', 'Vela.ServersDialog.cs', 'Vela.UI.cs'
 $ref = '/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll'
 
+# 若上一次的 exe 还开着（客户端正在运行），先改名让出句柄，编译完再清理
+function Release-Exe([string]$path) {
+    if (-not (Test-Path $path)) { return $false }
+    try {
+        [System.IO.File]::Open($path, 'Open', 'ReadWrite', 'None').Close()
+        return $false
+    } catch {
+        $old = "$path.old"
+        if (Test-Path $old) { Remove-Item $old -Force -ErrorAction SilentlyContinue }
+        Move-Item $path $old -Force
+        Write-Host "  (运行中的 $([System.IO.Path]::GetFileName($path)) 已让出句柄，编译后清理)"
+        return $true
+    }
+}
+
+$stale = Release-Exe (Join-Path $here 'Vela.exe')
+
 Write-Host '--- building Vela.exe ---'
 & $csc /nologo /target:winexe /optimize+ /codepage:65001 /platform:anycpu /win32manifest:app.manifest "/out:Vela.exe" $ref $src
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+
+if ($stale) { Remove-Item (Join-Path $here 'Vela.exe.old') -Force -ErrorAction SilentlyContinue }
 
 Write-Host '--- building tests ---'
 & $csc /nologo /target:exe /optimize+ /codepage:65001 "/out:link_selftest.exe" '/reference:System.dll,System.Core.dll' 'Vela.Core.cs' 'test\link_selftest.cs'
