@@ -607,6 +607,7 @@ namespace Vela
         string _selPeer = "";
         string _peerSig = "\u0001";
         Card _dropZone;
+        Card _noteCard;
         Btn _btnPick, _btnPickDir, _btnOpenDir, _btnTxClear;
         Btn[] _limBtns = new Btn[4];
         Label _lblTxSelf;
@@ -900,7 +901,14 @@ namespace Vela
         void LayTransfer(int w, int h)
         {
             if (_cXferLeft == null) return;
-            _cXferLeft.Bounds = new Rectangle(10, 6, Math.Min(430, Math.Max(360, w / 2)), Math.Max(360, h - 12));
+            int lw = Math.Min(430, Math.Max(400, w / 2));
+            if (w - lw - 20 < 250) lw = Math.Max(330, w - 270);
+            _cXferLeft.Bounds = new Rectangle(10, 6, lw, Math.Max(360, h - 12));
+
+            int inner = lw - 36;
+            if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 126, inner, 132);
+            if (_noteCard != null) _noteCard.Bounds = new Rectangle(18, 346, inner, 132);
+
             int rx = _cXferLeft.Right + 10;
             int rw = Math.Max(250, w - rx - 10);
             if (_cXferRight != null) _cXferRight.Bounds = new Rectangle(rx, 6, rw, Math.Max(220, h - 12));
@@ -1201,7 +1209,7 @@ namespace Vela
 
             _btnTheme = new Btn
             {
-                Text = "\uE706",
+                Text = T.Light ? "\uE708" : "\uE706",
                 Kind = Btn.Style.Ghost,
                 Size = new Size(32, 28),
                 Location = new Point(W - 306, 9),
@@ -1659,7 +1667,7 @@ namespace Vela
             {
                 var g = e2.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                var r = new Rectangle(8, 8, _dropZone.Width - 17, _dropZone.Height - 17);
+                var r = new Rectangle(6, 6, _dropZone.Width - 13, _dropZone.Height - 13);
                 using (var p = new Pen(Color.FromArgb(70, 94, 116, 170), 1.6f))
                 {
                     p.DashStyle = DashStyle.Dash;
@@ -1755,7 +1763,7 @@ namespace Vela
             });
 
             var note = new Card { Bounds = new Rectangle(18, 346, 392, 132), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
-            note.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            _noteCard = note;
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {
                 string[] lines =

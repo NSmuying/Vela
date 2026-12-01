@@ -27,6 +27,7 @@ namespace Vela
             var mi = m.GetMethod("ApplyTheme", BindingFlags.NonPublic | BindingFlags.Instance);
             Check("找到 ApplyTheme", mi != null, null);
 
+            ClientPrefs.Set("theme", "dark");
             var f = new MainForm();
             f.CreateControl();
             f.Show();
