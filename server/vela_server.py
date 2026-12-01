@@ -484,9 +484,11 @@ def load_conf(path, cli_groups):
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
-                if "=" in line:
+                # 组名与密码可能包含 = 或 :，取位置更靠前的那个做分隔符
+                ieq, icolon = line.find("="), line.find(":")
+                if ieq >= 0 and (icolon < 0 or ieq < icolon):
                     k, v = line.split("=", 1)
-                elif ":" in line:
+                elif icolon >= 0:
                     k, v = line.split(":", 1)
                 elif "\t" in line:
                     k, v = line.split("\t", 1)
@@ -503,7 +505,7 @@ def load_conf(path, cli_groups):
         if ":" not in item:
             raise SystemExit("--group 格式应为 组名:密码")
         k, v = item.split(":", 1)
-        conf[k.strip()] = derive_master(k.strip(), v)
+        conf[k.strip()] = derive_master(k.strip(), v.strip())
     return conf
 
 
