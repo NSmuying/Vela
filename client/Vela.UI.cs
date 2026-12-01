@@ -138,6 +138,18 @@ namespace Vela
             using (var p = new Pen(c, 1f)) g.DrawPath(p, path);
         }
 
+        /// <summary>向上找到第一个不透明的背景色，避免透明父级把圆角外画成黑色。</summary>
+        public static Color SolidBack(Control c)
+        {
+            while (c != null)
+            {
+                Color bc = c.BackColor;
+                if (bc.A == 255) return bc;
+                c = c.Parent;
+            }
+            return T.Bg;
+        }
+
         public static Color Mix(Color a, Color b, float t)
         {
             t = Math.Max(0f, Math.Min(1f, t));
@@ -167,7 +179,7 @@ namespace Vela
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            e.Graphics.Clear(Back.IsEmpty ? (Parent != null ? Parent.BackColor : T.Bg) : Back);
+            e.Graphics.Clear(Back.IsEmpty ? T.SolidBack(Parent) : Back);
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             T.Fill(e.Graphics, r, Radius, FillColor.HasValue ? FillColor.Value : T.Card);
             T.Stroke(e.Graphics, r, Radius, BorderColor.HasValue ? BorderColor.Value : T.Line);
@@ -244,7 +256,7 @@ namespace Vela
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color back = Back.IsEmpty ? (Parent != null ? Parent.BackColor : T.Card) : Back;
+            Color back = Back.IsEmpty ? T.SolidBack(Parent) : Back;
             g.Clear(back);
 
             int inset = (int)Math.Round(_press * 1.2);
@@ -487,7 +499,7 @@ namespace Vela
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var b = new SolidBrush(T.Bg)) g.FillRectangle(b, ClientRectangle);
+            using (var b = new SolidBrush(T.SolidBack(Parent))) g.FillRectangle(b, ClientRectangle);
 
             System.Collections.Generic.List<TransferItem> items =
                 Hub == null ? new System.Collections.Generic.List<TransferItem>() : Hub.Items;
@@ -852,6 +864,17 @@ namespace Vela
             Fill(_cAboutTop, contentW, contentH);
             if (_cAboutBottom != null)
                 _cAboutBottom.Bounds = new Rectangle(10, 290, Math.Max(240, contentW - 20), Math.Max(90, contentH - 296));
+
+            if (_cLog != null && _lblLogEmpty != null)
+                _lblLogEmpty.Bounds = new Rectangle(18, 96, Math.Max(160, _cLog.Width - 36), Math.Max(80, _cLog.Height - 118));
+
+            if (_cDiag != null && _tbDiag != null)
+            {
+                int iw = Math.Max(200, _cDiag.Width - 36);
+                int ih = Math.Max(120, _cDiag.Height - 122);
+                _tbDiag.Bounds = new Rectangle(18, 104, iw, ih);
+                if (_lblDiagEmpty != null) _lblDiagEmpty.Bounds = new Rectangle(18, 104, iw, ih);
+            }
         }
 
         void LayTitleBar(int w)
@@ -2028,7 +2051,7 @@ namespace Vela
             {
                 Bounds = new Rectangle(18, 104, 738, 380),
                 BorderStyle = BorderStyle.None,
-                BackColor = T.Input,
+                BackColor = T.Card2,
                 ForeColor = T.Sub,
                 Font = new Font(T.MonoFont, 9.5f),
                 ReadOnly = true,
@@ -2050,6 +2073,7 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = T.Input,
                 AutoSize = false,
+                Padding = new Padding(10, 8, 0, 0),
                 Bounds = new Rectangle(28, 110, 724, 214)
             };
             c.Controls.Add(_lblDiagEmpty);
@@ -2147,7 +2171,7 @@ namespace Vela
             {
                 Bounds = new Rectangle(18, 96, 738, 388),
                 BorderStyle = BorderStyle.None,
-                BackColor = T.Input,
+                BackColor = T.Card2,
                 ForeColor = T.Sub,
                 Font = new Font(T.MonoFont, 9f),
                 ReadOnly = true,
@@ -2163,7 +2187,7 @@ namespace Vela
                        "   · 回声超时：服务端未转发，或被防火墙拦截",
                 Font = T.F(8.8f),
                 ForeColor = T.Dim,
-                BackColor = T.Input,
+                BackColor = T.Card2,
                 AutoSize = false,
                 Bounds = new Rectangle(28, 104, 640, 80)
             };
