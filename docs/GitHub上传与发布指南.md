@@ -133,6 +133,82 @@ git ls-files | Select-String -Pattern "\.exe$|\.zip$|\.log$|\.cfg$"
    - `CODESIGN_PFX_PASSWORD`
 3. 之后推 tag 时流水线自动签名并校验；`Vela.exe` 的属性页会显示发布者名称。
 
+## 4.6 免费签名：SignPath Foundation（开源项目）
+
+Windows 会对未签名的 exe 弹「Windows 已保护你的电脑」。彻底解决只有代码签名。**SignPath Foundation 为开源项目提供免费签名**：证书主体显示为 `SignPath Foundation`（不是你的名字），但它会核验“这个二进制确实由你的仓库构建”。
+
+### 申请前必须满足
+
+| 条件 | 本项目 |
+|---|---|
+| OSI 认可的开源许可证 | MIT ✅ |
+| 公开可访问的源码仓库 | `github.com/NSmuying/Vela` ✅ |
+| 构建由 GitHub Actions 完成、可审计 | `.github/workflows/release.yml` ✅ |
+| 所有 job 跑在 GitHub 托管 runner 上（不用自建 runner） | `windows-latest` ✅ |
+| 产物先上传为 Actions artifact 再提交签名 | 工作流已按此顺序编排 ✅ |
+
+### 第 1 步：提交申请
+
+<https://signpath.org/apply>，准备以下信息：
+
+| 表单项 | 建议值 |
+|---|---|
+| Project name | `Vela` |
+| Repository URL | `https://github.com/NSmuying/Vela` |
+| License | MIT License |
+| Description | `A self-hosted virtual LAN client for Windows with an optional Python relay server. UDP 9528, encrypted transport, no telemetry.` |
+| Build system | GitHub Actions |
+
+审核通常 **2–6 周**，期间照常发版不受影响。
+
+### 第 2 步：获批后在 SignPath 后台配置
+
+1. 登录 <https://app.signpath.io>，organization 已为你建好；
+2. **Trusted Build Systems** → 添加预置 `GitHub.com` 并链接到 project（审计校验需要）；
+3. 安装 [SignPath GitHub App](https://github.com/apps/signpath) 并授权该仓库；
+4. 在 project 内准备：
+   - **Artifact Configuration**：直接用仓库里的 `signing/artifact-configuration.xml`（根 `<zip-file>`，内签 `Vela.exe`），或上传包内 exe 作样例自动生成；
+   - **Signing Policy**：新建如 `release-signing`，启用 OSS 相关策略（要求 GitHub 托管 runner）；
+   - 记下 **organization id**、**project slug**、**signing policy slug**；
+5. 用户设置里生成 **API token**（需该 project 的 submitter 权限）。
+
+### 第 3 步：配置四个仓库 Secret
+
+`Settings → Secrets and variables → Actions`：
+
+| Secret | 值 |
+|---|---|
+| `SIGNPATH_API_TOKEN` | API token |
+| `SIGNPATH_ORG_ID` | organization id |
+| `SIGNPATH_PROJECT_SLUG` | 例如 `vela` |
+| `SIGNPATH_POLICY_SLUG` | 例如 `release-signing` |
+
+工作流无需再改，已有的顺序是：
+
+```
+Build → 测试 → upload-artifact（未签名 exe）
+                    ↓
+     signpath/github-action-submit-signing-request@v3
+                    ↓
+        下载签名产物 → 覆盖 client/Vela.exe → Package
+```
+
+四个 Secret 缺任意一个，这一步整体跳过（不会导致发布失败）。
+
+### 第 4 步：验证
+
+```powershell
+Get-AuthenticodeSignature .\Vela.exe | Format-List Status, SignerCertificate
+```
+
+期望 `Status: Valid`、`SignerCertificate.Subject` 含 `CN=SignPath Foundation`；工作流日志里也会打印同样的信息。
+
+### 效果说明
+
+- **“未知发布者”UAC 提示**：签名后消失，显示 `SignPath Foundation`；
+- **SmartScreen 拦截页**：新证书仍需一段时间的下载量积累声誉，初期可能仍对部分用户弹，但会显示发布者信息，并逐版本减轻；
+- 若要更快、且署名自己，只能走付费 EV/OV 证书或 Azure Trusted Signing。
+
 ## 5. 发布新版本
 
 1. 修改三处版本号；

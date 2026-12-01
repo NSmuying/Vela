@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath 签名用的 Artifact Configuration。
+
+  upload-artifact 会把 client/Vela.exe 打成 ZIP，所以根元素是 <zip-file>；
+  ZIP 里的 Vela.exe 用 Authenticode 签名（SHA-256 + 时间戳由 SignPath 策略决定）。
+
+  如果以后客户端包里有多份可执行文件需要签名，在这里追加 <pe-file path="..."/> 即可。
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration">
+  <zip-file>
+    <pe-file path="Vela.exe">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
