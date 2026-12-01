@@ -64,6 +64,7 @@ Copy-Item (Join-Path $client 'driver\tap-windows-9.21.2.exe') (Join-Path $work '
 New-Item -ItemType Directory -Force (Join-Path $work 'tools') | Out-Null
 Copy-Item (Join-Path $client 'tools\安装虚拟网卡.bat') (Join-Path $work 'tools\') -Force
 Copy-Item (Join-Path $client 'tools\安装虚拟网卡.ps1') (Join-Path $work 'tools\') -Force
+Copy-Item (Join-Path $client 'tools\解除锁定.bat') (Join-Path $work 'tools\') -Force
 Copy-Item (Join-Path $root 'tools\download.ps1') (Join-Path $work 'tools\') -Force
 New-Item -ItemType Directory -Force (Join-Path $work 'docs') | Out-Null
 foreach ($n in @('客户端使用说明.md', '安全与杀软误报说明.md', '服务端部署说明.md', '测试验收清单.md')) {
