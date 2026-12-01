@@ -319,7 +319,7 @@ namespace Vela
 
             if (items.Count == 0)
             {
-                TextRenderer.DrawText(g, "还没有传输记录\r\n拖一个文件到左边，或等对方发给你", _fSub,
+                TextRenderer.DrawText(g, "暂无传输记录\r\n请将文件拖入左侧区域，或等待对方发送", _fSub,
                     new Rectangle(6, Height / 2 - 32, Width - 12, 64), T.Dim,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
                 return;
@@ -670,8 +670,8 @@ namespace Vela
             host.Controls.Add(_lblUpdateBanner);
 
             // 三张环境卡
-            var c1 = NewCard(10, 88, 250, 112, "虚拟网卡", "点一次就能装好");
-            var c2 = NewCard(272, 88, 250, 112, "运行权限", "配置网卡需要管理员");
+            var c1 = NewCard(10, 88, 250, 112, "虚拟网卡", "点击一次即可完成配置");
+            var c2 = NewCard(272, 88, 250, 112, "运行权限", "配置网卡需管理员权限");
             var c3 = NewCard(534, 88, 250, 112, "驱动状态", "TAP-Windows 版本");
 
             _lblNicState = Big(host, c1, 18, 52);
@@ -693,12 +693,12 @@ namespace Vela
             _btnRescan.Click += delegate { Rescan(); };
             host.Controls.Add(_btnRescan);
 
-            var c4 = NewCard(10, 208, 774, 140, "三分钟跑通", "第一次用照这个顺序走");
+            var c4 = NewCard(10, 208, 774, 140, "约三分钟完成", "首次使用请按下列顺序操作");
             var lines = new[]
             {
-                "1   在服务器上装一次服务端（Linux 一条命令 / Windows 双击脚本），拿到它的公网 IP 和端口",
-                "2   双击客户端，装好虚拟网卡，填：服务器 IP:端口、组名、密码、你自己的虚拟 IP",
-                "3   点“连接”，看到绿色的“已连接”就成功了 —— 之后像在同一个内网里互相访问"
+                "1   在服务器上部署服务端（Linux 执行一条命令 / Windows 运行脚本），记录其公网 IP 与端口",
+                "2   启动客户端，完成虚拟网卡配置，并填写服务器 IP:端口、组名、密码与虚拟 IP",
+                "3   点击「连接」，状态显示「已连接」即接入成功，此后可按同一内网方式互相访问"
             };
             for (int i = 0; i < lines.Length; i++)
             {
@@ -714,12 +714,12 @@ namespace Vela
                 c4.Controls.Add(l);
             }
 
-            var c5 = NewCard(10, 356, 774, 130, "常见问题", "软件里就能查，不用翻网页");
+            var c5 = NewCard(10, 356, 774, 130, "常见问题", "可在客户端内查阅，无需访问网页");
             var faq = new[]
             {
-                "连不上   →  先点「诊断」页的“开始自检”，它会逐条告诉你是哪一步断了",
-                "能连上但看不到房间  →  确认大家都是同一个组名+密码，且虚拟 IP 不重复",
-                "杀毒软件报毒  →  见文档《安全与杀软说明》，这是未签名程序的常见误报"
+                "无法连接        →  请在「诊断」页执行「开始自检」，逐项定位失败环节",
+                "可见成员但应用内无房间  →  确认组名与密码一致，且虚拟 IP 不重复",
+                "安全软件拦截    →  参见《安全与杀软误报说明》，属未签名程序的常见误报"
             };
             for (int i = 0; i < faq.Length; i++)
             {
@@ -776,18 +776,18 @@ namespace Vela
         void ShowTapHelp()
         {
             MessageBox.Show(this,
-                "虚拟网卡（TAP-Windows）是 Vela 用来“插网线”的那块虚拟硬件，装一次就行。\n\n" +
+                "虚拟网卡（TAP-Windows）是 Vela 接入虚拟局域网所需的虚拟硬件，安装一次即可长期使用。\n\n" +
                 "1. 打开压缩包里的 driver 文件夹\n" +
                 "2. 双击 tap-windows-9.21.2.exe，一路“下一步”\n" +
                 "3. 回到首页点“重新检测”，看到绿色对勾就好了\n\n" +
-                "如果已经有这块网卡（比如装过别的联机工具），不用重复安装，直接重新检测即可。",
+                "若系统已存在该网卡（例如曾安装其他联机工具），无需重复安装，重新检测即可。",
                 "安装虚拟网卡", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         // ============================================================ 连接页
         void BuildConnect(Panel host)
         {
-            var left = new Card { Bounds = new Rectangle(10, 6, 330, 476), Title = "连接设置", Hint = "四项填对就能进" };
+            var left = new Card { Bounds = new Rectangle(10, 6, 330, 476), Title = "连接设置", Hint = "参数填写正确即可接入" };
             host.Controls.Add(left);
 
             _tbServer = Field(left, 18, 84, 294, "服务器地址", "例如 1.2.3.4:9528");
@@ -945,7 +945,7 @@ namespace Vela
         // ============================================================ 传输页
         void BuildTransfer(Panel host)
         {
-            var c = new Card { Bounds = new Rectangle(10, 6, 430, 482), Title = "发送文件", Hint = "拖进来最快，也可以点下面的按钮" };
+            var c = new Card { Bounds = new Rectangle(10, 6, 430, 482), Title = "发送文件", Hint = "支持拖拽添加，或使用下方按钮选择" };
             host.Controls.Add(c);
 
             c.Controls.Add(new Label
@@ -978,13 +978,13 @@ namespace Vela
                 using (var b1 = new SolidBrush(T.Sub))
                 {
                     var sf = new StringFormat { Alignment = StringAlignment.Center };
-                    g.DrawString("把文件拖到这里", f1, b1, new RectangleF(0, 44, _dropZone.Width, 22), sf);
+                    g.DrawString("将文件拖放至此处", f1, b1, new RectangleF(0, 44, _dropZone.Width, 22), sf);
                 }
                 using (var f2 = T.F(8.4f))
                 using (var b2 = new SolidBrush(T.Dim))
                 {
                     var sf = new StringFormat { Alignment = StringAlignment.Center };
-                    g.DrawString("大小不限，传完自动校验，坏包会被丢弃", f2, b2, new RectangleF(0, 70, _dropZone.Width, 20), sf);
+                    g.DrawString("不限大小 · 传输完成后自动校验，校验失败的文件将被丢弃", f2, b2, new RectangleF(0, 70, _dropZone.Width, 20), sf);
                 }
             };
             _dropZone.DragEnter += delegate (object s2, DragEventArgs e2)
@@ -1015,11 +1015,11 @@ namespace Vela
             _btnPick.Click += delegate { PickFile(); };
             c.Controls.Add(_btnPick);
 
-            _btnPickDir = new Btn { Text = "选文件夹…", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 264, 104, 32), Font = T.F(8.6f) };
+            _btnPickDir = new Btn { Text = "选择文件夹…", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 264, 104, 32), Font = T.F(8.6f) };
             _btnPickDir.Click += delegate { PickFolder(); };
             c.Controls.Add(_btnPickDir);
 
-            _btnOpenDir = new Btn { Text = "接收文件夹", Kind = Btn.Style.Ghost, Bounds = new Rectangle(246, 264, 108, 32), Font = T.F(8.6f) };
+            _btnOpenDir = new Btn { Text = "接收目录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(246, 264, 108, 32), Font = T.F(8.6f) };
             _btnOpenDir.Click += delegate { OpenSaveDir(); };
             c.Controls.Add(_btnOpenDir);
 
@@ -1058,7 +1058,7 @@ namespace Vela
 
             c.Controls.Add(new Label
             {
-                Text = "支持多文件排队 · 断电断网后重发会自动续传",
+                Text = "支持多文件队列 · 中断后重新发送将自动续传",
                 Font = T.F(8.2f),
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
@@ -1071,11 +1071,11 @@ namespace Vela
             {
                 string[] lines =
                 {
-                    "① 你的上行带宽（家宽 30–100 Mbps）",
-                    "② 对方的下载带宽",
-                    "③ 走中转时：服务器出网带宽（1–5 Mbps）",
-                    "直连最快；都在 NAT 后走中转时，",
-                    "上限就是服务器带宽。"
+                    "① 发送方上行带宽（家庭宽带 30–100 Mbps）",
+                    "② 接收方下行带宽",
+                    "③ 经中转时：服务端出网带宽（1–5 Mbps）",
+                    "直连优先；仅当双方均位于 NAT 之后时经中转，",
+                    "此时上限取决于服务端带宽。"
                 };
                 for (int i = 0; i < lines.Length; i++)
                 {
@@ -1086,7 +1086,7 @@ namespace Vela
             };
             c.Controls.Add(note);
 
-            var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 476), Title = "传输记录", Hint = "点一下已完成的记录可以直接打开文件" };
+            var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 476), Title = "传输记录", Hint = "点击已完成记录可直接打开对应文件" };
             host.Controls.Add(c2);
 
             _txList = new TxList { Bounds = new Rectangle(14, 56, 306, 362), Hub = _hub };
@@ -1148,7 +1148,7 @@ namespace Vela
             {
                 _peerBar.Controls.Add(new Label
                 {
-                    Text = "还没有其他成员 —— 对方也连上同一个组之后会自动出现",
+                    Text = "暂无其他成员 · 对方加入同一组后将自动显示",
                     Font = T.F(8.4f),
                     ForeColor = T.Dim,
                     BackColor = Color.Transparent,
@@ -1256,7 +1256,7 @@ namespace Vela
             string ip = forcedPeer ?? PickedPeer();
             if (ip == null)
             {
-                MessageBox.Show(this, "现在组里还没有别的成员。\r\n\r\n确认对方也填了相同的组名和密码，并且已经点了「连接」。", "没有可发送的对象");
+                MessageBox.Show(this, "当前组内没有其他成员。\r\n\r\n请确认对方已填写相同的组名与密码，并已完成连接。", "无可发送对象");
                 return;
             }
             try
@@ -1337,14 +1337,14 @@ namespace Vela
             c.Controls.Add(_tbDiag);
             _lblDiagEmpty = new Label
             {
-                Text = "还没有运行自检。\n\n" +
-                       "点上面的「开始自检」，Vela 会依次检查：\n" +
+                Text = "尚未执行自检。\n\n" +
+                       "点击上方「开始自检」，客户端将依次检查：\n" +
                        "   1  本机环境（管理员权限 / 虚拟网卡 / 驱动）\n" +
-                       "   2  服务器地址与端口是否可达\n" +
-                       "   3  挑战应答认证（组名 + 密码）\n" +
-                       "   4  回声往返（服务器是否真的在转发）\n" +
+                       "   2  服务端地址与端口可达性\n" +
+                       "   3  挑战应答认证（组名与密码）\n" +
+                       "   4  回声往返（确认服务端实际转发能力）\n" +
                        "   5  成员列表与本机地址\n\n" +
-                       "每一步都会标出 [ OK ] 或 [FAIL]，并写清楚失败的原因。",
+                       "每项均标注 [ OK ] 或 [FAIL]，并给出失败原因。",
                 Font = T.F(9.2f),
                 ForeColor = T.Dim,
                 BackColor = Color.FromArgb(15, 18, 24),
@@ -1444,10 +1444,10 @@ namespace Vela
             c.Controls.Add(_tbLog);
             _lblLogEmpty = new Label
             {
-                Text = "日志会滚动出现在这里。连不上时，先看下面这几行：\n" +
-                       "   · 正在连接 → 检查服务器地址和端口\n" +
-                       "   · 挑战失败 → 组名或密码不对\n" +
-                       "   · 回声超时 → 服务器没在转发或被防火墙挡住",
+                Text = "日志将在此处滚动显示。若连接失败，可优先查看以下信息：\n" +
+                       "   · 正在连接：请检查服务器地址与端口\n" +
+                       "   · 挑战失败：组名或密码不正确\n" +
+                       "   · 回声超时：服务端未转发，或被防火墙拦截",
                 Font = T.F(8.8f),
                 ForeColor = T.Dim,
                 BackColor = Color.FromArgb(15, 18, 24),
@@ -1499,7 +1499,7 @@ namespace Vela
             c.Controls.Add(new Label
             {
                 Text = "一个自带服务端的虚拟局域网工具：组内设备互相可见，像接在同一个路由器下。\n" +
-                       "全部数据处理都在你的服务器和你自己的电脑之间完成，不经过第三方。",
+                       "全部数据处理均在自有服务端与本地客户端之间完成，不经过第三方。",
                 Font = T.F(9f),
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
@@ -1533,7 +1533,7 @@ namespace Vela
 
             c.Controls.Add(new Label
             {
-                Text = "开源声明：本项目以 MIT 许可开源，全部代码公开可审；不收集任何信息、不上传日志、不内置统计，只连接你自己填写的服务器。\r\n" +
+                Text = "开源声明：本项目以 MIT 许可开源，全部代码公开可审；不收集任何信息、不上传日志、不内置统计，仅连接用户自行配置的服务端。\r\n" +
                        "请在合法范围内使用，不得用于未授权的访问或突破他人网络限制。问题与建议发到 " + ReportMaker.MailTo + "。",
                 Font = T.F(8.3f),
                 ForeColor = T.Dim,
@@ -1830,7 +1830,7 @@ namespace Vela
             _tbDiag.Clear();
             if (_lblDiagEmpty != null) _lblDiagEmpty.Visible = false;
             _btnDiag.Enabled = false;
-            _lblDiagHint.Text = "正在自检，大约 5–10 秒…";
+            _lblDiagHint.Text = "正在执行自检，预计 5–10 秒…";
             AppendDiag("[ INFO ] 开始自检，请确保服务器地址填写正确", T.Sub);
 
             var cfg = new Cfg();
@@ -2023,7 +2023,7 @@ namespace Vela
                 {
                     _lblNicState.Text = "未安装";
                     _lblNicState.ForeColor = T.Bad;
-                    _lblNicDetail.Text = "需要装一次虚拟网卡驱动";
+                    _lblNicDetail.Text = "需安装虚拟网卡驱动";
                     _btnTapHelp.Visible = true;
                 }
             }
@@ -2039,14 +2039,14 @@ namespace Vela
             {
                 _lblAdminState.Text = "管理员";
                 _lblAdminState.ForeColor = T.Ok;
-                _lblAdminDetail.Text = "可以配置网卡";
+                _lblAdminDetail.Text = "具备配置权限";
                 _btnReAdmin.Visible = false;
             }
             else
             {
                 _lblAdminState.Text = "普通权限";
                 _lblAdminState.ForeColor = T.Warn;
-                _lblAdminDetail.Text = "点右边按钮提权后重开";
+                _lblAdminDetail.Text = "需以管理员身份重启";
                 _btnReAdmin.Visible = true;
             }
 

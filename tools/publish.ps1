@@ -1,5 +1,5 @@
 ﻿# ============================================================
-#  Vela 一键发布（在你自己的电脑上运行，不要在本沙箱里跑）
+#  Vela 发布脚本（在本机 PowerShell 中运行）
 #
 #  用法：
 #    powershell -ExecutionPolicy Bypass -File tools\publish.ps1

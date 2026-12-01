@@ -72,21 +72,40 @@ foreach ($n in @('客户端使用说明.md', '安全与杀软误报说明.md', '
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $work 'LICENSE.txt') -Force -ErrorAction SilentlyContinue
 
 $quick = @"
-Vela 客户端 快速开始（详细说明见 docs\客户端使用说明.md）
-====================================================
+Vela 客户端 $Version — 快速部署说明
+详细文档见 docs\客户端使用说明.md
 
-1. 解压到一个你能找到的文件夹（不要直接在压缩包里运行）
-2. 检查虚拟网卡：
-     方式 A：双击 Vela.exe，看首页第一张卡片是绿色"已就绪"就说明有
-     方式 B（推荐）：双击 tools\安装虚拟网卡.bat —— 已装过会自动跳过，不会重复安装
-3. 双击 Vela.exe；如果首页"运行权限"是橙色，点"以管理员重启"
-4. 去"连接"页填：服务器地址 IP:端口  组名  密码  我的虚拟 IP
-       虚拟 IP 前三段大家一样，最后一段每人不同：192.168.12.2 / .3 / .4 ...
-5. 点"连接"。看到绿色"已连接"且"服务器回声测试 3/3"才算成功
-6. 进游戏选"局域网"就能互相看见
+一、解压
+    将压缩包解压至本地目录后运行，请勿直接在压缩包内启动。
 
-连不上：点左侧"诊断" → "开始自检"，哪一步红就是哪一步的问题。
-报毒/被拦截：见 docs\安全与杀软误报说明.md（未签名程序的常见误报）
+二、确认虚拟网卡
+    方式一：启动 Vela.exe，进入「首页」，查看「虚拟网卡」卡片；显示「已就绪」即已具备。
+    方式二：执行 tools\安装虚拟网卡.bat；脚本会先检测，已安装则直接退出，不会重复安装。
+
+三、启动客户端
+    运行 Vela.exe。若「首页」的「运行权限」显示为限制状态，点击「以管理员重启」。
+
+四、配置连接参数
+    进入「连接」页，填写以下四项：
+        服务器      公网 IP:端口，例如 47.108.224.61:9528
+        组名        与服务端 groups.conf 一致，区分大小写
+        密码        与服务端 groups.conf 一致
+        我的虚拟 IP 前三段与组内一致，末段各不相同，例如 192.168.12.2 / .3 / .4
+
+五、连接
+    点击「连接」。以下四项同时满足即视为连接成功：
+        1.「连接过程」所有步骤显示为通过
+        2.「顶部状态」显示「已连接」
+        3.「状态栏」出现服务器延迟
+        4.「组内成员」出现其他成员（单人组除外）
+
+六、后续使用
+    连接成功后，组内设备可通过虚拟 IP 互访，局域网联机、文件共享、远程访问与同一物理网络内一致。
+    文件传输请切换至「传输」页。
+
+故障处理
+    无法连接：进入「诊断」页执行「开始自检」，按失败项处理。
+    安全软件拦截：见 docs\安全与杀软误报说明.md。
 
 版本：$Version
 "@
@@ -107,26 +126,35 @@ Copy-Item (Join-Path $docs '服务端部署说明.md') (Join-Path $workSrv 'docs
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $workSrv 'LICENSE.txt') -Force -ErrorAction SilentlyContinue
 
 $srvReadme = @"
-Vela 服务端 $srvVer
-====================
+Vela 服务端 $srvVer — 部署说明
+完整文档见 docs\服务端部署说明.md
 
-Linux（Ubuntu/Debian/CentOS/Rocky/AlmaLinux/统信/麒麟）一条命令：
+一、Linux 部署（Ubuntu / Debian / CentOS / Rocky / AlmaLinux / 统信 / 麒麟）
     cd server
     sudo bash deploy.sh --port 9528 --group "组名:密码"
 
-Windows：
-    1) 先装 Python 3（安装时勾选 Add to PATH）
-    2) 右键 server\install-windows.ps1 → 使用 PowerShell 运行
-       或： powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1 -Port 9528 -Group "组名:密码"
+二、Windows 部署
+    1. 安装 Python 3.6 及以上版本，安装时勾选 Add Python to PATH
+    2. 以管理员身份运行：
+       powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1 -Port 9528 -Group "组名:密码"
+    说明：脚本将程序安装至 C:\Vela，创建开机自启计划任务 VelaServer，并添加防火墙规则。
 
-装好后必做：在云控制台的安全组里放行 UDP 9528（是 UDP，不是 TCP）。
+三、放通安全组（必须）
+    在云控制台安全组入方向放通 UDP 9528。
+    注意协议为 UDP，不是 TCP；未放通时客户端将始终无法连接。
 
-验证三步：
-    1) systemctl status vela          → active (running)
-    2) ss -lunp | grep 9528           → UNCONN 0.0.0.0:9528
-    3) 客户端连一次，看到"服务器回声测试 3/3" → 完全正常
+四、验收标准（三项全部满足）
+    1. 服务状态
+         systemctl status vela        → active (running)
+    2. 端口监听
+         ss -lunp | grep 9528         → 0.0.0.0:9528
+    3. 日志无异常
+         journalctl -u vela -n 30     → 含 groups loaded 与 listening on，无 error
+    建议追加端到端验证：使用客户端连接一次，回声测试通过即为完全可用。
 
-详细步骤（含阿里云/腾讯云/华为云安全组图文说明）见 docs\服务端部署说明.md
+五、组管理
+    编辑 groups.conf（Linux /opt/vela/groups.conf，Windows C:\Vela\groups.conf），
+    每行格式为 组名=密码，保存后执行 systemctl restart vela。
 "@
 [System.IO.File]::WriteAllText((Join-Path $workSrv 'README.txt'), $srvReadme, (New-Object System.Text.UTF8Encoding($true)))
 
