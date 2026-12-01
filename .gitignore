@@ -38,3 +38,7 @@ vela.prefs
 _out*.txt
 _err*.txt
 server/_*.txt
+
+# 本地连接配置与服务器地址簿（含服务器地址、组名、密码，绝不入库）
+vela.cfg
+servers.txt
