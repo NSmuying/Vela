@@ -33,6 +33,15 @@ import sys
 import threading
 import time
 
+# ---- 控制台编码兜底（Windows 的 cp936/cp1252 控制台打印中文会 UnicodeEncodeError）----
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 VERSION = "1.0.0"
 MAGIC = b"VELA"
 PROTO = 2

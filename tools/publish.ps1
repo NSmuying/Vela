@@ -109,7 +109,12 @@ if ($LASTEXITCODE -ne 0) {
     Warn "     git remote set-url origin https://<你的用户名>:<PAT>@github.com/$Repo.git"
     exit 4
 }
-git push origin "v$ver"
+if ($Force) {
+    # 远端可能已有同名 tag（上次跑失败/重发同版本），强制覆盖
+    git push --force origin "v$ver"
+} else {
+    git push origin "v$ver"
+}
 if ($LASTEXITCODE -ne 0) { throw "推送 tag 失败" }
 
 Say "完成"

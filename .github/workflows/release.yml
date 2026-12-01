@@ -11,6 +11,9 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -22,6 +25,8 @@ jobs:
       - name: Server selftests
         shell: pwsh
         run: |
+          python -V
+          python -c "import sys; print('stdout encoding =', sys.stdout.encoding)"
           python server/vela_server.py --version
           python server/vela_server.py --check
           python server/vela_server.py --selftest

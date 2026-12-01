@@ -13,6 +13,15 @@ import socket
 import struct
 import subprocess
 import sys
+# ---- 控制台编码兜底（Windows 的 cp936/cp1252 控制台打印中文会 UnicodeEncodeError）----
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 import time
 
 HDR = struct.Struct("<4sBBH6s6sIQH")
