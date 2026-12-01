@@ -592,6 +592,7 @@ namespace Vela
         NotifyIcon _tray;
         bool _reallyExit;
         bool _edgeFilterAdded;
+        bool _colFixing;
 
         // 页面主卡片（用于自适应重排）
         Card _cNic, _cAdmin, _cDrv, _cGuide, _cFaq;
@@ -1590,7 +1591,7 @@ namespace Vela
             left.Controls.Add(_btnDisc);
 
             _btnSelfCheck = new Btn { Text = "自检", Kind = Btn.Style.Soft, Bounds = new Rectangle(258, 398, 54, 38), Font = T.F(8.8f) };
-            _btnSelfCheck.Click += delegate { Navigate(2); DoDiagnose(); };
+            _btnSelfCheck.Click += delegate { Navigate(3); DoDiagnose(); };
             left.Controls.Add(_btnSelfCheck);
 
             _lblConnHint = new Label
@@ -1633,7 +1634,8 @@ namespace Vela
             _lvPeers.OwnerDraw = true;
             _lvPeers.ColumnWidthChanging += delegate (object s3, ColumnWidthChangingEventArgs e3)
             {
-                const int minW = 56;
+                if (_colFixing) return;
+                int minW = 56;
                 int used = 0;
                 foreach (ColumnHeader h3 in _lvPeers.Columns)
                     if (h3.Index != e3.ColumnIndex) used += h3.Width;
@@ -1641,7 +1643,29 @@ namespace Vela
                 int want = e3.NewWidth;
                 if (want < minW) want = minW;
                 if (want > maxW) want = maxW;
-                if (want != e3.NewWidth) { e3.NewWidth = want; }
+                if (want != e3.NewWidth) e3.NewWidth = want;
+            };
+            _lvPeers.ColumnWidthChanged += delegate (object s4, ColumnWidthChangedEventArgs e4)
+            {
+                if (_colFixing) return;
+                _colFixing = true;
+                try
+                {
+                    int minW = 56;
+                    foreach (ColumnHeader h4 in _lvPeers.Columns)
+                        if (h4.Width < minW) h4.Width = minW;
+
+                    int total = 0;
+                    foreach (ColumnHeader h5 in _lvPeers.Columns) total += h5.Width;
+                    int avail = _lvPeers.ClientSize.Width - 2;
+                    if (total > avail)
+                    {
+                        int over = total - avail;
+                        ColumnHeader t = _lvPeers.Columns[e4.ColumnIndex];
+                        if (t != null) t.Width = Math.Max(minW, t.Width - over);
+                    }
+                }
+                finally { _colFixing = false; }
             };
             _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
             {
@@ -2192,7 +2216,7 @@ namespace Vela
                 {
                     Text = segs[i],
                     Kind = i == 0 ? Btn.Style.Soft : Btn.Style.Ghost,
-                    Size = new Size(56, 28),
+                    Size = new Size(52, 28),
                     Margin = new Padding(0, 0, 6, 0),
                     Font = T.F(8.5f)
                 };
@@ -2204,8 +2228,8 @@ namespace Vela
             _tbFind = new TextBox
             {
                 Text = FindPlaceholder,
-                Size = new Size(190, 24),
-                Margin = new Padding(10, 0, 6, 0),
+                Size = new Size(150, 24),
+                Margin = new Padding(8, 0, 6, 0),
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Dim,
@@ -2222,15 +2246,15 @@ namespace Vela
             _logTools.Controls.Add(_tbFind);
             _tbFind.TextChanged += delegate { FlushLog(); };
 
-            var btnFind = new Btn { Text = "筛选", Kind = Btn.Style.Soft, Size = new Size(60, 28), Margin = new Padding(0, 0, 6, 0), Font = T.F(8.5f) };
+            var btnFind = new Btn { Text = "筛选", Kind = Btn.Style.Soft, Size = new Size(54, 28), Margin = new Padding(0, 0, 6, 0), Font = T.F(8.5f) };
             btnFind.Click += delegate { FlushLog(); };
             _logTools.Controls.Add(btnFind);
 
-            _btnLogSave = new Btn { Text = "保存", Kind = Btn.Style.Soft, Size = new Size(60, 28), Margin = new Padding(0, 0, 6, 0), Font = T.F(8.5f) };
+            _btnLogSave = new Btn { Text = "保存", Kind = Btn.Style.Soft, Size = new Size(54, 28), Margin = new Padding(0, 0, 6, 0), Font = T.F(8.5f) };
             _btnLogSave.Click += delegate { SaveLog(); };
             _logTools.Controls.Add(_btnLogSave);
 
-            _btnLogClear = new Btn { Text = "清空", Kind = Btn.Style.Ghost, Size = new Size(60, 28), Margin = new Padding(0, 0, 0, 0), Font = T.F(8.5f) };
+            _btnLogClear = new Btn { Text = "清空", Kind = Btn.Style.Ghost, Size = new Size(54, 28), Margin = new Padding(0, 0, 0, 0), Font = T.F(8.5f) };
             _btnLogClear.Click += delegate { _tbLog.Clear(); };
             _logTools.Controls.Add(_btnLogClear);
 
@@ -2247,7 +2271,7 @@ namespace Vela
             auto.CheckedChanged += delegate { _autoScroll = auto.Checked; };
             c.Controls.Add(auto);
 
-            _btnLogReport = new Btn { Text = "上报日志", Kind = Btn.Style.Primary, Size = new Size(110, 28), Margin = new Padding(12, 0, 0, 0), Font = T.F(8.2f) };
+            _btnLogReport = new Btn { Text = "上报日志", Kind = Btn.Style.Primary, Size = new Size(104, 28), Margin = new Padding(10, 0, 0, 0), Font = T.F(8.2f) };
             _btnLogReport.Click += delegate { DoReport(); };
             _logTools.Controls.Add(_btnLogReport);
 
