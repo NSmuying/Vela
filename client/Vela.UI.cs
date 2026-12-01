@@ -1,0 +1,2172 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace Vela
+{
+    // ======================================================================== 主题
+    static class T
+    {
+        public static readonly Color Bg = Color.FromArgb(17, 19, 25);
+        public static readonly Color Nav = Color.FromArgb(21, 24, 32);
+        public static readonly Color Card = Color.FromArgb(28, 32, 43);
+        public static readonly Color Card2 = Color.FromArgb(24, 28, 38);
+        public static readonly Color Line = Color.FromArgb(44, 50, 65);
+        public static readonly Color Text = Color.FromArgb(233, 237, 246);
+        public static readonly Color Sub = Color.FromArgb(138, 148, 168);
+        public static readonly Color Dim = Color.FromArgb(96, 104, 122);
+        public static readonly Color Accent = Color.FromArgb(94, 138, 255);
+        public static readonly Color Accent2 = Color.FromArgb(158, 108, 255);
+        public static readonly Color Ok = Color.FromArgb(66, 200, 145);
+        public static readonly Color Warn = Color.FromArgb(245, 183, 78);
+        public static readonly Color Bad = Color.FromArgb(240, 104, 116);
+
+        public const string UiFont = "Microsoft YaHei UI";
+        public const string IconFont = "Segoe MDL2 Assets";
+        public const string MonoFont = "Consolas";
+
+        public static Font F(float size) { return new Font(UiFont, size); }
+        public static Font FB(float size) { return new Font(UiFont, size, FontStyle.Bold); }
+        public static Font Ico(float size) { return new Font(IconFont, size); }
+
+        public static GraphicsPath Round(Rectangle r, int rad)
+        {
+            var p = new GraphicsPath();
+            if (rad <= 0) { p.AddRectangle(r); return p; }
+            int d = rad * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        public static void Fill(Graphics g, Rectangle r, int rad, Color c)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Round(r, rad))
+            using (var b = new SolidBrush(c)) g.FillPath(b, path);
+        }
+
+        public static void FillGrad(Graphics g, Rectangle r, int rad, Color c1, Color c2)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Round(r, rad))
+            using (var b = new LinearGradientBrush(r, c1, c2, LinearGradientMode.Horizontal)) g.FillPath(b, path);
+        }
+
+        public static void Stroke(Graphics g, Rectangle r, int rad, Color c)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Round(r, rad))
+            using (var p = new Pen(c, 1f)) g.DrawPath(p, path);
+        }
+    }
+
+    // ======================================================================== 卡片
+    class Card : Panel
+    {
+        public int Radius = 14;
+        public string Title = "";
+        public string Hint = "";
+        public Color? FillColor;
+        public Color? BorderColor;
+
+        public Card()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = T.Bg;
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            var r = new Rectangle(0, 0, Width - 1, Height - 1);
+            T.Fill(e.Graphics, r, Radius, FillColor.HasValue ? FillColor.Value : T.Card);
+            T.Stroke(e.Graphics, r, Radius, BorderColor.HasValue ? BorderColor.Value : T.Line);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Title.Length == 0) return;
+            using (var f = T.FB(10.5f))
+            using (var b = new SolidBrush(T.Text))
+                e.Graphics.DrawString(Title, f, b, 18, 14);
+            if (Hint.Length > 0)
+                using (var f = T.F(8.5f))
+                using (var b = new SolidBrush(T.Dim))
+                    e.Graphics.DrawString(Hint, f, b, 18, 36);
+        }
+    }
+
+    // ======================================================================== 按钮
+    class Btn : Control
+    {
+        public enum Style { Primary, Ghost, Soft, Danger }
+        public Style Kind = Style.Primary;
+        bool _hot, _down;
+
+        public Btn()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+            Font = T.FB(9.5f);
+            Height = 34;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hot = false; _down = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { _down = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var r = new Rectangle(0, 0, Width - 1, Height - 1);
+            bool on = Enabled;
+            Color c1, c2, txt = Color.White;
+
+            switch (Kind)
+            {
+                case Style.Primary:
+                    c1 = on ? T.Accent : Color.FromArgb(52, 58, 74);
+                    c2 = on ? T.Accent2 : Color.FromArgb(52, 58, 74);
+                    if (_hot && on) { c1 = Light(c1, 18); c2 = Light(c2, 18); }
+                    if (_down && on) { c1 = Light(c1, -14); c2 = Light(c2, -14); }
+                    T.FillGrad(g, r, 10, c1, c2);
+                    break;
+                case Style.Danger:
+                    T.Fill(g, r, 10, _hot && on ? Color.FromArgb(196, 76, 92) : Color.FromArgb(78, 40, 48));
+                    txt = on ? Color.FromArgb(255, 205, 210) : T.Dim;
+                    T.Stroke(g, r, 10, Color.FromArgb(120, 62, 74));
+                    break;
+                case Style.Ghost:
+                    T.Fill(g, r, 10, _hot && on ? T.Card : Color.Transparent);
+                    T.Stroke(g, r, 10, T.Line);
+                    txt = on ? T.Text : T.Dim;
+                    break;
+                default: // Soft
+                    T.Fill(g, r, 10, _hot && on ? T.Card2 : Color.FromArgb(36, 41, 54));
+                    txt = on ? T.Text : T.Dim;
+                    break;
+            }
+
+            TextRenderer.DrawText(g, Text, Font, r, txt, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+
+        static Color Light(Color c, int d)
+        {
+            return Color.FromArgb(
+                Math.Max(0, Math.Min(255, c.R + d)),
+                Math.Max(0, Math.Min(255, c.G + d)),
+                Math.Max(0, Math.Min(255, c.B + d)));
+        }
+    }
+
+    // ======================================================================== 左侧导航
+    class Nav : Control
+    {
+        public string Glyph = "";
+        public bool Selected;
+        bool _hot;
+
+        public Nav()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (Selected || _hot)
+            {
+                var bar = new Rectangle(0, 0, Width - 1, Height - 1);
+                T.Fill(g, bar, 12, Selected ? Color.FromArgb(40, 46, 62) : Color.FromArgb(31, 35, 46));
+                if (Selected)
+                {
+                    T.Fill(g, new Rectangle(-6, Height / 2 - 12, 6, 24), 3, T.Accent);
+                }
+            }
+            var c = Selected ? T.Text : (_hot ? T.Sub : T.Dim);
+            using (var fi = T.Ico(15f))
+            using (var b = new SolidBrush(c))
+            {
+                var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString(Glyph, fi, b, new RectangleF(0, 8, Width, 26), sf);
+            }
+            using (var f = T.F(8.5f))
+            using (var b = new SolidBrush(Selected ? T.Text : T.Sub))
+            {
+                var sf = new StringFormat { Alignment = StringAlignment.Center };
+                g.DrawString(Text, f, b, new RectangleF(0, 38, Width, 18), sf);
+            }
+        }
+    }
+
+
+    // ======================================================================== 渐变大标题
+    class Head : Control
+    {
+        bool _hot;
+        public Head()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Font = T.FB(19.5f);
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            var r = new Rectangle(0, 0, Math.Max(1, Width), Height);
+            using (var br = new LinearGradientBrush(r, T.Text, _hot ? T.Accent2 : Color.FromArgb(150, 158, 108, 255), 0f))
+            using (var sf = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+            {
+                g.DrawString(Text, Font, br, r, sf);
+            }
+            if (_hot)
+            {
+                var w = Math.Min(r.Width, (int)Math.Max(60, Width * 0.42));
+                using (var p = new LinearGradientBrush(new Rectangle(0, 0, 2, 1), T.Accent, Color.Transparent, 0f))
+                using (var pen = new Pen(T.Accent, 2))
+                    g.DrawLine(pen, 1, Height - 2, w, Height - 2);
+            }
+        }
+    }
+
+
+    // ======================================================================== 传输列表（自绘）
+    class TxList : Panel
+    {
+        static Font _fName = T.FB(9f);
+        static Font _fSub = T.F(8.2f);
+        static Font _fPct = T.F(7.8f);
+
+        public TransferHub Hub;
+        int _scroll;
+        readonly System.Collections.Generic.List<int> _tops = new System.Collections.Generic.List<int>();
+        public event Action<TransferItem> OpenAsked;
+
+        public TxList()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = T.Bg;
+        }
+
+        void ScrollBy(int delta)
+        {
+            int total = Hub == null ? 0 : Hub.Items.Count * 64;
+            int max = Math.Max(0, total - Height + 8);
+            int v = Math.Max(0, Math.Min(max, _scroll + delta));
+            if (v != _scroll) { _scroll = v; Invalidate(); }
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e) { ScrollBy(-e.Delta / 2); base.OnMouseWheel(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (Hub == null) return;
+            int idx = (e.Y + _scroll - 4) / 64;
+            System.Collections.Generic.List<TransferItem> list;
+            lock (Hub.Items) list = new System.Collections.Generic.List<TransferItem>(Hub.Items);
+            if (idx >= 0 && idx < list.Count && list[idx].Finished)
+            {
+                var h = OpenAsked;
+                if (h != null) h(list[idx]);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(T.Bg)) g.FillRectangle(b, ClientRectangle);
+
+            System.Collections.Generic.List<TransferItem> items;
+            if (Hub == null) items = new System.Collections.Generic.List<TransferItem>();
+            else lock (Hub.Items) items = new System.Collections.Generic.List<TransferItem>(Hub.Items);
+
+            if (items.Count == 0)
+            {
+                TextRenderer.DrawText(g, "还没有传输记录\r\n拖一个文件到左边，或等对方发给你", _fSub,
+                    new Rectangle(6, Height / 2 - 32, Width - 12, 64), T.Dim,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
+                return;
+            }
+
+            int y = 4 - _scroll;
+            foreach (var it in items)
+            {
+                var r = new Rectangle(2, y, Width - 8, 60);
+                if (r.Bottom > 0 && r.Top < Height) PaintRow(g, it, r);
+                y += 64;
+            }
+        }
+
+        void PaintRow(Graphics g, TransferItem it, Rectangle r)
+        {
+            T.Fill(g, r, 10, T.Card2);
+
+            Color accent = it.State == "完成" ? T.Ok : (it.Failed ? T.Bad : T.Accent);
+            T.Fill(g, new Rectangle(r.X, r.Y + 10, 3, r.Height - 20), 2, accent);
+
+            string dir = it.Incoming ? "← " : "→ ";
+            string title = dir + it.Name;
+            TextRenderer.DrawText(g, title, _fName, new Rectangle(r.X + 12, r.Y + 8, r.Width - 80, 18), T.Text,
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, it.ProgressText, _fPct, new Rectangle(r.X + r.Width - 66, r.Y + 9, 58, 16),
+                it.Failed ? T.Bad : T.Sub, TextFormatFlags.Right);
+
+            var track = new Rectangle(r.X + 12, r.Y + 30, r.Width - 24, 6);
+            T.Fill(g, track, 3, Color.FromArgb(46, 52, 68));
+            int pw = it.Percent;
+            if (pw > 0)
+            {
+                int w = Math.Max(4, track.Width * pw / 100);
+                T.Fill(g, new Rectangle(track.X, track.Y, w, track.Height), 3, accent);
+            }
+
+            string sub = it.Incoming ? "来自 " + it.Peer : "发给 " + it.Peer;
+            TextRenderer.DrawText(g, sub, _fSub, new Rectangle(r.X + 12, r.Y + 40, 120, 16), T.Dim,
+                TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, it.SpeedText, _fSub, new Rectangle(r.X + 130, r.Y + 40, r.Width - 142, 16),
+                it.Failed ? T.Bad : T.Sub, TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    static class TExt
+    {
+        public static Color _hotShade(bool hot) { return hot ? T.Sub : T.Dim; }
+    }
+
+    // ======================================================================== 主窗体
+    public class MainForm : Form
+    {
+        const int W = 900, H = 588;
+        const int NavW = 88, BarH = 46, StatusH = 34;
+
+        Link _link = new Link();
+        Cfg _cfg = new Cfg();
+        string _cfgPath;
+
+        readonly ConcurrentQueue<string[]> _logQ = new ConcurrentQueue<string[]>();
+        System.Windows.Forms.Timer _ui, _logTimer;
+
+        // 标题栏
+        Btn _btnUpdate, _btnMin, _btnClose;
+        Label _lblNewVer;
+
+        // 导航
+        Nav[] _navs;
+        Panel[] _pages;
+        int _page;
+
+        // 状态栏
+        Label _lblState, _lblRight;
+        Label _dot;
+
+        // 首页
+        Label _lblNicState, _lblNicDetail, _lblAdminState, _lblAdminDetail, _lblDrvState, _lblDrvDetail;
+        Btn _btnReAdmin, _btnTapHelp, _btnRescan;
+        Label _lblUpdateBanner;
+
+        // 连接页
+        TextBox _tbServer, _tbGroup, _tbPass, _tbVip, _tbPort;
+        CheckBox _cbRelay;
+        Btn _btnConn, _btnDisc, _btnSelfCheck;
+        Panel _stepHost;
+        readonly List<Label[]> _stepRows = new List<Label[]>();
+        readonly Dictionary<string, Label[]> _stepMap = new Dictionary<string, Label[]>();
+        ListView _lvPeers;
+        Label _lblConnHint, _lblMyAddr;
+
+        // 传输页
+        TransferHub _hub;
+        TxList _txList;
+        Panel _peerBar;
+        readonly Dictionary<string, Btn> _peerChips = new Dictionary<string, Btn>();
+        string _selPeer = "";
+        string _peerSig = "\u0001";
+        Card _dropZone;
+        Btn _btnPick, _btnOpenDir, _btnTxClear;
+        Label _lblTxSelf;
+
+        // 诊断页
+        RichTextBox _tbDiag;
+        Btn _btnDiag, _btnDiagSave, _btnDiagCopy;
+        Label _lblDiagHint;
+
+        // 日志页
+        RichTextBox _tbLog;
+        int _logLevel = 0;
+        Label _lblFindHint;
+        Label _lblLogEmpty;
+        Label _lblDiagEmpty;
+        Btn[] _segBtns = new Btn[4];
+        TextBox _tbFind;
+        Btn _btnLogSave, _btnLogClear, _btnLogReport;
+        readonly List<string> _logAll = new List<string>();
+        bool _autoScroll = true;
+
+        // 关于页
+        Label _lblAboutVer;
+
+        string _newVersion = "";
+
+        public MainForm()
+        {
+            Text = Brand.Name;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(W, H);
+            BackColor = T.Bg;
+            DoubleBuffered = true;
+            Font = T.F(9f);
+            KeyPreview = true;
+            try { Icon = null; } catch (Exception) { }
+
+            _hub = new TransferHub();
+            _hub.Changed += delegate { Safe(delegate { if (_txList != null) _txList.Invalidate(); }); };
+            _hub.LogLine += delegate (string lv, string msg) { _logQ.Enqueue(new[] { lv, msg }); };
+
+            BuildTitleBar();
+            BuildNav();
+            BuildPages();
+            BuildStatusBar();
+
+            _cfgPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vela.cfg");
+            LoadCfg();
+
+            _logTimer = new System.Windows.Forms.Timer();
+            _logTimer.Interval = 220;
+            _logTimer.Tick += delegate { FlushLog(); };
+            _logTimer.Start();
+
+            _ui = new System.Windows.Forms.Timer();
+            _ui.Interval = 1000;
+            _ui.Tick += delegate { RefreshPeers(); RefreshStatus(); };
+            _ui.Start();
+
+            _link.OnLog += delegate (string lv, string msg) { _logQ.Enqueue(new[] { lv, msg }); };
+            _link.OnState += delegate (string st) { Safe(delegate { SetState(st); }); };
+            _link.OnPeers += delegate { };
+            _link.OnStep += delegate (string name, bool ok, string detail) { Safe(delegate { StepRow(name, ok, detail); }); };
+
+            Navigate(0);
+            Rescan();
+            StartSilentUpdateCheck();
+            Shown += delegate { Activate(); };
+            FormClosing += delegate { try { _link.Stop(); } catch (Exception) { } };
+        }
+
+        // ------------------------------------------------------------ 窗口拖动
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
+
+        void Drag(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            ReleaseCapture();
+            SendMessage(Handle, 0xA1, 0x2, 0);
+        }
+
+        // ------------------------------------------------------------ 标题栏
+        void BuildTitleBar()
+        {
+            var bar = new Panel { Bounds = new Rectangle(0, 0, W, BarH), BackColor = T.Bg };
+            bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
+            Controls.Add(bar);
+
+            var logo = new Card { Bounds = new Rectangle(18, 10, 26, 26), Radius = 8, FillColor = T.Accent, BorderColor = T.Accent };
+            logo.Paint += delegate (object s, PaintEventArgs e)
+            {
+                using (var f = T.FB(13f))
+                using (var b = new SolidBrush(Color.White))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    e.Graphics.DrawString("V", f, b, new RectangleF(0, 0, 26, 26), sf);
+                }
+            };
+            bar.Controls.Add(logo);
+
+            var name = new Label
+            {
+                Text = Brand.Name,
+                Font = T.FB(13f),
+                ForeColor = T.Text,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(52, 13)
+            };
+            name.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
+            bar.Controls.Add(name);
+
+            var ver = new Label
+            {
+                Text = "v" + Brand.Version,
+                Font = T.F(8.5f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(52 + TextRenderer.MeasureText(Brand.Name, T.FB(13f)).Width + 6, 18)
+            };
+            bar.Controls.Add(ver);
+
+            _lblNewVer = new Label
+            {
+                Text = "",
+                Font = T.FB(8.5f),
+                ForeColor = T.Warn,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(150, 18),
+                Cursor = Cursors.Hand
+            };
+            _lblNewVer.Click += delegate { Navigate(5); };
+            bar.Controls.Add(_lblNewVer);
+
+            _btnClose = new Btn { Text = "✕", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 42, 12, 30, 24), Font = T.F(9f) };
+            _btnClose.Click += delegate { Close(); };
+            bar.Controls.Add(_btnClose);
+
+            _btnMin = new Btn { Text = "—", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 76, 12, 30, 24), Font = T.F(9f) };
+            _btnMin.Click += delegate { WindowState = FormWindowState.Minimized; };
+            bar.Controls.Add(_btnMin);
+
+            _btnUpdate = new Btn { Text = "检查更新", Kind = Btn.Style.Soft, Bounds = new Rectangle(W - 172, 12, 88, 24), Font = T.F(8.5f) };
+            _btnUpdate.Click += delegate { CheckUpdate(true); };
+            bar.Controls.Add(_btnUpdate);
+        }
+
+        // ------------------------------------------------------------ 导航
+        void BuildNav()
+        {
+            var strip = new Panel { Bounds = new Rectangle(0, BarH, NavW, H - BarH - StatusH), BackColor = T.Nav };
+            Controls.Add(strip);
+
+            string[] glyphs = { "\uE80F", "\uE71B", "\uE898", "\uE9D9", "\uE7C3", "\uE946" };
+            string[] names = { "首页", "连接", "传输", "诊断", "日志", "关于" };
+            _navs = new Nav[glyphs.Length];
+            for (int i = 0; i < glyphs.Length; i++)
+            {
+                var n = new Nav
+                {
+                    Glyph = glyphs[i],
+                    Text = names[i],
+                    Bounds = new Rectangle(10, 12 + i * 64, NavW - 20, 58)
+                };
+                int idx = i;
+                n.Click += delegate { Navigate(idx); };
+                strip.Controls.Add(n);
+                _navs[i] = n;
+            }
+
+            var foot = new Label
+            {
+                Text = "MIT · 开源自建",
+                Font = T.F(7.5f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Bounds = new Rectangle(0, strip.Height - 26, NavW, 20)
+            };
+            strip.Controls.Add(foot);
+        }
+
+        void Navigate(int i)
+        {
+            _page = i;
+            for (int k = 0; k < _navs.Length; k++) { _navs[k].Selected = (k == i); _navs[k].Invalidate(); }
+            for (int k = 0; k < _pages.Length; k++) _pages[k].Visible = (k == i);
+        }
+
+        // ------------------------------------------------------------ 页面容器
+        void BuildPages()
+        {
+            _pages = new Panel[6];
+            for (int i = 0; i < 6; i++)
+            {
+                var p = new Panel
+                {
+                    Bounds = new Rectangle(NavW + 8, BarH + 6, W - NavW - 16, H - BarH - StatusH - 12),
+                    BackColor = T.Bg
+                };
+                Controls.Add(p);
+                _pages[i] = p;
+            }
+            BuildHome(_pages[0]);
+            BuildConnect(_pages[1]);
+            BuildTransfer(_pages[2]);
+            BuildDiag(_pages[3]);
+            BuildLog(_pages[4]);
+            BuildAbout(_pages[5]);
+        }
+
+        // ============================================================ 首页
+        void BuildHome(Panel host)
+        {
+            var h1 = new Head
+            {
+                Text = "让异地的设备，像在同一张内网里",
+                Bounds = new Rectangle(8, 0, 640, 34)
+            };
+            host.Controls.Add(h1);
+
+            var h2 = new Label
+            {
+                Text = "一条加密的虚拟网线，把异地设备接成同一个内网 —— 联机、共享文件、远程访问都行。",
+                Font = T.F(9f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(12, 40, 660, 22)
+            };
+            host.Controls.Add(h2);
+
+            _lblUpdateBanner = new Label
+            {
+                Text = "",
+                Font = T.FB(9f),
+                ForeColor = T.Warn,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(12, 64, 660, 20),
+                Cursor = Cursors.Hand
+            };
+            _lblUpdateBanner.Click += delegate { CheckUpdate(true); };
+            host.Controls.Add(_lblUpdateBanner);
+
+            // 三张环境卡
+            var c1 = NewCard(10, 88, 250, 112, "虚拟网卡", "点一次就能装好");
+            var c2 = NewCard(272, 88, 250, 112, "运行权限", "配置网卡需要管理员");
+            var c3 = NewCard(534, 88, 250, 112, "驱动状态", "TAP-Windows 版本");
+
+            _lblNicState = Big(host, c1, 18, 52);
+            _lblNicDetail = Small(host, c1, 18, 78, 214);
+            _btnTapHelp = new Btn { Text = "怎么装？", Kind = Btn.Style.Ghost, Bounds = new Rectangle(160, 46, 72, 26), Font = T.F(8.5f) };
+            _btnTapHelp.Click += delegate { ShowTapHelp(); };
+            c1.Controls.Add(_btnTapHelp);
+
+            _lblAdminState = Big(host, c2, 18, 52);
+            _lblAdminDetail = Small(host, c2, 18, 78, 214);
+            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(140, 46, 92, 26), Font = T.F(8.5f) };
+            _btnReAdmin.Click += delegate { RestartAsAdmin(); };
+            c2.Controls.Add(_btnReAdmin);
+
+            _lblDrvState = Big(host, c3, 18, 52);
+            _lblDrvDetail = Small(host, c3, 18, 78, 214);
+
+            _btnRescan = new Btn { Text = "重新检测", Kind = Btn.Style.Soft, Bounds = new Rectangle(688, 2, 92, 28) };
+            _btnRescan.Click += delegate { Rescan(); };
+            host.Controls.Add(_btnRescan);
+
+            var c4 = NewCard(10, 208, 774, 140, "三分钟跑通", "第一次用照这个顺序走");
+            var lines = new[]
+            {
+                "1   在服务器上装一次服务端（Linux 一条命令 / Windows 双击脚本），拿到它的公网 IP 和端口",
+                "2   双击客户端，装好虚拟网卡，填：服务器 IP:端口、组名、密码、你自己的虚拟 IP",
+                "3   点“连接”，看到绿色的“已连接”就成功了 —— 之后像在同一个内网里互相访问"
+            };
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var l = new Label
+                {
+                    Text = lines[i],
+                    Font = T.F(9f),
+                    ForeColor = i == 0 ? T.Text : T.Sub,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(18, 54 + i * 26, 740, 24)
+                };
+                c4.Controls.Add(l);
+            }
+
+            var c5 = NewCard(10, 356, 774, 130, "常见问题", "软件里就能查，不用翻网页");
+            var faq = new[]
+            {
+                "连不上   →  先点「诊断」页的“开始自检”，它会逐条告诉你是哪一步断了",
+                "能连上但看不到房间  →  确认大家都是同一个组名+密码，且虚拟 IP 不重复",
+                "杀毒软件报毒  →  见文档《安全与杀软说明》，这是未签名程序的常见误报"
+            };
+            for (int i = 0; i < faq.Length; i++)
+            {
+                var l = new Label
+                {
+                    Text = faq[i],
+                    Font = T.F(8.6f),
+                    ForeColor = T.Sub,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(18, 52 + i * 24, 740, 20)
+                };
+                c5.Controls.Add(l);
+            }
+        }
+
+        Card NewCard(int x, int y, int w, int h, string title, string hint)
+        {
+            var c = new Card { Bounds = new Rectangle(x, y, w, h), Title = title, Hint = hint };
+            _pages[0].Controls.Add(c);
+            return c;
+        }
+
+        Label Big(Panel host, Card card, int x, int y)
+        {
+            var l = new Label
+            {
+                Text = "检测中…",
+                Font = T.FB(15f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(x, y, 216, 26)
+            };
+            card.Controls.Add(l);
+            return l;
+        }
+
+        Label Small(Panel host, Card card, int x, int y, int w)
+        {
+            var l = new Label
+            {
+                Text = "",
+                Font = T.F(8.4f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(x, y, w, 30)
+            };
+            card.Controls.Add(l);
+            return l;
+        }
+
+        void ShowTapHelp()
+        {
+            MessageBox.Show(this,
+                "虚拟网卡（TAP-Windows）是 Vela 用来“插网线”的那块虚拟硬件，装一次就行。\n\n" +
+                "1. 打开压缩包里的 driver 文件夹\n" +
+                "2. 双击 tap-windows-9.21.2.exe，一路“下一步”\n" +
+                "3. 回到首页点“重新检测”，看到绿色对勾就好了\n\n" +
+                "如果已经有这块网卡（比如装过别的联机工具），不用重复安装，直接重新检测即可。",
+                "安装虚拟网卡", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        // ============================================================ 连接页
+        void BuildConnect(Panel host)
+        {
+            var left = new Card { Bounds = new Rectangle(10, 6, 330, 476), Title = "连接设置", Hint = "四项填对就能进" };
+            host.Controls.Add(left);
+
+            _tbServer = Field(left, 18, 84, 294, "服务器地址", "例如 1.2.3.4:9528");
+            _tbGroup = Field(left, 18, 140, 294, "组名", "大家约定的名字，区分大小写");
+            _tbPass = Field(left, 18, 196, 294, "密码", "和服务端配置文件里的一致");
+            _tbPass.UseSystemPasswordChar = true;
+            _tbVip = Field(left, 18, 252, 294, "我的虚拟 IP", "例如 192.168.12.2（每人不同）");
+            _tbPort = Field(left, 18, 308, 294, "本地端口", "留 0 自动选");
+
+            _cbRelay = new CheckBox
+            {
+                Text = "强制走服务器中转（不走点对点）",
+                Font = T.F(8.8f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                Bounds = new Rectangle(18, 362, 290, 22)
+            };
+            left.Controls.Add(_cbRelay);
+
+            _btnConn = new Btn { Text = "连接", Bounds = new Rectangle(18, 394, 140, 38) };
+            _btnConn.Click += delegate { DoConnect(); };
+            left.Controls.Add(_btnConn);
+
+            _btnDisc = new Btn { Text = "断开", Kind = Btn.Style.Ghost, Bounds = new Rectangle(168, 394, 80, 38), Enabled = false };
+            _btnDisc.Click += delegate { DoDisconnect(); };
+            left.Controls.Add(_btnDisc);
+
+            _btnSelfCheck = new Btn { Text = "自检", Kind = Btn.Style.Soft, Bounds = new Rectangle(258, 394, 54, 38), Font = T.F(8.8f) };
+            _btnSelfCheck.Click += delegate { Navigate(2); DoDiagnose(); };
+            left.Controls.Add(_btnSelfCheck);
+
+            _lblConnHint = new Label
+            {
+                Text = "",
+                Font = T.F(8.2f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(18, 440, 294, 28)
+            };
+            left.Controls.Add(_lblConnHint);
+
+            var right = new Card { Bounds = new Rectangle(352, 6, 432, 300), Title = "连接过程", Hint = "每一步都验过才算连上" };
+            host.Controls.Add(right);
+            _stepHost = new Panel { Bounds = new Rectangle(14, 56, 404, 232), BackColor = Color.Transparent };
+            right.Controls.Add(_stepHost);
+
+            var peers = new Card { Bounds = new Rectangle(352, 316, 432, 160), Title = "组内成员", Hint = "" };
+            host.Controls.Add(peers);
+
+            _lvPeers = new ListView
+            {
+                Bounds = new Rectangle(14, 44, 404, 76),
+                View = View.Details,
+                FullRowSelect = true,
+                HeaderStyle = ColumnHeaderStyle.Nonclickable,
+                BorderStyle = BorderStyle.None,
+                BackColor = T.Card,
+                ForeColor = T.Text,
+                Font = T.F(8.6f)
+            };
+            _lvPeers.Columns.Add("成员", 140);
+            _lvPeers.Columns.Add("虚拟 IP", 108);
+            _lvPeers.Columns.Add("方式", 56);
+            _lvPeers.Columns.Add("延迟", 56);
+            _lvPeers.Columns.Add("丢包", 44);
+            _lvPeers.OwnerDraw = true;
+            _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
+            {
+                using (var b = new SolidBrush(T.Card2)) e2.Graphics.FillRectangle(b, e2.Bounds);
+                TextRenderer.DrawText(e2.Graphics, e2.Header.Text, T.FB(8.4f),
+                    new Rectangle(e2.Bounds.X + 4, e2.Bounds.Y, e2.Bounds.Width - 6, e2.Bounds.Height),
+                    T.Sub, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                using (var p2 = new Pen(T.Line))
+                    e2.Graphics.DrawLine(p2, e2.Bounds.Left, e2.Bounds.Bottom - 1, e2.Bounds.Right, e2.Bounds.Bottom - 1);
+            };
+            _lvPeers.DrawItem += delegate (object s2, DrawListViewItemEventArgs e2) { e2.DrawDefault = false; };
+            _lvPeers.DrawSubItem += delegate (object s2, DrawListViewSubItemEventArgs e2)
+            {
+                Color bg = e2.Item.Selected ? Color.FromArgb(46, 94, 138, 255)
+                        : (e2.ItemIndex % 2 == 0 ? T.Card : Color.FromArgb(30, 24, 32, 38));
+                using (var b = new SolidBrush(bg)) e2.Graphics.FillRectangle(b, e2.Bounds);
+                Color fg = T.Text;
+                string txt = e2.SubItem.Text;
+                if (e2.ColumnIndex == 2) fg = txt == "直连" ? T.Ok : (txt == "中转" ? T.Warn : T.Dim);
+                else if (e2.ColumnIndex == 4) fg = txt == "0%" ? T.Ok : T.Bad;
+                TextRenderer.DrawText(e2.Graphics, txt, T.F(8.6f),
+                    new Rectangle(e2.Bounds.X + 5, e2.Bounds.Y, e2.Bounds.Width - 7, e2.Bounds.Height),
+                    fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            };
+            peers.Controls.Add(_lvPeers);
+
+            _lblMyAddr = new Label
+            {
+                Text = "",
+                Font = T.F(8f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(14, 126, 404, 20)
+            };
+            peers.Controls.Add(_lblMyAddr);
+        }
+
+        TextBox Field(Control parent, int x, int y, int w, string caption, string hint)
+        {
+            var cap = new Label
+            {
+                Text = caption,
+                Font = T.F(8.6f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(x, y - 18)
+            };
+            parent.Controls.Add(cap);
+
+            var box = new Card
+            {
+                Bounds = new Rectangle(x, y, w, 40),
+                Radius = 10,
+                FillColor = T.Card2,
+                BorderColor = T.Line
+            };
+            parent.Controls.Add(box);
+
+            var ph = new Label
+            {
+                Text = hint,
+                Font = T.F(9f),
+                ForeColor = T.Dim,
+                BackColor = T.Card2,
+                AutoSize = false,
+                Bounds = new Rectangle(12, 11, w - 26, 20)
+            };
+            ph.Click += delegate { box.Focus(); };
+            box.Controls.Add(ph);
+
+            var tb = new TextBox
+            {
+                Bounds = new Rectangle(12, 11, w - 24, 20),
+                BorderStyle = BorderStyle.None,
+                BackColor = T.Card2,
+                ForeColor = T.Text,
+                Font = T.F(10f),
+                Text = ""
+            };
+            box.Controls.Add(tb);
+            tb.BringToFront();
+            tb.TextChanged += delegate { ph.Visible = tb.Text.Length == 0; if (tb.Text.Length > 0) ph.Visible = false; };
+            return tb;
+        }
+
+
+        // ============================================================ 传输页
+        void BuildTransfer(Panel host)
+        {
+            var c = new Card { Bounds = new Rectangle(10, 6, 430, 502), Title = "发送文件", Hint = "拖进来最快，也可以点下面的按钮" };
+            host.Controls.Add(c);
+
+            c.Controls.Add(new Label
+            {
+                Text = "收件人",
+                Font = T.F(8.6f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(18, 66)
+            });
+
+            _peerBar = new Panel { Bounds = new Rectangle(18, 88, 392, 32), BackColor = Color.Transparent };
+            c.Controls.Add(_peerBar);
+
+            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 140), Radius = 14 };
+            _dropZone.AllowDrop = true;
+            _dropZone.Paint += delegate (object s2, PaintEventArgs e2)
+            {
+                var g = e2.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var r = new Rectangle(10, 10, _dropZone.Width - 21, _dropZone.Height - 21);
+                using (var p = new Pen(Color.FromArgb(70, 94, 116, 170), 1.6f))
+                {
+                    p.DashStyle = DashStyle.Dash;
+                    p.DashPattern = new float[] { 5f, 4f };
+                    DrawRound(g, p, r, 10);
+                }
+                using (var f1 = T.FB(10.5f))
+                using (var b1 = new SolidBrush(T.Sub))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center };
+                    g.DrawString("把文件拖到这里", f1, b1, new RectangleF(0, 44, _dropZone.Width, 22), sf);
+                }
+                using (var f2 = T.F(8.4f))
+                using (var b2 = new SolidBrush(T.Dim))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center };
+                    g.DrawString("大小不限，传完自动校验，坏包会被丢弃", f2, b2, new RectangleF(0, 70, _dropZone.Width, 20), sf);
+                }
+            };
+            _dropZone.DragEnter += delegate (object s2, DragEventArgs e2)
+            {
+                e2.Effect = e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                _dropZone.BorderColor = T.Accent;
+                _dropZone.Invalidate();
+            };
+            _dropZone.DragLeave += delegate { _dropZone.BorderColor = T.Line; _dropZone.Invalidate(); };
+            _dropZone.DragDrop += delegate (object s2, DragEventArgs e2)
+            {
+                _dropZone.BorderColor = T.Line;
+                _dropZone.Invalidate();
+                var files = e2.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files == null || files.Length == 0) return;
+                foreach (var f in files) SendOne(f);
+            };
+            c.Controls.Add(_dropZone);
+
+            _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 276, 120, 32), Font = T.F(8.8f) };
+            _btnPick.Click += delegate { PickFile(); };
+            c.Controls.Add(_btnPick);
+
+            _btnOpenDir = new Btn { Text = "打开接收文件夹", Kind = Btn.Style.Ghost, Bounds = new Rectangle(146, 276, 132, 32), Font = T.F(8.6f) };
+            _btnOpenDir.Click += delegate { OpenSaveDir(); };
+            c.Controls.Add(_btnOpenDir);
+
+            var note = new Card { Bounds = new Rectangle(18, 312, 392, 168), Title = "速度由三方决定", Hint = "不是软件限速，而是链路物理上限" };
+            note.Paint += delegate (object s2, PaintEventArgs e2)
+            {
+                string[] lines =
+                {
+                    "① 你的上行带宽（家宽常见 30–100 Mbps）",
+                    "② 对方的下载带宽",
+                    "③ 走中转时：服务器的出网带宽",
+                    "    云主机常见 1–5 Mbps，最容易成为上限",
+                    "",
+                    "优先点对点直连；双方都在运营商 NAT",
+                    "后面时才走中转，此时上限=服务器带宽。"
+                };
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    using (var f = T.F(8.3f))
+                    using (var b = new SolidBrush(i == 0 || i == 1 || i == 2 ? T.Sub : T.Dim))
+                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 52 + i * 14.4f));
+                }
+            };
+            c.Controls.Add(note);
+
+            var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 502), Title = "传输记录", Hint = "点一下已完成的记录可以直接打开文件" };
+            host.Controls.Add(c2);
+
+            _txList = new TxList { Bounds = new Rectangle(14, 56, 306, 388), Hub = _hub };
+            _txList.OpenAsked += delegate (TransferItem it) { OpenPath(it.Incoming ? it.Path : it.Path); };
+            c2.Controls.Add(_txList);
+
+            _btnTxClear = new Btn { Text = "清空记录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(14, 452, 88, 30), Font = T.F(8.4f) };
+            _btnTxClear.Click += delegate
+            {
+                lock (_hub.Items)
+                {
+                    for (int i = _hub.Items.Count - 1; i >= 0; i--) if (_hub.Items[i].Finished) _hub.Items.RemoveAt(i);
+                }
+                _txList.Invalidate();
+            };
+            c2.Controls.Add(_btnTxClear);
+
+            _lblTxSelf = new Label
+            {
+                Text = "本机接收端口 " + TransferHub.DefaultPort,
+                Font = T.F(8.2f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(112, 458, 210, 18),
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            c2.Controls.Add(_lblTxSelf);
+            RefreshPeerCombo();
+        }
+
+        static void DrawRound(Graphics g, Pen p, Rectangle r, int rad)
+        {
+            var path = new GraphicsPath();
+            int d = rad * 2;
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            g.DrawPath(p, path);
+            path.Dispose();
+        }
+
+        void RefreshPeerCombo()
+        {
+            if (_peerBar == null) return;
+            var want = new List<string>();
+            if (_link.State == "已连接")
+            {
+                foreach (var p in _link.Peers())
+                    if (p.Vip != null) want.Add(p.Vip.ToString());
+            }
+            string sig = string.Join(",", want.ToArray());
+            if (sig == _peerSig) return;
+            _peerSig = sig;
+
+            _peerBar.Controls.Clear();
+            _peerChips.Clear();
+
+            if (want.Count == 0)
+            {
+                _peerBar.Controls.Add(new Label
+                {
+                    Text = "还没有其他成员 —— 对方也连上同一个组之后会自动出现",
+                    Font = T.F(8.4f),
+                    ForeColor = T.Dim,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(0, 6, 392, 20)
+                });
+                _selPeer = "";
+                return;
+            }
+
+            int x = 0;
+            int shown = 0;
+            foreach (var ip0 in want)
+            {
+                if (shown >= 3) break;
+                string ip = ip0;
+                var b = new Btn
+                {
+                    Text = ip,
+                    Kind = Btn.Style.Ghost,
+                    Bounds = new Rectangle(x, 0, 104, 30),
+                    Font = T.F(8.4f)
+                };
+                b.Click += delegate { SelectPeer(ip); };
+                _peerBar.Controls.Add(b);
+                _peerChips[ip] = b;
+                x += 110;
+                shown++;
+            }
+            if (want.Count > shown)
+            {
+                _peerBar.Controls.Add(new Label
+                {
+                    Text = "+" + (want.Count - shown),
+                    Font = T.F(8.2f),
+                    ForeColor = T.Dim,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(x, 8, 30, 18)
+                });
+            }
+
+            string pick = (_selPeer.Length > 0 && _peerChips.ContainsKey(_selPeer)) ? _selPeer : want[0];
+            SelectPeer(pick);
+        }
+
+        void SelectPeer(string ip)
+        {
+            _selPeer = ip;
+            foreach (var kv in _peerChips)
+            {
+                kv.Value.Kind = kv.Key == ip ? Btn.Style.Primary : Btn.Style.Ghost;
+                kv.Value.Invalidate();
+            }
+        }
+
+        string PickedPeer()
+        {
+            if (_link.State != "已连接") return null;
+            var peers = _link.Peers();
+            if (peers.Count == 0) return null;
+            if (_selPeer.Length > 0) return _selPeer;
+            foreach (var p in peers) if (p.Vip != null) return p.Vip.ToString();
+            return null;
+        }
+
+        void PickFile()
+        {
+            if (_link.State != "已连接") { MessageBox.Show(this, "先点「连接」，连上之后再发文件。", "还没连接"); return; }
+            using (var dlg = new OpenFileDialog())
+            {
+                dlg.Title = "选择要发送的文件";
+                dlg.Filter = "所有文件 (*.*)|*.*";
+                dlg.CheckFileExists = true;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                SendOne(dlg.FileName);
+            }
+        }
+
+        void SendOne(string path)
+        {
+            if (_link.State != "已连接")
+            {
+                MessageBox.Show(this, "先点「连接」，连上之后再发文件。", "还没连接");
+                return;
+            }
+            string ip = PickedPeer();
+            if (ip == null)
+            {
+                MessageBox.Show(this, "现在组里还没有别的成员。\r\n\r\n确认对方也填了相同的组名和密码，并且已经点了「连接」。", "没有可发送的对象");
+                return;
+            }
+            try
+            {
+                _hub.Send(ip, path);
+                Navigate(2);
+                if (_txList != null) _txList.Invalidate();
+            }
+            catch (Exception ex) { MessageBox.Show(this, "发送失败：" + ex.Message, "传输"); }
+        }
+
+        void OpenSaveDir()
+        {
+            try
+            {
+                Directory.CreateDirectory(_hub.SaveDir);
+                Process.Start("explorer.exe", "\"" + _hub.SaveDir + "\"");
+            }
+            catch (Exception ex) { MessageBox.Show(this, "打开文件夹失败：" + ex.Message); }
+        }
+
+        static void OpenPath(string p)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(p)) return;
+                if (File.Exists(p)) Process.Start("explorer.exe", "/select,\"" + p + "\"");
+                else { string d = Path.GetDirectoryName(p); if (Directory.Exists(d)) Process.Start("explorer.exe", "\"" + d + "\""); }
+            }
+            catch (Exception) { }
+        }
+
+        // ============================================================ 诊断页
+        void BuildDiag(Panel host)
+        {
+            var c = new Card { Bounds = new Rectangle(10, 6, 774, 502), Title = "自检", Hint = "从头到尾跑一遍，哪一步红了就是哪一步的问题" };
+            host.Controls.Add(c);
+
+            _btnDiag = new Btn { Text = "开始自检", Bounds = new Rectangle(18, 56, 110, 36) };
+            _btnDiag.Click += delegate { DoDiagnose(); };
+            c.Controls.Add(_btnDiag);
+
+            _btnDiagSave = new Btn { Text = "保存报告", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 56, 96, 36) };
+            _btnDiagSave.Click += delegate { SaveDiag(); };
+            c.Controls.Add(_btnDiagSave);
+
+            _btnDiagCopy = new Btn { Text = "复制结果", Kind = Btn.Style.Soft, Bounds = new Rectangle(240, 56, 96, 36) };
+            _btnDiagCopy.Click += delegate
+            {
+                try { Clipboard.SetText(_tbDiag.Text); _lblDiagHint.Text = "已复制到剪贴板"; } catch (Exception) { }
+            };
+            c.Controls.Add(_btnDiagCopy);
+
+            _lblDiagHint = new Label
+            {
+                Text = "自检不会修改任何设置，可以随时重复跑。",
+                Font = T.F(8.6f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(348, 62, 400, 20)
+            };
+            c.Controls.Add(_lblDiagHint);
+
+            _tbDiag = new RichTextBox
+            {
+                Bounds = new Rectangle(18, 104, 738, 380),
+                BorderStyle = BorderStyle.None,
+                BackColor = Color.FromArgb(15, 18, 24),
+                ForeColor = T.Sub,
+                Font = new Font(T.MonoFont, 9.5f),
+                ReadOnly = true,
+                DetectUrls = false,
+                WordWrap = false
+            };
+            c.Controls.Add(_tbDiag);
+            _lblDiagEmpty = new Label
+            {
+                Text = "还没有运行自检。\n\n" +
+                       "点上面的「开始自检」，Vela 会依次检查：\n" +
+                       "   1  本机环境（管理员权限 / 虚拟网卡 / 驱动）\n" +
+                       "   2  服务器地址与端口是否可达\n" +
+                       "   3  挑战应答认证（组名 + 密码）\n" +
+                       "   4  回声往返（服务器是否真的在转发）\n" +
+                       "   5  成员列表与本机地址\n\n" +
+                       "每一步都会标出 [ OK ] 或 [FAIL]，并写清楚失败的原因。",
+                Font = T.F(9.2f),
+                ForeColor = T.Dim,
+                BackColor = Color.FromArgb(15, 18, 24),
+                AutoSize = false,
+                Bounds = new Rectangle(28, 110, 724, 214)
+            };
+            c.Controls.Add(_lblDiagEmpty);
+        }
+
+        // ============================================================ 日志页
+        void BuildLog(Panel host)
+        {
+            var c = new Card { Bounds = new Rectangle(10, 6, 774, 502), Title = "运行日志", Hint = "排查问题时把这里的内容发出来" };
+            host.Controls.Add(c);
+
+            string[] segs = { "全部", "信息", "警告", "错误" };
+            for (int i = 0; i < segs.Length; i++)
+            {
+                int idx = i;
+                var b = new Btn
+                {
+                    Text = segs[i],
+                    Kind = i == 0 ? Btn.Style.Soft : Btn.Style.Ghost,
+                    Bounds = new Rectangle(18 + i * 60, 56, 56, 28),
+                    Font = T.F(8.5f)
+                };
+                b.Click += delegate { SetLogLevel(idx); };
+                _segBtns[i] = b;
+                c.Controls.Add(b);
+            }
+
+            var findBox = new Card { Bounds = new Rectangle(266, 56, 186, 28), Radius = 8 };
+            c.Controls.Add(findBox);
+            _tbFind = new TextBox
+            {
+                Bounds = new Rectangle(10, 5, 166, 18),
+                BorderStyle = BorderStyle.None,
+                BackColor = T.Card2,
+                ForeColor = T.Text,
+                Font = T.F(8.6f)
+            };
+            findBox.Controls.Add(_tbFind);
+            _lblFindHint = new Label
+            {
+                Text = "输入关键字过滤…",
+                Font = T.F(8.4f),
+                ForeColor = T.Dim,
+                BackColor = T.Card2,
+                AutoSize = false,
+                Bounds = new Rectangle(10, 6, 160, 16),
+                Cursor = Cursors.IBeam
+            };
+            _lblFindHint.Click += delegate { _tbFind.Focus(); };
+            findBox.Controls.Add(_lblFindHint);
+            _lblFindHint.BringToFront();
+            _tbFind.TextChanged += delegate { _lblFindHint.Visible = _tbFind.Text.Length == 0; };
+
+            var btnFind = new Btn { Text = "筛选", Kind = Btn.Style.Soft, Bounds = new Rectangle(460, 56, 60, 28), Font = T.F(8.5f) };
+            btnFind.Click += delegate { FlushLog(); };
+            c.Controls.Add(btnFind);
+
+            _btnLogSave = new Btn { Text = "保存", Kind = Btn.Style.Soft, Bounds = new Rectangle(528, 56, 60, 28), Font = T.F(8.5f) };
+            _btnLogSave.Click += delegate { SaveLog(); };
+            c.Controls.Add(_btnLogSave);
+
+            _btnLogClear = new Btn { Text = "清空", Kind = Btn.Style.Ghost, Bounds = new Rectangle(596, 56, 60, 28), Font = T.F(8.5f) };
+            _btnLogClear.Click += delegate { _tbLog.Clear(); };
+            c.Controls.Add(_btnLogClear);
+
+            var auto = new CheckBox
+            {
+                Text = "自动滚动",
+                Checked = true,
+                Font = T.F(8.6f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                Bounds = new Rectangle(668, 18, 84, 20)
+            };
+            auto.CheckedChanged += delegate { _autoScroll = auto.Checked; };
+            c.Controls.Add(auto);
+
+            _btnLogReport = new Btn { Text = "上报日志", Kind = Btn.Style.Primary, Bounds = new Rectangle(664, 56, 92, 28), Font = T.F(8.5f) };
+            _btnLogReport.Click += delegate { DoReport(); };
+            c.Controls.Add(_btnLogReport);
+
+            _tbLog = new RichTextBox
+            {
+                Bounds = new Rectangle(18, 96, 738, 388),
+                BorderStyle = BorderStyle.None,
+                BackColor = Color.FromArgb(15, 18, 24),
+                ForeColor = T.Sub,
+                Font = new Font(T.MonoFont, 9f),
+                ReadOnly = true,
+                DetectUrls = false,
+                WordWrap = false
+            };
+            c.Controls.Add(_tbLog);
+            _lblLogEmpty = new Label
+            {
+                Text = "日志会滚动出现在这里。连不上时，先看下面这几行：\n" +
+                       "   · 正在连接 → 检查服务器地址和端口\n" +
+                       "   · 挑战失败 → 组名或密码不对\n" +
+                       "   · 回声超时 → 服务器没在转发或被防火墙挡住",
+                Font = T.F(8.8f),
+                ForeColor = T.Dim,
+                BackColor = Color.FromArgb(15, 18, 24),
+                AutoSize = false,
+                Bounds = new Rectangle(28, 104, 640, 80)
+            };
+            c.Controls.Add(_lblLogEmpty);
+        }
+
+        // ============================================================ 关于页
+        void BuildAbout(Panel host)
+        {
+            var c = new Card { Bounds = new Rectangle(10, 6, 774, 276), Title = "" };
+            host.Controls.Add(c);
+
+            var logo = new Card { Bounds = new Rectangle(24, 24, 56, 56), Radius = 16, FillColor = T.Accent, BorderColor = T.Accent };
+            logo.Paint += delegate (object s, PaintEventArgs e)
+            {
+                using (var f = T.FB(26f))
+                using (var b = new SolidBrush(Color.White))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    e.Graphics.DrawString("V", f, b, new RectangleF(0, 0, 56, 56), sf);
+                }
+            };
+            c.Controls.Add(logo);
+
+            c.Controls.Add(new Label
+            {
+                Text = Brand.Name + "  " + Brand.CnName,
+                Font = T.FB(17f),
+                ForeColor = T.Text,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(96, 26)
+            });
+
+            _lblAboutVer = new Label
+            {
+                Text = "版本 " + Brand.Version + " · " + Brand.ProtoName,
+                Font = T.F(9f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(98, 56)
+            };
+            c.Controls.Add(_lblAboutVer);
+
+            c.Controls.Add(new Label
+            {
+                Text = "一个自带服务端的虚拟局域网工具：组内设备互相可见，像接在同一个路由器下。\n" +
+                       "全部数据处理都在你的服务器和你自己的电脑之间完成，不经过第三方。",
+                Font = T.F(9f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(24, 96, 726, 44)
+            });
+
+            var btnRepo = new Btn { Text = "GitHub 仓库", Kind = Btn.Style.Primary, Bounds = new Rectangle(24, 150, 118, 32), Font = T.F(8.6f) };
+            btnRepo.Click += delegate { OpenUrl(Brand.RepoUrl); };
+            c.Controls.Add(btnRepo);
+
+            var btnRel = new Btn { Text = "下载新版本", Kind = Btn.Style.Ghost, Bounds = new Rectangle(150, 150, 106, 32), Font = T.F(8.6f) };
+            btnRel.Click += delegate { OpenUrl(Brand.ReleasesUrl); };
+            c.Controls.Add(btnRel);
+
+            var btnIss = new Btn { Text = "问题反馈", Kind = Btn.Style.Ghost, Bounds = new Rectangle(264, 150, 90, 32), Font = T.F(8.6f) };
+            btnIss.Click += delegate { OpenUrl(Brand.IssuesUrl); };
+            c.Controls.Add(btnIss);
+
+            var btnDocs = new Btn { Text = "打开说明文档", Kind = Btn.Style.Ghost, Bounds = new Rectangle(362, 150, 110, 32), Font = T.F(8.6f) };
+            btnDocs.Click += delegate { OpenDocs(); };
+            c.Controls.Add(btnDocs);
+
+            var btnUpd = new Btn { Text = "检查更新", Kind = Btn.Style.Ghost, Bounds = new Rectangle(480, 150, 88, 32), Font = T.F(8.6f) };
+            btnUpd.Click += delegate { CheckUpdate(true); };
+            c.Controls.Add(btnUpd);
+
+            var btnReport = new Btn { Text = "上报日志到作者", Kind = Btn.Style.Soft, Bounds = new Rectangle(576, 150, 130, 32), Font = T.F(8.4f) };
+            btnReport.Click += delegate { DoReport(); };
+            c.Controls.Add(btnReport);
+
+            c.Controls.Add(new Label
+            {
+                Text = "开源声明：本项目以 MIT 许可开源，全部代码公开可审；不收集任何信息、不上传日志、不内置统计，只连接你自己填写的服务器。\r\n" +
+                       "请在合法范围内使用，不得用于未授权的访问或突破他人网络限制。问题与建议发到 " + ReportMaker.MailTo + "。",
+                Font = T.F(8.3f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(24, 194, 726, 46)
+            });
+
+            c.Controls.Add(new Label
+            {
+                Text = Brand.Copyright + "   ·   " + Brand.RepoUrl,
+                Font = T.F(8f),
+                ForeColor = Color.FromArgb(90, 100, 120),
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(24, 244, 726, 18)
+            });
+
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "最近四个版本" };
+            host.Controls.Add(c2);
+
+            var notes = new[]
+            {
+                "2.2.0   文件互传（拖放即传、传完校验）、一键上报日志、界面细节与悬停效果、开源声明",
+                "2.1.0   全新界面：左侧导航、卡片式布局、状态栏；新增自检报告、日志筛选、自动更新",
+                "2.0.0   新协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫；文件结构重做",
+                "1.0.0   首个可用版本：虚拟局域网组网、五步连接验证、服务端中转"
+            };
+            for (int i = 0; i < notes.Length; i++)
+            {
+                c2.Controls.Add(new Label
+                {
+                    Text = notes[i],
+                    Font = T.F(8.6f),
+                    ForeColor = i == 0 ? T.Text : T.Sub,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(18, 50 + i * 30, 738, 24)
+                });
+            }
+        }
+
+        // ============================================================ 状态栏
+        void BuildStatusBar()
+        {
+            var bar = new Panel { Bounds = new Rectangle(0, H - StatusH, W, StatusH), BackColor = T.Nav };
+            Controls.Add(bar);
+
+            _dot = new Label
+            {
+                Text = "●",
+                Font = T.F(10f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(16, 9)
+            };
+            bar.Controls.Add(_dot);
+
+            _lblState = new Label
+            {
+                Text = "未连接",
+                Font = T.F(9f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(34, 10)
+            };
+            bar.Controls.Add(_lblState);
+
+            _lblRight = new Label
+            {
+                Text = "",
+                Font = T.F(8.6f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleRight,
+                Bounds = new Rectangle(W - 480, 8, 464, 20)
+            };
+            bar.Controls.Add(_lblRight);
+        }
+
+        // ============================================================ 状态与刷新
+        void Safe(Action a)
+        {
+            try
+            {
+                if (IsDisposed) return;
+                if (InvokeRequired) BeginInvoke(a);
+                else a();
+            }
+            catch (Exception) { }
+        }
+
+        void SetState(string st)
+        {
+            _lblState.Text = st;
+            bool ok = st == "已连接";
+            bool bad = st == "连接中断" || st == "连接失败";
+            _dot.ForeColor = ok ? T.Ok : (bad ? T.Bad : (st == "连接中" ? T.Warn : T.Dim));
+            _lblState.ForeColor = ok ? T.Text : T.Sub;
+            _btnConn.Enabled = !ok && st != "连接中";
+            _btnDisc.Enabled = ok;
+            if (ok)
+            {
+                _lblConnHint.Text = "已连上。可以切到「传输」发文件，也可以直接访问对方的内网服务。";
+                string ip = _cfg.Vip.Length > 0 ? _cfg.Vip : (_tbVip != null ? _tbVip.Text.Trim() : "");
+                int dot = ip.LastIndexOf('.');
+                if (dot > 0) _hub.IpPrefix = ip.Substring(0, dot + 1);
+                if (!_hub.Running) _hub.Start();
+                RefreshPeerCombo();
+            }
+            else if (st == "未连接" || st == "连接中断" || st == "连接失败")
+            {
+                _hub.Stop();
+            }
+        }
+
+        void RefreshStatus()
+        {
+            var parts = new List<string>();
+            if (_link.State == "已连接")
+            {
+                parts.Add("服务器延迟 " + _link.SrvRtt.ToString("0") + " ms");
+                parts.Add("成员 " + _link.Peers().Count + " 人");
+            }
+            parts.Add("v" + Brand.Version);
+            _lblRight.Text = string.Join("   ·   ", parts.ToArray());
+        }
+
+        void RefreshPeers()
+        {
+            if (_link.State != "已连接")
+            {
+                if (_lvPeers.Items.Count > 0) _lvPeers.Items.Clear();
+                RefreshPeerCombo();
+                return;
+            }
+            var peers = _link.Peers();
+            if (_lvPeers.Items.Count != peers.Count)
+            {
+                _lvPeers.BeginUpdate();
+                _lvPeers.Items.Clear();
+                foreach (var p in peers)
+                {
+                    var it = new ListViewItem(ShortMac(p.Mac));
+                    it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
+                    it.SubItems.Add(p.Direct ? "直连" : "中转");
+                    it.SubItems.Add(p.Rtt < 0 ? "-" : p.Rtt.ToString("0") + " ms");
+                    it.SubItems.Add((p.Loss * 100).ToString("0") + "%");
+                    it.ForeColor = p.Direct ? T.Ok : T.Sub;
+                    _lvPeers.Items.Add(it);
+                }
+                _lvPeers.EndUpdate();
+            }
+            else
+            {
+                for (int i = 0; i < peers.Count; i++)
+                {
+                    var p = peers[i];
+                    var it = _lvPeers.Items[i];
+                    it.SubItems[1].Text = p.Vip == null ? "-" : p.Vip.ToString();
+                    it.SubItems[2].Text = p.Direct ? "直连" : "中转";
+                    it.SubItems[3].Text = p.Rtt < 0 ? "-" : p.Rtt.ToString("0") + " ms";
+                    it.SubItems[4].Text = (p.Loss * 100).ToString("0") + "%";
+                    it.ForeColor = p.Direct ? T.Ok : T.Sub;
+                }
+            }
+            RefreshPeerCombo();
+            _lblMyAddr.Text = "我的虚拟 IP " + (_cfg.Vip.Length > 0 ? _cfg.Vip : "-") +
+                              "   ·   服务器观察到的我 " + (_link.PublicAddr.Length > 0 ? _link.PublicAddr : "-") +
+                              "   ·   网卡 " + (_link.TapName.Length > 0 ? _link.TapName : "-");
+        }
+
+        static string ShortMac(byte[] mac)
+        {
+            if (mac == null || mac.Length < 6) return "-";
+            return mac[4].ToString("x2") + ":" + mac[5].ToString("x2");
+        }
+
+        // ============================================================ 连接步骤
+        void StepRow(string name, bool ok, string detail)
+        {
+            Label[] row;
+            if (!_stepMap.TryGetValue(name, out row))
+            {
+                var host = _stepHost;
+                int y = _stepRows.Count * 24;
+                var icon = new Label
+                {
+                    Text = "…",
+                    Font = T.FB(9f),
+                    ForeColor = T.Warn,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(0, y, 18, 18)
+                };
+                var nm = new Label
+                {
+                    Text = name,
+                    Font = T.F(8.8f),
+                    ForeColor = T.Text,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(22, y, 110, 18)
+                };
+                var dt = new Label
+                {
+                    Text = detail,
+                    Font = T.F(8.2f),
+                    ForeColor = T.Dim,
+                    BackColor = Color.Transparent,
+                    AutoSize = false,
+                    Bounds = new Rectangle(134, y, 268, 18)
+                };
+                host.Controls.Add(icon);
+                host.Controls.Add(nm);
+                host.Controls.Add(dt);
+                row = new[] { icon, nm, dt };
+                _stepMap[name] = row;
+                _stepRows.Add(row);
+                if (y > _stepHost.Height - 20) _stepHost.Height = y + 24;
+            }
+            row[0].Text = ok ? "✓" : "✗";
+            row[0].ForeColor = ok ? T.Ok : T.Bad;
+            row[2].Text = detail;
+            row[2].ForeColor = ok ? T.Dim : T.Bad;
+        }
+
+        void ClearSteps()
+        {
+            _stepMap.Clear();
+            _stepRows.Clear();
+            _stepHost.Controls.Clear();
+            _stepHost.Height = 232;
+        }
+
+        // ============================================================ 连接动作
+        bool _busy;
+
+        void DoConnect()
+        {
+            if (_busy) return;
+            _busy = true;
+            ClearSteps();
+            SetState("连接中");
+
+            _cfg.Server = _tbServer.Text.Trim();
+            _cfg.Group = _tbGroup.Text.Trim();
+            _cfg.Password = _tbPass.Text;
+            _cfg.Vip = _tbVip.Text.Trim();
+            int p;
+            _cfg.LocalPort = int.TryParse(_tbPort.Text.Trim(), out p) ? p : 0;
+            _cfg.ForceRelay = _cbRelay.Checked;
+            SaveCfg();
+            _btnConn.Text = "连接中…";
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err = null;
+                bool ok = false;
+                try { ok = _link.Start(_cfg, out err); }
+                catch (Exception ex) { err = ex.Message; }
+                Safe(delegate
+                {
+                    _busy = false;
+                    _btnConn.Text = "连接";
+                    if (!ok)
+                    {
+                        SetState("连接失败");
+                        _lblConnHint.Text = string.IsNullOrEmpty(err) ? "没连上，去「诊断」页跑一次自检。" : err;
+                        _logQ.Enqueue(new[] { "ERROR", "连接失败：" + err });
+                    }
+                    else
+                    {
+                        _lblConnHint.Text = "已连上。现在可以去「传输」传文件，或访问对方的内网服务。";
+                    }
+                });
+            });
+        }
+
+        void DoDisconnect()
+        {
+            try { _link.Stop(); } catch (Exception) { }
+            SetState("未连接");
+            _lblConnHint.Text = "已断开。";
+        }
+
+        void DoDiagnose()
+        {
+            if (_busy) return;
+            _busy = true;
+            _tbDiag.Clear();
+            if (_lblDiagEmpty != null) _lblDiagEmpty.Visible = false;
+            _btnDiag.Enabled = false;
+            _lblDiagHint.Text = "正在自检，大约 5–10 秒…";
+            AppendDiag("[ INFO ] 开始自检，请确保服务器地址填写正确", T.Sub);
+
+            var cfg = new Cfg();
+            cfg.Server = _tbServer.Text.Trim();
+            cfg.Group = _tbGroup.Text.Trim();
+            cfg.Password = _tbPass.Text;
+            cfg.Vip = _tbVip.Text.Trim();
+            cfg.ForceRelay = _cbRelay.Checked;
+            int p; cfg.LocalPort = int.TryParse(_tbPort.Text.Trim(), out p) ? p : 0;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string report = "";
+                try
+                {
+                    report = _link.Diagnose(delegate (string step, bool ok, string detail)
+                    {
+                        Safe(delegate
+                        {
+                            AppendDiag((ok ? "[  OK  ] " : "[ FAIL ] ") + step + "   " + detail, ok ? T.Ok : T.Bad);
+                        });
+                    });
+                }
+                catch (Exception ex) { report = "自检出错：" + ex.Message; }
+                Safe(delegate
+                {
+                    if (report.Length > 0) AppendDiag("\n" + report, T.Text);
+                    _btnDiag.Enabled = true;
+                    _busy = false;
+                    _lblDiagHint.Text = "自检完成。红色那一行就是问题所在，可以“保存报告”。";
+                });
+            });
+        }
+
+        void AppendDiag(string s, Color c)
+        {
+            _tbDiag.SelectionStart = _tbDiag.TextLength;
+            _tbDiag.SelectionLength = 0;
+            _tbDiag.SelectionColor = c;
+            _tbDiag.AppendText(s + "\n");
+            _tbDiag.SelectionStart = _tbDiag.TextLength;
+            _tbDiag.ScrollToCaret();
+        }
+
+        void SaveDiag()
+        {
+            var sfd = new SaveFileDialog { Filter = "文本文件|*.txt", FileName = "vela-诊断-" + DateTime.Now.ToString("MMdd-HHmm") + ".txt" };
+            if (sfd.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(sfd.FileName, _tbDiag.Text, Encoding.UTF8);
+            _lblDiagHint.Text = "已保存到 " + sfd.FileName;
+        }
+
+        // ============================================================ 日志刷新（批量）
+        void FlushLog()
+        {
+            if (_logQ.IsEmpty) return;
+            string level = _logLevel == 1 ? "INFO" : (_logLevel == 2 ? "WARN" : (_logLevel == 3 ? "ERROR" : ""));
+            string find = _tbFind.Text.Trim();
+            int n = 0;
+            string[] item;
+            _tbLog.SuspendLayout();
+            while (n < 300 && _logQ.TryDequeue(out item))
+            {
+                n++;
+                if (!Pass(item[0], level)) continue;
+                string line = "[" + DateTime.Now.ToString("HH:mm:ss") + "] " + item[0].PadRight(5) + " " + item[1];
+                if (find.Length > 0 && line.IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (_logAll.Count > 2000) _logAll.RemoveRange(0, _logAll.Count - 1600);
+                _logAll.Add(line);
+                if (_lblLogEmpty != null && _lblLogEmpty.Visible) _lblLogEmpty.Visible = false;
+                _tbLog.SelectionStart = _tbLog.TextLength;
+                _tbLog.SelectionColor = LevelColor(item[0]);
+                _tbLog.AppendText(line + "\n");
+            }
+            // 上限 1500 行，超出从头部裁掉
+            if (_tbLog.Lines.Length > 1500)
+            {
+                var keep = new List<string>(_tbLog.Lines);
+                keep.RemoveRange(0, keep.Count - 1400);
+                _tbLog.Text = string.Join("\n", keep.ToArray());
+            }
+            if (_autoScroll)
+            {
+                _tbLog.SelectionStart = _tbLog.TextLength;
+                _tbLog.ScrollToCaret();
+            }
+            _tbLog.ResumeLayout();
+        }
+
+        void SetLogLevel(int idx)
+        {
+            _logLevel = idx;
+            for (int i = 0; i < _segBtns.Length; i++)
+            {
+                if (_segBtns[i] == null) continue;
+                _segBtns[i].Kind = i == idx ? Btn.Style.Soft : Btn.Style.Ghost;
+                _segBtns[i].Invalidate();
+            }
+            FlushLog();
+        }
+
+        static bool Pass(string lv, string min)
+        {
+            if (min.Length == 0) return true;
+            int a = Rank(lv), b = Rank(min);
+            return a >= b;
+        }
+
+        static int Rank(string lv)
+        {
+            if (lv == "ERROR") return 3;
+            if (lv == "WARN") return 2;
+            if (lv == "INFO") return 1;
+            return 0;
+        }
+
+        static Color LevelColor(string lv)
+        {
+            if (lv == "ERROR") return T.Bad;
+            if (lv == "WARN") return T.Warn;
+            if (lv == "INFO") return T.Sub;
+            return T.Dim;
+        }
+
+        void DoReport()
+        {
+            try
+            {
+                int peers = _link.State == "已连接" ? _link.Peers().Count : 0;
+                string text = ReportMaker.Build(
+                    Brand.Version,
+                    _tbServer == null ? "" : _tbServer.Text.Trim(),
+                    _tbGroup == null ? "" : _tbGroup.Text.Trim(),
+                    _tbVip == null ? "" : _tbVip.Text.Trim(),
+                    peers,
+                    _logAll.ToArray(),
+                    _tbDiag == null ? "" : _tbDiag.Text,
+                    IsAdmin());
+                string path = ReportMaker.SaveToDesktop(text);
+                try { Clipboard.SetText(path); } catch (Exception) { }
+                _logQ.Enqueue(new[] { "INFO", "已生成上报报告：" + path });
+                var r = MessageBox.Show(this,
+                    "报告已生成：\r\n" + path + "\r\n\r\n路径已复制到剪贴板。\r\n" +
+                    "现在打开邮件客户端，把这份文件作为附件发到 " + ReportMaker.MailTo + " 吗？\r\n\r\n" +
+                    "（报告只有版本、系统、连接参数和日志文本，不含密码与文件内容）",
+                    "上报日志", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (r == DialogResult.Yes) ReportMaker.OpenMail(path, Brand.Version);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "生成报告失败：" + ex.Message, "上报日志", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        void SaveLog()
+        {
+            var sfd = new SaveFileDialog { Filter = "文本文件|*.txt", FileName = "vela-日志-" + DateTime.Now.ToString("MMdd-HHmm") + ".txt" };
+            if (sfd.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(sfd.FileName, _tbLog.Text, Encoding.UTF8);
+        }
+
+        // ============================================================ 环境检测
+        void Rescan()
+        {
+            // 网卡
+            try
+            {
+                var taps = Tap.List();
+                if (taps.Count > 0)
+                {
+                    var t = taps[0];
+                    foreach (var x in taps) if (x.Desc.IndexOf("TAP-Windows Adapter V9", StringComparison.OrdinalIgnoreCase) >= 0) { t = x; break; }
+                    _lblNicState.Text = "已就绪";
+                    _lblNicState.ForeColor = T.Ok;
+                    _lblNicDetail.Text = t.ConnName + " · " + t.Desc;
+                    _btnTapHelp.Visible = false;
+                }
+                else
+                {
+                    _lblNicState.Text = "未安装";
+                    _lblNicState.ForeColor = T.Bad;
+                    _lblNicDetail.Text = "需要装一次虚拟网卡驱动";
+                    _btnTapHelp.Visible = true;
+                }
+            }
+            catch (Exception e)
+            {
+                _lblNicState.Text = "检测失败";
+                _lblNicState.ForeColor = T.Bad;
+                _lblNicDetail.Text = e.Message;
+            }
+
+            // 权限
+            if (IsAdmin())
+            {
+                _lblAdminState.Text = "管理员";
+                _lblAdminState.ForeColor = T.Ok;
+                _lblAdminDetail.Text = "可以配置网卡";
+                _btnReAdmin.Visible = false;
+            }
+            else
+            {
+                _lblAdminState.Text = "普通权限";
+                _lblAdminState.ForeColor = T.Warn;
+                _lblAdminDetail.Text = "点右边按钮提权后重开";
+                _btnReAdmin.Visible = true;
+            }
+
+            // 驱动
+            try
+            {
+                var taps = Tap.List();
+                if (taps.Count > 0)
+                {
+                    _lblDrvState.Text = "TAP-Windows";
+                    _lblDrvState.ForeColor = T.Ok;
+                    _lblDrvDetail.Text = "驱动就绪；连接时会自动配 IP";
+                }
+                else
+                {
+                    _lblDrvState.Text = "待安装";
+                    _lblDrvState.ForeColor = T.Sub;
+                    _lblDrvDetail.Text = "装完驱动这里会变绿";
+                }
+            }
+            catch (Exception) { }
+        }
+
+        static bool IsAdmin()
+        {
+            try
+            {
+                var p = new WindowsPrincipal(WindowsIdentity.GetCurrent());
+                return p.IsInRole(WindowsBuiltInRole.Administrator);
+            }
+            catch (Exception) { return false; }
+        }
+
+        void RestartAsAdmin()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(Updater.CurExe());
+                psi.Verb = "runas";
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+                Close();
+            }
+            catch (Exception)
+            {
+                MessageBox.Show(this, "提权被取消，或者系统不允许。\n请右键 Vela.exe → 以管理员身份运行。", "需要管理员权限");
+            }
+        }
+
+        // ============================================================ 更新
+        void StartSilentUpdateCheck()
+        {
+            var t = new Thread(delegate ()
+            {
+                Thread.Sleep(2500);
+                try
+                {
+                    var info = Updater.Check(Brand.UpdateUrl);
+                    if (Updater.Newer(info.Version, Brand.Version))
+                    {
+                        _newVersion = info.Version;
+                        Safe(delegate
+                        {
+                            _lblNewVer.Text = "有新版本 v" + info.Version;
+                            _lblUpdateBanner.Text = "发现新版本 v" + info.Version + "，点这里查看并更新（当前 v" + Brand.Version + "）";
+                        });
+                    }
+                }
+                catch (Exception) { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        void CheckUpdate(bool manual)
+        {
+            _btnUpdate.Enabled = false;
+            _btnUpdate.Text = "检查中";
+            var t = new Thread(delegate ()
+            {
+                UpdateInfo info = null;
+                string err = null;
+                try { info = Updater.Check(Brand.UpdateUrl); }
+                catch (Exception ex) { err = ex.Message; }
+                Safe(delegate
+                {
+                    _btnUpdate.Enabled = true;
+                    _btnUpdate.Text = "检查更新";
+                    if (info == null)
+                    {
+                        if (manual) MessageBox.Show(this, "检查更新失败：\n" + err + "\n\n（可能是网络不通，或更新地址还没配置）", "检查更新");
+                        return;
+                    }
+                    if (!Updater.Newer(info.Version, Brand.Version))
+                    {
+                        if (manual) MessageBox.Show(this, "已经是最新版本 v" + Brand.Version + "。", "检查更新");
+                        return;
+                    }
+                    DoUpdate(info);
+                });
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        void DoUpdate(UpdateInfo info)
+        {
+            var msg = "发现新版本 v" + info.Version + "（当前 v" + Brand.Version + "）\n\n" + info.Notes +
+                      "\n\n现在下载并更新？更新完成后程序会自动重启。";
+            if (MessageBox.Show(this, msg, "更新", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+
+            _btnUpdate.Text = "下载中";
+            _btnUpdate.Enabled = false;
+            var t = new Thread(delegate ()
+            {
+                string dest = Path.Combine(Path.GetTempPath(), "Vela-" + info.Version + ".exe");
+                string err;
+                bool ok = Updater.Download(info.Url, dest, info.Sha256, out err);
+                Safe(delegate
+                {
+                    if (!ok)
+                    {
+                        _btnUpdate.Text = "检查更新";
+                        _btnUpdate.Enabled = true;
+                        MessageBox.Show(this, "下载失败：" + err, "更新");
+                        return;
+                    }
+                    Updater.ApplyAndRestart(Updater.CurExe(), dest);
+                });
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        // ============================================================ 配置
+        void LoadCfg()
+        {
+            try
+            {
+                if (File.Exists(_cfgPath)) _cfg = Cfg.Load(_cfgPath);
+            }
+            catch (Exception) { }
+            _tbServer.Text = _cfg.Server;
+            _tbGroup.Text = _cfg.Group;
+            _tbPass.Text = _cfg.Password;
+            _tbVip.Text = _cfg.Vip;
+            _tbPort.Text = _cfg.LocalPort == 0 ? "" : _cfg.LocalPort.ToString();
+            _cbRelay.Checked = _cfg.ForceRelay;
+        }
+
+        void SaveCfg()
+        {
+            try { _cfg.Save(_cfgPath); } catch (Exception) { }
+        }
+
+        // ============================================================ 杂项
+        static void OpenUrl(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception) { }
+        }
+
+        void OpenDocs()
+        {
+            try
+            {
+                string dir = AppDomain.CurrentDomain.BaseDirectory;
+                var cands = new[] { Path.Combine(dir, "docs"), Path.Combine(dir, "..", "docs") };
+                foreach (var d in cands)
+                {
+                    if (Directory.Exists(d)) { Process.Start("explorer.exe", "\"" + Path.GetFullPath(d) + "\""); return; }
+                }
+                MessageBox.Show(this, "文档在压缩包的 docs 文件夹里。", "说明文档");
+            }
+            catch (Exception) { }
+        }
+    }
+
+    static class Program
+    {
+        [STAThread]
+        static void Main()
+        {
+            try
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MainForm());
+            }
+            catch (Exception e)
+            {
+                try
+                {
+                    File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vela-crash.log"),
+                        DateTime.Now + "\n" + e, Encoding.UTF8);
+                }
+                catch (Exception) { }
+                MessageBox.Show("Vela 启动失败：\n" + e.Message, "Vela", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+    }
+}

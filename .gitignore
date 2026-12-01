@@ -1,0 +1,28 @@
+# ---- build outputs (never commit binaries; use GitHub Releases) ----
+dist/
+*.exe
+!client/driver/*.exe
+*.dll
+*.pdb
+*.zip
+
+# ---- runtime files ----
+*.log
+vela-client.cfg
+vela-server.cfg
+groups.conf
+update.json.bak
+
+# ---- editor / OS ----
+.vs/
+.vscode/
+.idea/
+*.user
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- python ----
+__pycache__/
+*.pyc
+.venv/

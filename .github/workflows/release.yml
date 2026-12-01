@@ -1,0 +1,62 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Server selftests
+        shell: pwsh
+        run: |
+          python server/vela_server.py --version
+          python server/vela_server.py --check
+          python server/vela_server.py --selftest
+          python server/selftest.py
+
+      - name: Build client
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File client/build.ps1
+          if (-not (Test-Path client/Vela.exe)) { throw "Vela.exe not produced" }
+
+      - name: Client handshake test
+        shell: pwsh
+        run: |
+          $srv = Start-Process python -ArgumentList 'server/vela_server.py','--port','9610','--group','testgrp:pass123' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 2
+          $env:VELA_SKIP_TAP = '1'
+          ./client/link_selftest.exe 127.0.0.1:9610 testgrp pass123
+          if ($LASTEXITCODE -ne 0) { Stop-Process -Id $srv.Id -Force; throw "link_selftest failed" }
+          Stop-Process -Id $srv.Id -Force
+          Remove-Item Env:VELA_SKIP_TAP
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path client/Vela.Brand.cs -Pattern 'Version\s*=\s*"([0-9.]+)"').Matches[0].Groups[1].Value
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1 -Version $ver -SkipBuild
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Vela-win64.zip
+            dist/Vela-server.zip
+            dist/SHA256SUMS.txt
+            dist/update.json
+          generate_release_notes: true
+          fail_on_unmatched_files: true

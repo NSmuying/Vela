@@ -1,0 +1,1347 @@
+// Vela 客户端 v2.0 —— 点对点虚拟局域网
+// 编译： csc /target:winexe /win32manifest:app.manifest /out:Vela.exe ... Vela.cs
+//
+// 设计要点
+//   1) 连接必须先「证明」：HELLO(服务器回答 my nonce) → AUTH(HMAC 证明) → ECHO×5
+//      三步全过才显示已连接，杜绝"看起来连上其实不通"的假连接
+//   2) 数据端到端加密：只有组内成员能解开，服务器只是转发密文
+//   3) 每包带序号 + HMAC，重放被接收方和服务端双向丢弃
+//   4) 自带诊断页 + 日志页，出问题能自己定位
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace Vela
+{
+    // ------------------------------------------------------------------ 常量
+    static class K
+    {
+        public const string Ver = "2.2.0";
+        public const int Proto = 2;
+        public const int HdrLen = 34;
+        public const int TapMtu = 1290;
+        public const int MaxPayload = 1400;
+
+        public const byte THello = 1, TChallenge = 2, TAuth = 3, TAuthOk = 4, TAuthFail = 5;
+        public const byte TEcho = 6, TEchoAck = 7, TMembers = 8, TData = 9, TBye = 10;
+        public const byte TProbe = 11, TAck = 12;
+
+        public const byte SOk = 0, SVipConflict = 2, SBadProof = 3, SNoGroup = 4,
+                          SNeedAuth = 5, SRateLimit = 6, SBadVer = 7, SFull = 8;
+
+        public static readonly byte[] Magic = { (byte)'V', (byte)'E', (byte)'L', (byte)'A' };
+        public static readonly byte[] Broadcast = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+
+        public static string StatusText(int s)
+        {
+            switch (s)
+            {
+                case SOk: return "成功";
+                case SVipConflict: return "虚拟 IP 和组内其他人冲突";
+                case SBadProof: return "密码不对（认证失败）";
+                case SNoGroup: return "服务器上没有配置这个组";
+                case SNeedAuth: return "还没认证就被要求发数据";
+                case SRateLimit: return "请求太频繁被服务器限速";
+                case SBadVer: return "客户端和服务器协议版本不一致";
+                case SFull: return "这个组已经满员（最多 32 人）";
+                default: return "未知状态 " + s;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 工具
+    static class H
+    {
+        public static string Mac(byte[] m)
+        {
+            if (m == null || m.Length < 6) return "?";
+            var sb = new StringBuilder();
+            for (int i = 0; i < 6; i++)
+            {
+                if (i > 0) sb.Append(':');
+                sb.Append(m[i].ToString("x2"));
+            }
+            return sb.ToString();
+        }
+
+        public static byte[] Concat(params byte[][] arr)
+        {
+            int n = 0;
+            foreach (var a in arr) if (a != null) n += a.Length;
+            var r = new byte[n];
+            int o = 0;
+            foreach (var a in arr)
+            {
+                if (a == null) continue;
+                Buffer.BlockCopy(a, 0, r, o, a.Length);
+                o += a.Length;
+            }
+            return r;
+        }
+
+        public static bool MacEq(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length < 6 || b.Length < 6) return false;
+            for (int i = 0; i < 6; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        public static bool IsBcast(byte[] m)
+        {
+            for (int i = 0; i < 6; i++) if (m[i] != 0xFF) return false;
+            return true;
+        }
+
+        public static IPAddress IpFrom(byte[] b, int off)
+        {
+            return new IPAddress(new[] { b[off], b[off + 1], b[off + 2], b[off + 3] });
+        }
+
+        public static ushort U16(byte[] b, int off) { return (ushort)(b[off] | (b[off + 1] << 8)); }
+        public static void PutU16(byte[] b, int off, ushort v) { b[off] = (byte)v; b[off + 1] = (byte)(v >> 8); }
+        public static uint U32(byte[] b, int off)
+        {
+            return (uint)(b[off] | (b[off + 1] << 8) | (b[off + 2] << 16) | (b[off + 3] << 24));
+        }
+        public static void PutU32(byte[] b, int off, uint v)
+        {
+            b[off] = (byte)v; b[off + 1] = (byte)(v >> 8); b[off + 2] = (byte)(v >> 16); b[off + 3] = (byte)(v >> 24);
+        }
+        public static void PutU64(byte[] b, int off, ulong v)
+        {
+            for (int i = 0; i < 8; i++) b[off + i] = (byte)(v >> (8 * i));
+        }
+        public static ulong U64(byte[] b, int off)
+        {
+            ulong v = 0;
+            for (int i = 7; i >= 0; i--) v = (v << 8) | b[off + i];
+            return v;
+        }
+
+        public static byte[] Rand(int n)
+        {
+            var b = new byte[n];
+            using (var r = new RNGCryptoServiceProvider()) r.GetBytes(b);
+            return b;
+        }
+
+        public static byte[] Hmac(byte[] key, params byte[][] parts)
+        {
+            using (var h = new HMACSHA256(key))
+            {
+                foreach (var p in parts) if (p != null && p.Length > 0) h.TransformBlock(p, 0, p.Length, null, 0);
+                h.TransformFinalBlock(new byte[0], 0, 0);
+                return h.Hash;
+            }
+        }
+
+        public static byte[] Sha256(string s)
+        {
+            using (var h = SHA256.Create()) return h.ComputeHash(Encoding.UTF8.GetBytes(s));
+        }
+
+        // HMAC-SHA256 做计数器模式密钥流（纯托管、跨平台、比 AES 在这里更省事）
+        public static byte[] Xor(byte[] key, byte[] iv, byte[] data)
+        {
+            var outp = new byte[data.Length];
+            if (data.Length == 0) return outp;
+            using (var h = new HMACSHA256(key))
+            {
+                var buf = new byte[iv.Length + 4];
+                Buffer.BlockCopy(iv, 0, buf, 0, iv.Length);
+                int blocks = (data.Length + 31) / 32;
+                for (int i = 0; i < blocks; i++)
+                {
+                    buf[iv.Length] = (byte)(i >> 24);
+                    buf[iv.Length + 1] = (byte)(i >> 16);
+                    buf[iv.Length + 2] = (byte)(i >> 8);
+                    buf[iv.Length + 3] = (byte)i;
+                    var ks = h.ComputeHash(buf);
+                    int n = Math.Min(32, data.Length - i * 32);
+                    for (int j = 0; j < n; j++) outp[i * 32 + j] = (byte)(data[i * 32 + j] ^ ks[j]);
+                }
+            }
+            return outp;
+        }
+
+        public static bool CtEq(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            int d = 0;
+            for (int i = 0; i < a.Length; i++) d |= a[i] ^ b[i];
+            return d == 0;
+        }
+
+        public static byte[] DeriveMac(string group, string vip)
+        {
+            var h = Sha256("mac|" + group + "|" + vip);
+            return new[] { (byte)0x02, h[0], h[1], h[2], h[3], h[4] };
+        }
+    }
+
+    // ------------------------------------------------------------------ 报文
+    class Pkt
+    {
+        public byte Type, Flags;
+        public byte[] Src, Dst;
+        public uint Seq;
+        public long Ts;
+        public byte[] Payload;
+        public byte[] Raw;      // 原始头（用于校验签名）
+
+        public static Pkt Parse(byte[] b, int len)
+        {
+            if (len < K.HdrLen) return null;
+            for (int i = 0; i < 4; i++) if (b[i] != K.Magic[i]) return null;
+            if (b[4] != K.Proto) return null;
+            var p = new Pkt();
+            p.Type = b[5];
+            p.Flags = b[6];
+            p.Src = new byte[6];
+            p.Dst = new byte[6];
+            Buffer.BlockCopy(b, 8, p.Src, 0, 6);
+            Buffer.BlockCopy(b, 14, p.Dst, 0, 6);
+            p.Seq = H.U32(b, 20);
+            p.Ts = (long)H.U64(b, 24);
+            int plen = H.U16(b, 32);
+            if (plen > len - K.HdrLen) plen = len - K.HdrLen;
+            p.Payload = new byte[plen];
+            Buffer.BlockCopy(b, K.HdrLen, p.Payload, 0, plen);
+            p.Raw = new byte[K.HdrLen];
+            Buffer.BlockCopy(b, 0, p.Raw, 0, K.HdrLen);
+            return p;
+        }
+
+        public static byte[] Build(byte type, byte[] src, byte[] dst, uint seq, byte[] payload, byte flags)
+        {
+            if (payload == null) payload = new byte[0];
+            var b = new byte[K.HdrLen + payload.Length];
+            Buffer.BlockCopy(K.Magic, 0, b, 0, 4);
+            b[4] = K.Proto;
+            b[5] = type;
+            b[6] = flags;
+            b[7] = 0;
+            Buffer.BlockCopy(src, 0, b, 8, 6);
+            Buffer.BlockCopy(dst, 0, b, 14, 6);
+            H.PutU32(b, 20, seq);
+            H.PutU64(b, 24, (ulong)DateTime.UtcNow.Ticks);
+            H.PutU16(b, 32, (ushort)payload.Length);
+            Buffer.BlockCopy(payload, 0, b, K.HdrLen, payload.Length);
+            return b;
+        }
+
+        public byte[] HeaderBytes(byte type, byte[] src, byte[] dst, uint seq, int plen)
+        {
+            var b = new byte[K.HdrLen];
+            Buffer.BlockCopy(K.Magic, 0, b, 0, 4);
+            b[4] = K.Proto;
+            b[5] = type;
+            b[6] = 0;
+            Buffer.BlockCopy(src, 0, b, 8, 6);
+            Buffer.BlockCopy(dst, 0, b, 14, 6);
+            H.PutU32(b, 20, seq);
+            H.PutU64(b, 24, (ulong)DateTime.UtcNow.Ticks);
+            H.PutU16(b, 32, (ushort)plen);
+            return b;
+        }
+    }
+
+    // ------------------------------------------------------------------ TAP
+    class TapInfo
+    {
+        public string Guid, ConnName, Desc, DevicePath;
+    }
+
+    static class Tap
+    {
+        const string ClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4D36E972-E325-11CE-BFC1-08002BE10318}";
+
+        public static List<TapInfo> List()
+        {
+            var list = new List<TapInfo>();
+            try
+            {
+                using (var cls = Registry.LocalMachine.OpenSubKey(ClassKey))
+                {
+                    if (cls == null) return list;
+                    foreach (var sub in cls.GetSubKeyNames())
+                    {
+                        if (sub.Length != 4) continue;
+                        using (var k = cls.OpenSubKey(sub))
+                        {
+                            if (k == null) continue;
+                            string comp = k.GetValue("ComponentId") as string;
+                            string desc = k.GetValue("DriverDesc") as string;
+                            string guid = k.GetValue("NetCfgInstanceId") as string;
+                            string netaddr = k.GetValue("NetworkAddress") as string;
+                            if (guid == null) continue;
+                            bool isTap = (comp != null && comp.ToLower() == "tap0901")
+                                      || (desc != null && desc.IndexOf("TAP-Windows", StringComparison.OrdinalIgnoreCase) >= 0)
+                                      || (desc != null && desc.IndexOf("TAP-Win32", StringComparison.OrdinalIgnoreCase) >= 0);
+                            if (!isTap) continue;
+                            var t = new TapInfo();
+                            t.Guid = guid.Trim('{', '}');
+                            t.Desc = desc ?? "TAP";
+                            t.ConnName = ConnNameOf(t.Guid);
+                            t.DevicePath = @"\\.\Global\{" + t.Guid + @"}.tap";
+                            list.Add(t);
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return list;
+        }
+
+        static string ConnNameOf(string guid)
+        {
+            try
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Control\Network\{4D36E972-E325-11CE-BFC1-08002BE10318}\{" + guid + @"}\Connection"))
+                {
+                    if (k != null)
+                    {
+                        var v = k.GetValue("Name") as string;
+                        if (!string.IsNullOrEmpty(v)) return v;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return "本地连接";
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct SP_DEVICE_INTERFACE_DATA
+    {
+        public int cbSize;
+        public Guid InterfaceClassGuid;
+        public int Flags;
+        public IntPtr Reserved;
+    }
+
+    class TapDevice : IDisposable
+    {
+        const uint TAP_IOCTL_SET_MEDIA_STATUS = 0x0022010C;
+        const uint TAP_IOCTL_GET_VERSION = 0x00220008;
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sec,
+                                         uint disp, uint flags, IntPtr tmpl);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(IntPtr h, uint code, byte[] inb, uint inl,
+                                           byte[] outb, uint outl, out uint ret, IntPtr ov);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool ReadFile(IntPtr h, byte[] buf, uint n, out uint read, IntPtr ov);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool WriteFile(IntPtr h, byte[] buf, uint n, out uint written, IntPtr ov);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CloseHandle(IntPtr h);
+
+        IntPtr _h = IntPtr.Zero;
+        Thread _th;
+
+        public bool Open(string path)
+        {
+            _h = CreateFileW(path, 0x80000000 | 0x40000000, 0x1 | 0x2, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (_h == IntPtr.Zero || _h.ToInt64() == -1)
+            {
+                int e = Marshal.GetLastWin32Error();
+                throw new IOException("打开 TAP 设备失败 (Win32 " + e + ")");
+            }
+            byte[] outb = new byte[4];
+            uint ret;
+            DeviceIoControl(_h, TAP_IOCTL_GET_VERSION, null, 0, outb, 4, out ret, IntPtr.Zero);
+            byte[] up = { 1, 0, 0, 0 };
+            DeviceIoControl(_h, TAP_IOCTL_SET_MEDIA_STATUS, up, 4, up, 4, out ret, IntPtr.Zero);
+            return true;
+        }
+
+        public string Version()
+        {
+            try
+            {
+                byte[] outb = new byte[12];
+                uint ret;
+                DeviceIoControl(_h, TAP_IOCTL_GET_VERSION, null, 0, outb, 12, out ret, IntPtr.Zero);
+                return string.Format("{0}.{1}.{2}", outb[0], outb[1],
+                                     BitConverter.ToUInt16(outb, 8));
+            }
+            catch (Exception) { return "?"; }
+        }
+
+        public void StartRead(Action<byte[]> onFrame)
+        {
+            _th = new Thread(() =>
+            {
+                var buf = new byte[4096];
+                while (_h != IntPtr.Zero)
+                {
+                    uint n;
+                    if (!ReadFile(_h, buf, (uint)buf.Length, out n, IntPtr.Zero)) break;
+                    if (n == 0) continue;
+                    var f = new byte[n];
+                    Buffer.BlockCopy(buf, 0, f, 0, (int)n);
+                    try { onFrame(f); } catch (Exception) { }
+                }
+            });
+            _th.IsBackground = true;
+            _th.Start();
+        }
+
+        public bool Write(byte[] frame)
+        {
+            uint w;
+            return WriteFile(_h, frame, (uint)frame.Length, out w, IntPtr.Zero);
+        }
+
+        public void Close()
+        {
+            var h = _h;
+            _h = IntPtr.Zero;
+            if (h != IntPtr.Zero) CloseHandle(h);
+        }
+
+        public void Dispose() { Close(); }
+    }
+
+    // ------------------------------------------------------------------ 成员
+    class Peer
+    {
+        public byte[] Mac;
+        public IPAddress Vip;
+        public IPEndPoint Ep;          // 服务器看到的对方公网地址
+        public DateTime LastAck = DateTime.MinValue;
+        public DateTime RelayUntil = DateTime.MinValue;
+        public int Sent, Acked;
+        public double Rtt = -1;
+        public uint MaxSeq;
+        public DateTime ProbeAt = DateTime.MinValue;
+            public int ProbeGap = 3;
+
+        public bool Direct { get { return (DateTime.UtcNow - LastAck).TotalSeconds < 8; } }
+        public double Loss { get { return Sent < 4 ? 0 : 1.0 - (double)Acked / Sent; } }
+        public void Window(ushort seq)
+        {
+            // 极简重放窗口：只接受更大的序号（游戏流量的乱序容忍由上层重传保证）
+            if (seq > MaxSeq) MaxSeq = seq;
+        }
+    }
+
+    class Window
+    {
+        long _max = -1;
+        ulong _bits;
+        public bool Accept(uint seq)
+        {
+            long s = seq;
+            if (s > _max)
+            {
+                long shift = s - _max;
+                if (shift >= 64) _bits = 1;
+                else _bits = ((_bits << (int)shift) | 1UL);
+                _max = s;
+                return true;
+            }
+            long diff = _max - s;
+            if (diff >= 64) return false;
+            ulong mask = 1UL << (int)diff;
+            if ((_bits & mask) != 0) return false;
+            _bits |= mask;
+            return true;
+        }
+    }
+
+    // ------------------------------------------------------------------ 配置
+    class Cfg
+    {
+        public string Server = "";
+        public string Group = "";
+        public string Password = "";
+        public string Vip = "";
+        public int LocalPort;
+        public bool ForceRelay;
+        public string TapConn = "";
+
+        public static Cfg Load(string path)
+        {
+            var c = new Cfg();
+            try
+            {
+                if (!File.Exists(path)) return c;
+                foreach (var line in File.ReadAllLines(path))
+                {
+                    int i = line.IndexOf('=');
+                    if (i <= 0) continue;
+                    string k = line.Substring(0, i).Trim();
+                    string v = line.Substring(i + 1).Trim();
+                    switch (k)
+                    {
+                        case "server": c.Server = v; break;
+                        case "group": c.Group = v; break;
+                        case "password": c.Password = v; break;
+                        case "vip": c.Vip = v; break;
+                        case "port": int.TryParse(v, out c.LocalPort); break;
+                        case "relay": c.ForceRelay = v == "1"; break;
+                        case "tap": c.TapConn = v; break;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return c;
+        }
+
+        public void Save(string path)
+        {
+            try
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("server=" + Server);
+                sb.AppendLine("group=" + Group);
+                sb.AppendLine("password=" + Password);
+                sb.AppendLine("vip=" + Vip);
+                sb.AppendLine("port=" + LocalPort);
+                sb.AppendLine("relay=" + (ForceRelay ? "1" : "0"));
+                sb.AppendLine("tap=" + TapConn);
+                File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception) { }
+        }
+    }
+
+    // ------------------------------------------------------------------ 链路
+    class Link
+    {
+        public delegate void StepHandler(string step, bool ok, string detail);
+        public delegate void LogHandler(string level, string msg);
+        public delegate void PeerHandler();
+        public delegate void StateHandler(string state);
+
+        public event StepHandler OnStep;
+        public event LogHandler OnLog;
+        public event PeerHandler OnPeers;
+        public event StateHandler OnState;
+
+        readonly object _lk = new object();
+        readonly Dictionary<string, Peer> _peers = new Dictionary<string, Peer>();
+
+        Socket _sock;
+        IPEndPoint _srv;
+        TapDevice _tap;
+        Thread _rx, _tick;
+        volatile bool _run;
+        uint _seq;
+        byte[] _master, _kEnc, _kMac;
+        byte[] _myMac;
+        readonly Dictionary<string, Window> _rxWins = new Dictionary<string, Window>();
+
+        public Cfg Cfg;
+        public string TapName = "";
+        string _group, _pass;
+        IPAddress _vip;
+        public string State = "未连接";
+        public double SrvRtt = -1;
+        public string PublicAddr = "";
+        public int EchoOk, EchoAll;
+
+        public readonly List<string> History = new List<string>();
+        public const int HistoryMax = 2000;
+
+        void Log(string level, string msg)
+        {
+            lock (History)
+            {
+                History.Add(level + "\t" + DateTime.Now.ToString("HH:mm:ss.fff") + "\t" + msg);
+                if (History.Count > HistoryMax) History.RemoveRange(0, History.Count - HistoryMax);
+            }
+            var h = OnLog;
+            if (h != null) { try { h(level, msg); } catch (Exception) { } }
+        }
+
+        void Step(string name, bool ok, string detail)
+        {
+            var h = OnStep;
+            if (h != null) { try { h(name, ok, detail); } catch (Exception) { } }
+        }
+
+        void SetState(string s)
+        {
+            State = s;
+            var h = OnState;
+            if (h != null) { try { h(s); } catch (Exception) { } }
+        }
+
+        public List<Peer> Peers()
+        {
+            lock (_lk) return new List<Peer>(_peers.Values);
+        }
+
+        // ---------------------------------------------------------- 连接
+        public bool Start(Cfg cfg, out string err)
+        {
+            err = null;
+            Cfg = cfg;
+            try
+            {
+                if (string.IsNullOrEmpty(cfg.Group)) { err = "组名不能为空"; return false; }
+                if (string.IsNullOrEmpty(cfg.Password)) { err = "密码不能为空"; return false; }
+                _vip = IPAddress.Parse(cfg.Vip);
+                if (_vip.AddressFamily != AddressFamily.InterNetwork) { err = "虚拟 IP 必须是 IPv4"; return false; }
+            }
+            catch (Exception) { err = "虚拟 IP 格式不对（例 192.168.7.2）"; return false; }
+
+            _group = cfg.Group;
+            _pass = cfg.Password;
+            _master = H.Sha256("vela|v2|" + _group + "|" + _pass);
+            _kEnc = H.Hmac(_master, Encoding.ASCII.GetBytes("data-enc"));
+            _kMac = H.Hmac(_master, Encoding.ASCII.GetBytes("data-mac"));
+
+            // 1. 服务器地址
+            Step("检查服务器地址", true, cfg.Server);
+            IPEndPoint srv;
+            if (!ParseEndPoint(cfg.Server, out srv)) { err = "服务器地址格式应为 IP:端口"; return false; }
+            _srv = srv;
+
+            // 2. 虚拟网卡（VELA_SKIP_TAP=1 时跳过，供无管理员权限的自动化测试用）
+            bool skipTap = Environment.GetEnvironmentVariable("VELA_SKIP_TAP") == "1";
+            Step("查找虚拟网卡", true, "…");
+            TapInfo pick = null;
+            if (skipTap)
+            {
+                Step("查找虚拟网卡", true, "（测试模式：跳过 TAP）");
+            }
+            else
+            {
+                var taps = Tap.List();
+                if (taps.Count == 0) { err = "没找到 TAP-Windows 虚拟网卡，请先安装驱动"; Step("查找虚拟网卡", false, "未找到"); return false; }
+                foreach (var t in taps) if (!string.IsNullOrEmpty(cfg.TapConn) && t.ConnName == cfg.TapConn) { pick = t; break; }
+                if (pick == null) foreach (var t in taps) if (t.Desc.IndexOf("TAP-Windows Adapter V9", StringComparison.OrdinalIgnoreCase) >= 0) { pick = t; break; }
+                if (pick == null) pick = taps[0];
+                TapName = pick.ConnName + " (" + pick.Desc + ")";
+                Step("查找虚拟网卡", true, TapName);
+            }
+
+            // 3. 打开并配置
+            if (!skipTap)
+            {
+            try
+            {
+                _tap = new TapDevice();
+                _tap.Open(pick.DevicePath);
+                Step("打开虚拟网卡", true, "驱动版本 " + _tap.Version());
+            }
+            catch (Exception e)
+            {
+                Step("打开虚拟网卡", false, e.Message);
+                err = "打开虚拟网卡失败：需要管理员权限，或被 n2n/迅游占用";
+                return false;
+            }
+
+            ConfigureNic(pick.ConnName, _vip);
+            Step("配置虚拟 IP", true, _vip + " / MTU " + K.TapMtu);
+            }
+
+            // 4. 身份（用网卡真实 MAC，保证以太网帧能对上）
+            _myMac = (pick != null ? NicMac(pick.Guid) : null) ?? H.DeriveMac(_group, _vip.ToString());
+            Log("INFO", "本机虚拟 MAC = " + H.Mac(_myMac));
+
+            // 5. 绑定 socket
+            try
+            {
+                _sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                _sock.Bind(new IPEndPoint(IPAddress.Any, cfg.LocalPort));
+                _sock.ReceiveTimeout = 300;
+                Step("绑定本地端口", true, ((IPEndPoint)_sock.LocalEndPoint).Port.ToString(CultureInfo.InvariantCulture));
+            }
+            catch (Exception e)
+            {
+                Step("绑定本地端口", false, e.Message);
+                err = "绑定本地 UDP 端口失败，换一个端口试试";
+                return false;
+            }
+
+            // 6. 握手：HELLO → CHALLENGE → AUTH
+            if (!Handshake(out err)) { return false; }
+
+            // 7. 回声验证（真连接才算成功）
+            if (!Verify(out err)) { return false; }
+
+            _run = true;
+            if (_tap != null) _tap.StartRead(OnTapFrame);
+            _rx = new Thread(RxLoop); _rx.IsBackground = true; _rx.Start();
+            _tick = new Thread(TickLoop); _tick.IsBackground = true; _tick.Start();
+            SetState("已连接");
+            Step("握手完成", true, "服务器回声 " + EchoOk + "/" + EchoAll + "，RTT " + SrvRtt.ToString("0") + "ms");
+            return true;
+        }
+
+        static bool ParseEndPoint(string s, out IPEndPoint ep)
+        {
+            ep = null;
+            if (string.IsNullOrEmpty(s)) return false;
+            var parts = s.Split(':');
+            if (parts.Length != 2) return false;
+            int port;
+            if (!int.TryParse(parts[1], out port) || port <= 0 || port > 65535) return false;
+            IPAddress ip;
+            if (!IPAddress.TryParse(parts[0], out ip)) return false;
+            ep = new IPEndPoint(ip, port);
+            return true;
+        }
+
+        bool Handshake(out string err)
+        {
+            err = null;
+            if (_sock == null) { err = "socket 没建立"; return false; }
+
+            Step("连接服务器", true, _srv.ToString());
+            byte[] nonce_c = H.Rand(16), nonce_s = null, cookie = null;
+            var gb = Encoding.UTF8.GetBytes(_group);
+            var hello = H.Concat(nonce_c, new[] { (byte)gb.Length }, gb);
+
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                SendPacket(K.THello, new byte[6], new byte[6], hello);
+                var p = Pump(1200, t => t == K.TChallenge || t == K.TAuthFail);
+                if (p == null)
+                {
+                    Log("WARN", "第 " + attempt + " 次 HELLO 没有回应");
+                    continue;
+                }
+                if (p.Type == K.TAuthFail)
+                {
+                    int st = p.Payload.Length > 0 ? p.Payload[0] : -1;
+                    err = "服务器拒绝：" + K.StatusText(st);
+                    Step("连接服务器", false, err);
+                    return false;
+                }
+                if (p.Payload.Length < 40) { err = "服务器 CHALLENGE 格式不对"; return false; }
+                if (!H.CtEq(Slice(p.Payload, 0, 16), nonce_c))
+                {
+                    err = "CHALLENGE 里没有带回我的随机数（可能是伪造应答/网络劫持）";
+                    Step("连接服务器", false, err);
+                    return false;
+                }
+                nonce_s = Slice(p.Payload, 16, 16);
+                cookie = Slice(p.Payload, 32, 8);
+                Step("连接服务器", true, "收到服务器的随机数挑战");
+                break;
+            }
+            if (nonce_s == null) { err = "服务器没有回应（检查地址、端口、安全组 UDP 是否放行）"; Step("连接服务器", false, err); return false; }
+
+            // 认证证明：HMAC(master, "auth|2|" + nonce_c + nonce_s + cookie + mac + vip + group)
+            var proof = H.Hmac(_master,
+                Encoding.ASCII.GetBytes("auth|2|"),
+                nonce_c, nonce_s, cookie, _myMac, _vip.GetAddressBytes(), gb);
+            var auth = H.Concat(_myMac, _vip.GetAddressBytes(), new[] { (byte)gb.Length }, gb,
+                                proof, nonce_c, nonce_s, cookie);
+            SendPacket(K.TAuth, _myMac, _myMac, auth);
+
+            var ack = Pump(2500, t => t == K.TAuthOk || t == K.TAuthFail);
+            if (ack == null) { err = "认证请求没有回应"; Step("身份认证", false, err); return false; }
+            if (ack.Type == K.TAuthFail)
+            {
+                int st = ack.Payload.Length > 0 ? ack.Payload[0] : -1;
+                err = K.StatusText(st);
+                Step("身份认证", false, err);
+                return false;
+            }
+            if (ack.Payload.Length >= 8)
+            {
+                int st = ack.Payload[0];
+                if (st != K.SOk) { err = K.StatusText(st); Step("身份认证", false, err); return false; }
+                var ip = H.IpFrom(ack.Payload, 2);
+                int port = H.U16(ack.Payload, 6);
+                PublicAddr = ip + ":" + port;
+            }
+            Step("身份认证", true, "服务器看到的我 " + PublicAddr);
+            Log("INFO", "认证通过，公网地址 " + PublicAddr);
+            return true;
+        }
+
+        // 自适应回声：先打 3 个，全通就收工（不刷包）；有丢再补 3 个，要求 >=4/6
+        bool Verify(out string err)
+        {
+            err = null;
+            EchoOk = 0; EchoAll = 0;
+            var rtts = new List<double>();
+
+            int burst = 3;
+            for (int i = 0; i < burst; i++) EchoProbe(rtts);
+            if (EchoOk < burst)
+            {
+                for (int i = 0; i < 3; i++) EchoProbe(rtts);
+                burst += 3;
+            }
+            EchoAll = burst;
+
+            if (rtts.Count > 0)
+            {
+                double sum = 0; foreach (var r in rtts) sum += r;
+                SrvRtt = sum / rtts.Count;
+            }
+            int need = burst <= 3 ? burst : 4;
+            if (EchoOk < need)
+            {
+                err = "服务器只回应了 " + EchoOk + "/" + EchoAll + " 次回声，链路不稳定或端口被中间设备丢弃";
+                Step("服务器回声测试", false, err);
+                return false;
+            }
+            Step("服务器回声测试", true, EchoOk + "/" + EchoAll + " 次，平均 " + SrvRtt.ToString("0") + "ms");
+            return true;
+        }
+
+        void EchoProbe(List<double> rtts)
+        {
+            var nonce = H.Rand(8);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            SendPacket(K.TEcho, _myMac, _myMac, nonce);
+            var p = Pump(700, t => t == K.TEchoAck);
+            sw.Stop();
+            if (p != null && H.CtEq(Slice(p.Payload, 0, Math.Min(8, p.Payload.Length)), nonce))
+            {
+                EchoOk++;
+                rtts.Add(sw.Elapsed.TotalMilliseconds);
+            }
+        }
+
+        // ---------------------------------------------------------- 收发
+        void SendPacket(byte type, byte[] src, byte[] dst, byte[] payload)
+        {
+            SendPacketTo(type, src, dst, payload, _srv);
+        }
+
+        void SendPacketTo(byte type, byte[] src, byte[] dst, byte[] payload, IPEndPoint to)
+        {
+            try
+            {
+                _seq++;
+                var pkt = Pkt.Build(type, src, dst, _seq, payload, 0);
+                _sock.SendTo(pkt, to);
+            }
+            catch (Exception e) { Log("WARN", "发送失败: " + e.Message); }
+        }
+
+        Pkt Pump(int timeoutMs, Func<byte, bool> stop)
+        {
+            var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            var buf = new byte[2048];
+            while (DateTime.UtcNow < end)
+            {
+                try
+                {
+                    EndPoint ep = new IPEndPoint(IPAddress.Any, 0);
+                    int n = _sock.ReceiveFrom(buf, ref ep);
+                    var p = Pkt.Parse(buf, n);
+                    if (p == null) continue;
+                    if (stop(p.Type)) return p;
+                    Dispatch(p, (IPEndPoint)ep);
+                }
+                catch (SocketException) { }
+                catch (ObjectDisposedException) { return null; }
+            }
+            return null;
+        }
+
+        void Dispatch(Pkt p, IPEndPoint from)
+        {
+            switch (p.Type)
+            {
+                case K.TEchoAck: break;
+                case K.TMembers: OnMembers(p); break;
+                case K.TAuthFail:
+                    {
+                        int st = p.Payload.Length > 0 ? p.Payload[0] : -1;
+                        Log("ERROR", "服务器要求重新认证：" + K.StatusText(st));
+                        SetState("连接中断");
+                        break;
+                    }
+                case K.TData: OnData(p); break;
+                case K.TAck: OnAck(p, from); break;
+                case K.TProbe: OnProbe(p, from); break;
+            }
+        }
+
+        void OnMembers(Pkt p)
+        {
+            if (p.Payload.Length < 1) return;
+            int n = p.Payload[0];
+            int off = 1;
+            var seen = new HashSet<string>();
+            lock (_lk)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (off + 16 > p.Payload.Length) break;
+                    var mac = Slice(p.Payload, off, 6);
+                    var vip = H.IpFrom(p.Payload, off + 6);
+                    var ip = H.IpFrom(p.Payload, off + 10);
+                    int port = H.U16(p.Payload, off + 14);
+                    off += 16;
+                    string key = H.Mac(mac);
+                    if (H.MacEq(mac, _myMac)) continue;
+                    seen.Add(key);
+                    Peer peer;
+                    if (!_peers.TryGetValue(key, out peer))
+                    {
+                        peer = new Peer { Mac = mac, Vip = vip };
+                        _peers[key] = peer;
+                        Log("INFO", "成员上线 " + key + " " + vip);
+                    }
+                    if (!ip.Equals(IPAddress.Any) && port > 0)
+                    {
+                        var ep = new IPEndPoint(ip, port);
+                        if (peer.Ep == null || !peer.Ep.Equals(ep))
+                        {
+                            peer.Ep = ep;
+                            peer.LastAck = DateTime.MinValue;   // 地址变了，重新探测
+                        }
+                    }
+                }
+                var drop = new List<string>();
+                foreach (var kv in _peers) if (!seen.Contains(kv.Key)) drop.Add(kv.Key);
+                foreach (var k in drop) { _peers.Remove(k); Log("INFO", "成员下线 " + k); }
+            }
+            var h = OnPeers;
+            if (h != null) { try { h(); } catch (Exception) { } }
+        }
+
+        void OnData(Pkt p)
+        {
+            if (p.Payload.Length < 8 + 16) return;
+            Window w;
+            lock (_lk)
+            {
+                string key = H.Mac(p.Src);
+                if (!_rxWins.TryGetValue(key, out w))
+                {
+                    w = new Window();
+                    _rxWins[key] = w;
+                }
+            }
+            if (!w.Accept(p.Seq)) { Log("DEBUG", "丢弃重放帧 seq=" + p.Seq); return; }
+            var iv = Slice(p.Payload, 0, 8);
+            var ct = Slice(p.Payload, 8, p.Payload.Length - 8 - 16);
+            var tag = Slice(p.Payload, p.Payload.Length - 16, 16);
+            byte[] pt;
+            if (!Open(p, iv, ct, tag, out pt)) { Log("WARN", "收到无法验证的数据帧（丢弃）"); return; }
+            if (_tap != null && pt.Length > 0) _tap.Write(pt);
+        }
+
+        void OnProbe(Pkt p, IPEndPoint from)
+        {
+            SendPacketTo(K.TAck, _myMac, p.Src, p.Payload, from);
+        }
+
+        void OnAck(Pkt p, IPEndPoint from)
+        {
+            lock (_lk)
+            {
+                foreach (var peer in _peers.Values)
+                {
+                    if (!H.MacEq(peer.Mac, p.Src)) continue;
+                    peer.LastAck = DateTime.UtcNow;
+                    peer.Acked++;
+                    peer.Ep = from;
+                    break;
+                }
+            }
+            var h = OnPeers;
+            if (h != null) { try { h(); } catch (Exception) { } }
+        }
+
+        void OnTapFrame(byte[] frame)
+        {
+            if (!_run) return;
+            if (frame.Length < 14) return;
+            if (frame.Length > K.MaxPayload - 24)
+            {
+                Log("WARN", "帧太大被丢弃：" + frame.Length + " 字节（MTU 设置过高？）");
+                return;
+            }
+            var dst = new byte[6];
+            Buffer.BlockCopy(frame, 0, dst, 0, 6);
+
+            var targets = new List<Peer>();
+            lock (_lk)
+            {
+                if (H.IsBcast(dst))
+                {
+                    targets.AddRange(_peers.Values);
+                }
+                else
+                {
+                    foreach (var peer in _peers.Values)
+                        if (H.MacEq(peer.Mac, dst)) targets.Add(peer);
+                    if (targets.Count == 0)
+                    {
+                        // 还不认识这个 MAC：像交换机一样泛洪
+                        targets.AddRange(_peers.Values);
+                    }
+                }
+            }
+            if (targets.Count == 0) return;
+
+            foreach (var peer in targets)
+            {
+                var raw = BuildData(dst, frame);
+                SendRaw(peer, raw);
+            }
+        }
+
+        void SendRaw(Peer peer, byte[] raw)
+        {
+            bool direct = peer.Direct && !Cfg.ForceRelay && DateTime.UtcNow >= peer.RelayUntil;
+            var to = direct ? peer.Ep : _srv;
+            if (to == null) return;
+            try
+            {
+                _sock.SendTo(raw, to);
+                peer.Sent++;
+                if (peer.Sent >= 10)
+                {
+                    if (peer.Loss > 0.2 && peer.Direct) peer.RelayUntil = DateTime.UtcNow.AddSeconds(30);
+                    peer.Sent = 0; peer.Acked = 0;
+                }
+            }
+            catch (Exception) { }
+        }
+
+        void RxLoop()
+        {
+            var buf = new byte[2048];
+            while (_run)
+            {
+                try
+                {
+                    EndPoint ep = new IPEndPoint(IPAddress.Any, 0);
+                    int n = _sock.ReceiveFrom(buf, ref ep);
+                    var p = Pkt.Parse(buf, n);
+                    if (p != null) Dispatch(p, (IPEndPoint)ep);
+                }
+                catch (SocketException) { }
+                catch (ObjectDisposedException) { break; }
+                catch (Exception e) { Log("WARN", "收包异常: " + e.Message); }
+            }
+        }
+
+        // 低打扰心跳：服务器保活 8 秒一次；对端探测按需，失败后指数退避到 16 秒
+        void TickLoop()
+        {
+            int t = 0;
+            while (_run)
+            {
+                Thread.Sleep(500);
+                t++;
+                if (t % 16 == 0)   // 每 8 秒保活一次：既刷新 NAT 映射，又不制造流量
+                {
+                    SendPacket(K.TEcho, _myMac, _myMac, H.Rand(8));
+                }
+                var now = DateTime.UtcNow;
+                lock (_lk)
+                {
+                    foreach (var peer in _peers.Values)
+                    {
+                        if (peer.Ep == null) continue;
+                        if (now < peer.ProbeAt) continue;              // 退避期内，不打扰
+                        SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
+                        peer.ProbeGap = peer.Direct ? 3 : Math.Min(peer.ProbeGap * 2, 16);
+                        peer.ProbeAt = now.AddSeconds(peer.ProbeGap);
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------- 加密
+        // 线上格式：头(34) | iv(8) | 密文 | tag(16)
+        // 密钥流 = HMAC-SHA256(kEnc, iv || 计数器)；tag = HMAC-SHA256(kMac, 头 || iv || 密文)[:16]
+        byte[] BuildData(byte[] dst, byte[] frame)
+        {
+            var iv = H.Rand(8);
+            var ct = H.Xor(_kEnc, iv, frame);
+            _seq++;
+            var hdr = new Pkt().HeaderBytes(K.TData, _myMac, dst, _seq, 8 + ct.Length + 16);
+            var tag = Link.Slice(H.Hmac(_kMac, hdr, iv, ct), 0, 16);
+            return H.Concat(hdr, iv, ct, tag);
+        }
+
+        bool Open(Pkt p, byte[] iv, byte[] ct, byte[] tag, out byte[] plain)
+        {
+            plain = null;
+            var want = Link.Slice(H.Hmac(_kMac, p.Raw, iv, ct), 0, 16);
+            if (!H.CtEq(want, tag)) return false;
+            plain = H.Xor(_kEnc, iv, ct);
+            return true;
+        }
+
+        public static byte[] Slice(byte[] b, int off, int len)
+        {
+            if (b == null) return new byte[0];
+            if (off < 0) off = 0;
+            if (off > b.Length) return new byte[0];
+            if (len < 0) len = 0;
+            if (off + len > b.Length) len = b.Length - off;
+            var r = new byte[len];
+            Buffer.BlockCopy(b, off, r, 0, len);
+            return r;
+        }
+
+        // ---------------------------------------------------------- 网卡配置
+        static void ConfigureNic(string conn, IPAddress ip)
+        {
+            Run("netsh", "interface ipv4 set address name=\"" + conn + "\" static " +
+                ip + " 255.255.255.0");
+            Run("netsh", "interface ipv4 set subinterface \"" + conn + "\" mtu=" + K.TapMtu + " store=persistent");
+        }
+
+        static void Run(string exe, string args)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(exe, args);
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    p.StandardOutput.ReadToEnd();
+                    p.StandardError.ReadToEnd();
+                    p.WaitForExit(4000);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        static byte[] NicMac(string guid)
+        {
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (string.Equals(ni.Id, guid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var b = ni.GetPhysicalAddress().GetAddressBytes();
+                        if (b.Length == 6) return b;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        // ---------------------------------------------------------- 自检
+        public string Diagnose(StepHandler report)
+        {
+            var sb = new StringBuilder();
+            int ok = 0, bad = 0;
+            Action<string, bool, string> R = (n, o, d) =>
+            {
+                if (o) ok++; else bad++;
+                sb.AppendLine((o ? "[ OK ] " : "[FAIL] ") + n + (string.IsNullOrEmpty(d) ? "" : " —— " + d));
+                if (report != null) { try { report(n, o, d); } catch (Exception) { } }
+            };
+
+            Cfg cfg = Cfg;
+            if (cfg == null) { R("读取配置", false, "没有配置"); return sb.ToString(); }
+
+            // 1 参数
+            bool pOk = !string.IsNullOrEmpty(cfg.Server) && !string.IsNullOrEmpty(cfg.Group)
+                       && !string.IsNullOrEmpty(cfg.Password) && !string.IsNullOrEmpty(cfg.Vip);
+            IPEndPoint srv = null;
+            bool epOk = pOk && ParseEndPoint(cfg.Server, out srv);
+            IPAddress vip = null;
+            bool vipOk = false;
+            try { vip = IPAddress.Parse(cfg.Vip); vipOk = vip.AddressFamily == AddressFamily.InterNetwork; }
+            catch (Exception) { }
+            R("参数格式", pOk && epOk && vipOk,
+              pOk && epOk && vipOk ? cfg.Server + " / 组 " + cfg.Group + " / " + cfg.Vip
+                                   : "服务器要写成 IP:端口，虚拟 IP 要写 IPv4");
+            if (!(pOk && epOk && vipOk)) return sb.ToString();
+
+            _group = cfg.Group; _pass = cfg.Password;
+            _vip = vip;
+            _master = H.Sha256("vela|v2|" + _group + "|" + _pass);
+            _kEnc = H.Hmac(_master, Encoding.ASCII.GetBytes("data-enc"));
+            _kMac = H.Hmac(_master, Encoding.ASCII.GetBytes("data-mac"));
+            _srv = srv;
+
+            // 2 虚拟网卡
+            var taps = Tap.List();
+            R("找到 TAP 虚拟网卡", taps.Count > 0, taps.Count > 0 ? taps.Count + " 块" : "没有，请先装 tap-windows 驱动");
+            TapInfo pick = null;
+            if (taps.Count > 0)
+            {
+                foreach (var t in taps) if (!string.IsNullOrEmpty(cfg.TapConn) && t.ConnName == cfg.TapConn) { pick = t; break; }
+                if (pick == null) foreach (var t in taps) if (t.Desc.IndexOf("TAP-Windows Adapter V9", StringComparison.OrdinalIgnoreCase) >= 0) { pick = t; break; }
+                if (pick == null) pick = taps[0];
+                R("选用网卡", true, pick.ConnName + " / " + pick.Desc);
+            }
+
+            // 3 打开 TAP
+            TapDevice tap = null;
+            if (pick != null)
+            {
+                try
+                {
+                    tap = new TapDevice();
+                    tap.Open(pick.DevicePath);
+                    R("打开 TAP 设备", true, "驱动 " + tap.Version());
+                }
+                catch (Exception e)
+                {
+                    R("打开 TAP 设备", false, e.Message + "（需要管理员运行，或被 n2n 等占用）");
+                }
+            }
+
+            // 4 绑定 UDP
+            Socket sock = null;
+            try
+            {
+                sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                sock.Bind(new IPEndPoint(IPAddress.Any, cfg.LocalPort));
+                sock.ReceiveTimeout = 300;
+                _sock = sock;
+                R("绑定本地 UDP 端口", true, ((IPEndPoint)sock.LocalEndPoint).Port.ToString(CultureInfo.InvariantCulture));
+            }
+            catch (Exception e)
+            {
+                R("绑定本地 UDP 端口", false, e.Message);
+                if (tap != null) tap.Close();
+                return sb.ToString();
+            }
+
+            _myMac = pick != null ? (NicMac(pick.Guid) ?? H.DeriveMac(_group, _vip.ToString()))
+                                  : H.DeriveMac(_group, _vip.ToString());
+
+            // 5 HELLO / CHALLENGE
+            var nonce_c = H.Rand(16);
+            byte[] nonce_s = null, cookie = null;
+            var gb = Encoding.UTF8.GetBytes(_group);
+            var hello = H.Concat(nonce_c, new[] { (byte)gb.Length }, gb);
+            int tries = 0; double helloMs = -1;
+            for (int i = 0; i < 3; i++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                SendPacket(K.THello, new byte[6], new byte[6], hello);
+                var p = Pump(1000, t => t == K.TChallenge || t == K.TAuthFail);
+                sw.Stop();
+                if (p == null) continue;
+                if (p.Type == K.TAuthFail)
+                {
+                    int st = p.Payload.Length > 0 ? p.Payload[0] : -1;
+                    R("服务器应答 HELLO", false, "服务器直接拒绝：" + K.StatusText(st));
+                    break;
+                }
+                if (p.Payload.Length >= 40 && H.CtEq(Link.Slice(p.Payload, 0, 16), nonce_c))
+                {
+                    tries++;
+                    helloMs = helloMs < 0 ? sw.Elapsed.TotalMilliseconds : Math.Min(helloMs, sw.Elapsed.TotalMilliseconds);
+                    nonce_s = Link.Slice(p.Payload, 16, 16);
+                    cookie = Link.Slice(p.Payload, 32, 8);
+                }
+            }
+            R("服务器应答 HELLO", tries > 0, tries > 0 ? tries + "/3 次，最快 " + helloMs.ToString("0") + "ms（UDP 通）"
+                                                       : "没回应：地址/端口错，或安全组没放行 UDP");
+            if (nonce_s == null)
+            {
+                if (tap != null) tap.Close();
+                sock.Close();
+                _sock = null;
+                return sb.ToString();
+            }
+
+            // 6 认证
+            var proof = H.Hmac(_master, Encoding.ASCII.GetBytes("auth|2|"), nonce_c, nonce_s, cookie,
+                               _myMac, _vip.GetAddressBytes(), gb);
+            var auth = H.Concat(_myMac, _vip.GetAddressBytes(), new[] { (byte)gb.Length }, gb,
+                                proof, nonce_c, nonce_s, cookie);
+            SendPacket(K.TAuth, _myMac, _myMac, auth);
+            var ack = Pump(2500, t => t == K.TAuthOk || t == K.TAuthFail);
+            bool authOk = ack != null && ack.Type == K.TAuthOk && ack.Payload.Length >= 8 && ack.Payload[0] == K.SOk;
+            string authDetail;
+            if (ack == null) authDetail = "服务器没有回应认证请求";
+            else if (ack.Type == K.TAuthFail) authDetail = K.StatusText(ack.Payload.Length > 0 ? ack.Payload[0] : -1);
+            else if (ack.Payload.Length >= 8 && ack.Payload[0] != K.SOk) authDetail = K.StatusText(ack.Payload[0]);
+            else authDetail = "服务器看到的我 " + H.IpFrom(ack.Payload, 2) + ":" + H.U16(ack.Payload, 6);
+            R("身份认证（密码）", authOk, authDetail);
+
+            var diagPeers = new List<Peer>();
+            if (authOk)
+            {
+                // 7 回声
+                int okEcho = 0; double sum = 0;
+                for (int i = 0; i < 5; i++)
+                {
+                    var nonce = H.Rand(8);
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    SendPacket(K.TEcho, _myMac, _myMac, nonce);
+                    var p = Pump(600, t => t == K.TEchoAck);
+                    sw.Stop();
+                    if (p != null && p.Payload.Length >= 8 && H.CtEq(Link.Slice(p.Payload, 0, 8), nonce))
+                    {
+                        okEcho++; sum += sw.Elapsed.TotalMilliseconds;
+                    }
+                }
+                R("服务器回声测试", okEcho >= 4,
+                  okEcho + "/5 次" + (okEcho > 0 ? "，平均 " + (sum / okEcho).ToString("0") + "ms" : "，链路/端口有问题"));
+
+                // 8 成员
+                var mp = Pump(1200, t => t == K.TMembers);
+                int cnt = (mp != null && mp.Payload.Length > 0) ? mp.Payload[0] : -1;
+                R("组内成员列表", cnt >= 0, cnt >= 0 ? cnt + " 位其他成员" : "没收到成员表（可能晚到，不影响）");
+
+                // 9 本机网卡 IP
+                bool ipSet = NicHasIp(vip.ToString());
+                R("本机虚拟网卡已配置 IP", ipSet, ipSet ? vip + " 已生效" : "还没配上（连接时才会配置）");
+            }
+
+            // 10 结论
+            R("总结", bad == 0, bad == 0 ? "全部正常，可以连接" : (bad + " 项异常，见上面逐条原因"));
+
+            if (tap != null) tap.Close();
+            try { sock.Close(); } catch (Exception) { }
+            _sock = null;
+            return sb.ToString();
+        }
+
+        static bool NicHasIp(string ip)
+        {
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.ToString() == ip) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        // ---------------------------------------------------------- 停止
+        public void Stop()
+        {
+            _run = false;
+            try { if (_sock != null) SendPacket(K.TBye, _myMac ?? new byte[6], new byte[6], new byte[0]); } catch (Exception) { }
+            Thread.Sleep(60);
+            try { if (_sock != null) _sock.Close(); } catch (Exception) { }
+            try { if (_tap != null) _tap.Close(); } catch (Exception) { }
+            lock (_lk) _peers.Clear();
+            SetState("未连接");
+        }
+    }
+}
