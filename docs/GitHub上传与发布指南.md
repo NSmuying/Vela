@@ -75,24 +75,58 @@ vela/                          ← 仓库根目录
 
 ---
 
-## 三、第一次上传（三条命令）
+## 三、第一次上传
 
-### 1. 在 GitHub 网页上建仓库
+### 0. 先建一个空仓库（不建就会报 Repository not found）
 
-- New repository → 名字填 `vela` → **Public** → **不要**勾 "Add a README"（我们已有）
-- 创建后拿到地址，形如 `https://github.com/YOURNAME/vela.git`
+脚本不会替你创建仓库。没建就推，会看到：
 
-### 2. 本地初始化并推送
+```
+remote: Repository not found.
+fatal: repository 'https://github.com/你的用户名/vela.git/' not found
+```
 
-在 `D:\agentplay\p2p\Vela` 目录下打开 PowerShell：
+建仓库步骤（30 秒）：
+
+1. 打开 <https://github.com/new>
+2. **Repository name** 填 `vela`
+3. 选 **Public**（选 Private 别人就下载不到 Releases）
+4. 下面三个勾**全部不要勾**：`Add a README file`、`Add .gitignore`、`Choose a license`
+5. 点绿色 **Create repository**
+
+> 勾了就有一份初始提交，本地推送会被拒（non-fast-forward）。
+> 勾错了也不要紧：仓库 Settings → 最底部 Delete this repository，删掉重建空仓库。
+
+### 1. 最省事的方式：一条命令
+
+在 `D:\agentplay\p2p\Vela` 下打开 PowerShell：
 
 ```powershell
-git init
-git add .
-git commit -m "Vela 2.1.0: first public release"
-git branch -M main
-git remote add origin https://github.com/YOURNAME/vela.git
+powershell -ExecutionPolicy Bypass -File tools\publish.ps1
+```
+
+它会自动：读取版本 → **检查仓库是否存在** → 打包 → 提交 → 打 tag → 弹 GitHub 登录 → 推送 → 触发 Actions 构建发布。
+
+| 参数 | 用途 |
+|---|---|
+| `-SkipPackage` | 跳过打包，只提交推送 |
+| `-Force` | 本地已有同名 tag 时强制重建（上次推到一半失败会用到） |
+| `-Repo "user/repo"` | 临时指定仓库地址 |
+
+上次推到一半失败、留下 tag `v1.0.0` 的话，重跑会提示并退出，加 `-Force` 即可：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\publish.ps1 -Force
+```
+
+### 2. 或者手动三条命令（已经建好空仓库的情况）
+
+在 `D:\agentplay\p2p\Vela` 目录下打开 PowerShell（仓库已经 init 过），只需要：
+
+```powershell
+git remote set-url origin https://github.com/你的用户名/vela.git
 git push -u origin main
+git push origin v1.0.0
 ```
 
 > 第一次推送会要求登录。推荐装 **GitHub CLI**（`winget install GitHub.cli`）后执行 `gh auth login`，
