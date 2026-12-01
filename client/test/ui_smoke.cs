@@ -13,7 +13,8 @@ namespace Vela
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             try
             {
-                Application.EnableVisualStyles();
+                Environment.SetEnvironmentVariable("VELA_NO_TRAY", "1");
+            Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var f = new MainForm();
                 f.CreateControl();

@@ -43,6 +43,7 @@ namespace Vela
                          "· 下载更新时可能长时间无响应";
             Shoot(new UpdateForm(info, false), Path.Combine(dir, "dialog-update.png"));
             Shoot(new VersionsForm(), Path.Combine(dir, "dialog-versions.png"));
+            Shoot(new CloseDialog(), Path.Combine(dir, "dialog-close.png"));
             return 0;
         }
     }

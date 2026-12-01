@@ -390,6 +390,9 @@ namespace Vela
         Label _foot;
         bool _maxed;
         Rectangle _restoreBounds;
+        FlowLayoutPanel _winGroup, _logTools;
+        NotifyIcon _tray;
+        bool _reallyExit;
 
         // 页面主卡片（用于自适应重排）
         Card _cNic, _cAdmin, _cDrv, _cGuide, _cFaq;
@@ -496,6 +499,7 @@ namespace Vela
             _link.OnPeers += delegate { };
             _link.OnStep += delegate (string name, bool ok, string detail) { Safe(delegate { StepRow(name, ok, detail); }); };
 
+            BuildTray();
             Navigate(0);
             Rescan();
             StartSilentUpdateCheck();
@@ -504,7 +508,7 @@ namespace Vela
                 Activate();
                 FitToScreen();
             };
-            FormClosing += delegate { try { _link.Stop(); } catch (Exception) { } };
+            FormClosing += OnFormClosing;
         }
 
         // ------------------------------------------------------------ 自适应布局
@@ -525,6 +529,7 @@ namespace Vela
             if (_navStrip != null) _navStrip.Height = h - BarH - StatusH;
             if (_foot != null && _navStrip != null) _foot.Top = _navStrip.Height - 26;
             if (_status != null) { _status.Top = h - StatusH; _status.Width = w; }
+            LayTitleBar(w);
 
             for (int i = 0; i < _pages.Length; i++)
                 _pages[i].Bounds = new Rectangle(NavW + 8, BarH + 6, contentW, contentH);
@@ -537,6 +542,17 @@ namespace Vela
             Fill(_cAboutTop, contentW, contentH);
             if (_cAboutBottom != null)
                 _cAboutBottom.Bounds = new Rectangle(10, 290, Math.Max(240, contentW - 20), Math.Max(90, contentH - 296));
+        }
+
+        void LayTitleBar(int w)
+        {
+            if (_winGroup != null)
+            {
+                _winGroup.Left = w - _winGroup.Width - 8;
+                _winGroup.Top = 8;
+            }
+            if (_btnUpdate != null && _winGroup != null)
+                _btnUpdate.Left = _winGroup.Left - _btnUpdate.Width - 10;
         }
 
         void Fill(Card c, int w, int h)
@@ -596,6 +612,97 @@ namespace Vela
                 }
             }
             catch (Exception) { }
+        }
+
+        // ------------------------------------------------------------ 托盘与关闭
+        void BuildTray()
+        {
+            try
+            {
+                var bmp = new Bitmap(32, 32);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var br = new LinearGradientBrush(new Rectangle(0, 0, 32, 32), T.Accent, T.Accent2, 45f))
+                        g.FillEllipse(br, 1, 1, 30, 30);
+                    using (var f = new Font("Segoe UI", 15f, FontStyle.Bold))
+                    using (var b = new SolidBrush(Color.White))
+                    {
+                        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                        g.DrawString("V", f, b, new RectangleF(0, 0, 32, 32), sf);
+                    }
+                }
+
+                var menu = new ContextMenuStrip();
+                var miShow = new ToolStripMenuItem("显示主界面");
+                miShow.Click += delegate { RestoreFromTray(); };
+                var miExit = new ToolStripMenuItem("退出 " + Brand.Name);
+                miExit.Click += delegate { ExitApp(); };
+                menu.Items.Add(miShow);
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add(miExit);
+
+                _tray = new NotifyIcon();
+                _tray.Icon = Icon.FromHandle(bmp.GetHicon());
+                _tray.Text = Brand.Name + " " + Brand.Version;
+                _tray.ContextMenuStrip = menu;
+                _tray.DoubleClick += delegate { RestoreFromTray(); };
+            }
+            catch (Exception) { }
+        }
+
+        void HideToTray()
+        {
+            if (_tray == null) { WindowState = FormWindowState.Minimized; return; }
+            Hide();
+            ShowInTaskbar = false;
+            _tray.Visible = true;
+            try
+            {
+                _tray.ShowBalloonTip(2500, Brand.Name + " 仍在后台运行",
+                    "双击托盘图标可恢复窗口，右键可以选择退出。", ToolTipIcon.Info);
+            }
+            catch (Exception) { }
+        }
+
+        void RestoreFromTray()
+        {
+            ShowInTaskbar = true;
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            if (_tray != null) _tray.Visible = false;
+        }
+
+        void ExitApp()
+        {
+            _reallyExit = true;
+            if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+            Close();
+        }
+
+        void OnFormClosing(object sender, FormClosingEventArgs e)
+        {
+            bool automated = Environment.GetEnvironmentVariable("VELA_NO_TRAY") == "1";
+            if (_reallyExit || automated || e.CloseReason != CloseReason.UserClosing)
+            {
+                try { _link.Stop(); } catch (Exception) { }
+                if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+                return;
+            }
+
+            e.Cancel = true;
+
+            string pref = ClientPrefs.Get("closeaction", "");
+            if (pref == "exit") { ExitApp(); return; }
+            if (pref == "tray") { HideToTray(); return; }
+
+            using (var dlg = new CloseDialog())
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                if (dlg.Remember) ClientPrefs.Set("closeaction", dlg.Result == 1 ? "tray" : "exit");
+                if (dlg.Result == 1) HideToTray(); else ExitApp();
+            }
         }
 
         // ------------------------------------------------------------ 最大化
@@ -708,22 +815,33 @@ namespace Vela
             _lblNewVer.Click += delegate { Navigate(5); };
             bar.Controls.Add(_lblNewVer);
 
-            _btnClose = new Btn { Text = "✕", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 42, 12, 30, 24), Font = T.F(9f) };
-            _btnClose.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            _btnClose.Click += delegate { Close(); };
-            bar.Controls.Add(_btnClose);
+            // 最小化 / 最大化 / 关闭 —— 作为一个小组，内部等距排列
+            _winGroup = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.Transparent,
+                Location = new Point(W - 122, 8),
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            bar.Controls.Add(_winGroup);
 
-            _btnMin = new Btn { Text = "—", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 76, 12, 30, 24), Font = T.F(9f) };
-            _btnMin.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnMin = new Btn { Text = "—", Kind = Btn.Style.Ghost, Size = new Size(32, 26), Margin = new Padding(3, 2, 3, 2), Font = T.F(9f) };
             _btnMin.Click += delegate { WindowState = FormWindowState.Minimized; };
-            bar.Controls.Add(_btnMin);
+            _winGroup.Controls.Add(_btnMin);
 
-            _btnMax = new Btn { Text = "□", Kind = Btn.Style.Ghost, Bounds = new Rectangle(W - 110, 12, 30, 24), Font = T.F(9f) };
-            _btnMax.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnMax = new Btn { Text = "□", Kind = Btn.Style.Ghost, Size = new Size(32, 26), Margin = new Padding(3, 2, 3, 2), Font = T.F(9f) };
             _btnMax.Click += delegate { ToggleMax(); };
-            bar.Controls.Add(_btnMax);
+            _winGroup.Controls.Add(_btnMax);
 
-            _btnUpdate = new Btn { Text = "检查更新", Kind = Btn.Style.Soft, Bounds = new Rectangle(W - 172, 12, 88, 24), Font = T.F(8.5f) };
+            _btnClose = new Btn { Text = "✕", Kind = Btn.Style.Ghost, Size = new Size(32, 26), Margin = new Padding(3, 2, 3, 2), Font = T.F(9f) };
+            _btnClose.Click += delegate { Close(); };
+            _winGroup.Controls.Add(_btnClose);
+
+            _btnUpdate = new Btn { Text = "检查更新", Kind = Btn.Style.Soft, Size = new Size(88, 26), Location = new Point(W - 222, 9), Font = T.F(8.5f) };
             _btnUpdate.Click += delegate { CheckUpdate(true); };
             bar.Controls.Add(_btnUpdate);
         }
@@ -1533,6 +1651,20 @@ namespace Vela
             _cLog = c;
             host.Controls.Add(c);
 
+            // 工具条：分段按钮 + 过滤框 + 操作按钮，整体作为一个小组自适应排列
+            _logTools = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.Transparent,
+                Location = new Point(16, 54),
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            c.Controls.Add(_logTools);
+
             string[] segs = { "全部", "信息", "警告", "错误" };
             for (int i = 0; i < segs.Length; i++)
             {
@@ -1541,19 +1673,20 @@ namespace Vela
                 {
                     Text = segs[i],
                     Kind = i == 0 ? Btn.Style.Soft : Btn.Style.Ghost,
-                    Bounds = new Rectangle(18 + i * 60, 56, 56, 28),
+                    Size = new Size(56, 28),
+                    Margin = new Padding(0, 0, 6, 0),
                     Font = T.F(8.5f)
                 };
                 b.Click += delegate { SetLogLevel(idx); };
                 _segBtns[i] = b;
-                c.Controls.Add(b);
+                _logTools.Controls.Add(b);
             }
 
-            var findBox = new Card { Bounds = new Rectangle(266, 56, 186, 28), Radius = 8 };
-            c.Controls.Add(findBox);
+            var findBox = new Card { Size = new Size(190, 28), Radius = 8, Margin = new Padding(6, 0, 6, 0) };
+            _logTools.Controls.Add(findBox);
             _tbFind = new TextBox
             {
-                Bounds = new Rectangle(10, 5, 166, 18),
+                Bounds = new Rectangle(10, 5, 170, 18),
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card2,
                 ForeColor = T.Text,
@@ -1567,7 +1700,7 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = T.Card2,
                 AutoSize = false,
-                Bounds = new Rectangle(10, 6, 160, 16),
+                Bounds = new Rectangle(10, 6, 164, 16),
                 Cursor = Cursors.IBeam
             };
             _lblFindHint.Click += delegate { _tbFind.Focus(); };
@@ -1575,17 +1708,17 @@ namespace Vela
             _lblFindHint.BringToFront();
             _tbFind.TextChanged += delegate { _lblFindHint.Visible = _tbFind.Text.Length == 0; };
 
-            var btnFind = new Btn { Text = "筛选", Kind = Btn.Style.Soft, Bounds = new Rectangle(460, 56, 60, 28), Font = T.F(8.5f) };
+            var btnFind = new Btn { Text = "筛选", Kind = Btn.Style.Soft, Size = new Size(60, 28), Margin = new Padding(0, 0, 6, 0), Font = T.F(8.5f) };
             btnFind.Click += delegate { FlushLog(); };
-            c.Controls.Add(btnFind);
+            _logTools.Controls.Add(btnFind);
 
-            _btnLogSave = new Btn { Text = "保存", Kind = Btn.Style.Soft, Bounds = new Rectangle(528, 56, 60, 28), Font = T.F(8.5f) };
+            _btnLogSave = new Btn { Text = "保存", Kind = Btn.Style.Soft, Size = new Size(60, 28), Margin = new Padding(0, 0, 6, 0), Font = T.F(8.5f) };
             _btnLogSave.Click += delegate { SaveLog(); };
-            c.Controls.Add(_btnLogSave);
+            _logTools.Controls.Add(_btnLogSave);
 
-            _btnLogClear = new Btn { Text = "清空", Kind = Btn.Style.Ghost, Bounds = new Rectangle(596, 56, 60, 28), Font = T.F(8.5f) };
+            _btnLogClear = new Btn { Text = "清空", Kind = Btn.Style.Ghost, Size = new Size(60, 28), Margin = new Padding(0, 0, 0, 0), Font = T.F(8.5f) };
             _btnLogClear.Click += delegate { _tbLog.Clear(); };
-            c.Controls.Add(_btnLogClear);
+            _logTools.Controls.Add(_btnLogClear);
 
             var auto = new CheckBox
             {
@@ -1594,12 +1727,15 @@ namespace Vela
                 Font = T.F(8.6f),
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
-                Bounds = new Rectangle(668, 18, 84, 20)
+                Bounds = new Rectangle(660, 18, 84, 20),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
             auto.CheckedChanged += delegate { _autoScroll = auto.Checked; };
             c.Controls.Add(auto);
 
-            _btnLogReport = new Btn { Text = "上报日志", Kind = Btn.Style.Primary, Bounds = new Rectangle(664, 56, 92, 28), Font = T.F(8.5f) };
+            // 上报日志固定在卡片右上角，与工具条同一行
+            _btnLogReport = new Btn { Text = "上报日志", Kind = Btn.Style.Primary, Bounds = new Rectangle(640, 54, 92, 28), Font = T.F(8.5f) };
+            _btnLogReport.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             _btnLogReport.Click += delegate { DoReport(); };
             c.Controls.Add(_btnLogReport);
 
@@ -2454,6 +2590,61 @@ namespace Vela
                 }
                 catch (Exception) { }
                 MessageBox.Show("Vela 启动失败：\n" + e.Message, "Vela", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+    }
+
+    // 关闭确认：最小化到托盘 / 退出 / 取消
+    internal class CloseDialog : MiniForm
+    {
+        public int Result;
+        public bool Remember;
+        Tick _remember;
+
+        public CloseDialog() : base("关闭 " + Brand.Name, 480, 276)
+        {
+            Body.Paint += PaintBody;
+
+            _remember = new Tick { Text = "记住我的选择", Bounds = new Rectangle(24, 140, 220, 20) };
+
+            var bTray = new Btn { Text = "最小化到托盘", Kind = Btn.Style.Primary, Bounds = new Rectangle(24, 178, 132, 32), Font = T.F(9f) };
+            bTray.Click += delegate
+            {
+                Result = 1;
+                Remember = _remember.Checked;
+                DialogResult = DialogResult.OK;
+            };
+
+            var bExit = new Btn { Text = "退出程序", Kind = Btn.Style.Soft, Bounds = new Rectangle(166, 178, 96, 32), Font = T.F(9f) };
+            bExit.Click += delegate
+            {
+                Result = 2;
+                Remember = _remember.Checked;
+                DialogResult = DialogResult.OK;
+            };
+
+            var bCancel = new Btn { Text = "取消", Kind = Btn.Style.Ghost, Bounds = new Rectangle(272, 178, 72, 32), Font = T.F(9f) };
+            bCancel.Click += delegate { DialogResult = DialogResult.Cancel; };
+
+            Body.Controls.Add(_remember);
+            Body.Controls.Add(bTray);
+            Body.Controls.Add(bExit);
+            Body.Controls.Add(bCancel);
+        }
+
+        void PaintBody(object sender, PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var f1 = T.FB(12f))
+            using (var b1 = new SolidBrush(T.Text))
+            using (var f2 = T.F(9f))
+            using (var b2 = new SolidBrush(T.Sub))
+            {
+                g.DrawString("要关闭 " + Brand.Name + " 吗？", f1, b1, new PointF(24, 16));
+                g.DrawString("选择「最小化到托盘」后，程序继续在后台运行：", f2, b2, new PointF(24, 54));
+                g.DrawString("· 窗口从任务栏隐藏，只在托盘显示图标", f2, b2, new PointF(24, 78));
+                g.DrawString("· 双击托盘图标可恢复，右键「退出」才会真正结束", f2, b2, new PointF(24, 102));
             }
         }
     }

@@ -24,6 +24,7 @@ namespace Vela
         {
             string outDir = args.Length > 0 ? args[0] : "shots";
             Directory.CreateDirectory(outDir);
+            Environment.SetEnvironmentVariable("VELA_NO_TRAY", "1");
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
