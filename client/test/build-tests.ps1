@@ -1,4 +1,4 @@
-# Build the client test binaries (used locally and by CI).
+﻿# Build the client test binaries (used locally and by CI).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File client\test\build-tests.ps1
 
 $ErrorActionPreference = "Stop"
@@ -19,6 +19,7 @@ $src = @(
     (Join-Path $client "Vela.Transfer.cs"),
     (Join-Path $client "Vela.Servers.cs"),
     (Join-Path $client "Vela.ServersDialog.cs"),
+(Join-Path $client "Vela.Help.cs"),
     (Join-Path $client "Vela.UI.cs")
 )
 $ref = "/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll"

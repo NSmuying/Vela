@@ -8,7 +8,7 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe' }
 if (-not (Test-Path $csc)) { throw 'Cannot find csc.exe (needs .NET Framework 4.x)' }
 
-$src = 'Vela.Brand.cs', 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Versions.cs', 'Vela.UpdateForm.cs', 'Vela.Transfer.cs', 'Vela.Servers.cs', 'Vela.ServersDialog.cs', 'Vela.UI.cs'
+$src = 'Vela.Brand.cs', 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Versions.cs', 'Vela.UpdateForm.cs', 'Vela.Transfer.cs', 'Vela.Servers.cs', 'Vela.ServersDialog.cs', 'Vela.Help.cs', 'Vela.UI.cs'
 $ref = '/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll'
 
 # 若上一次的 exe 还开着（客户端正在运行），先改名让出句柄，编译完再清理

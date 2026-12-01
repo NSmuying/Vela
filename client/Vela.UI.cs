@@ -603,6 +603,7 @@ namespace Vela
         // 导航
         Nav[] _navs;
         Panel[] _pages;
+        HelpView _help;
         int _page;
 
         // 状态栏
@@ -882,6 +883,7 @@ namespace Vela
             Fill(_cAboutTop, contentW, contentH);
             if (_cAboutBottom != null)
                 _cAboutBottom.Bounds = new Rectangle(10, 290, Math.Max(240, contentW - 20), Math.Max(90, contentH - 296));
+            if (_help != null) _help.Layout(contentW, contentH);
 
             if (_cLog != null && _lblLogEmpty != null)
                 _lblLogEmpty.Bounds = new Rectangle(18, 96, Math.Max(160, _cLog.Width - 36), Math.Max(80, _cLog.Height - 118));
@@ -1328,8 +1330,8 @@ namespace Vela
             _navStrip = strip;
             Controls.Add(strip);
 
-            string[] glyphs = { "\uE80F", "\uE71B", "\uE898", "\uE9D9", "\uE7C3", "\uE946" };
-            string[] names = { "首页", "连接", "传输", "诊断", "日志", "关于" };
+            string[] glyphs = { "\uE80F", "\uE71B", "\uE898", "\uE9D9", "\uE7C3", "\uE897", "\uE946" };
+            string[] names = { "首页", "连接", "传输", "诊断", "日志", "帮助", "关于" };
             _navs = new Nav[glyphs.Length];
             for (int i = 0; i < glyphs.Length; i++)
             {
@@ -1369,8 +1371,8 @@ namespace Vela
         // ------------------------------------------------------------ 页面容器
         void BuildPages()
         {
-            _pages = new Panel[6];
-            for (int i = 0; i < 6; i++)
+            _pages = new Panel[7];
+            for (int i = 0; i < 7; i++)
             {
                 var p = new Panel
                 {
@@ -1385,7 +1387,8 @@ namespace Vela
             BuildTransfer(_pages[2]);
             BuildDiag(_pages[3]);
             BuildLog(_pages[4]);
-            BuildAbout(_pages[5]);
+            BuildHelp(_pages[5]);
+            BuildAbout(_pages[6]);
         }
 
         // ============================================================ 首页
@@ -2310,6 +2313,15 @@ namespace Vela
             c.Controls.Add(_lblLogEmpty);
         }
 
+        // ============================================================ 帮助
+        void BuildHelp(Panel host)
+        {
+            _help = new HelpView(host.Width, host.Height);
+            host.Controls.Add(_help.TocCard);
+            host.Controls.Add(_help.BodyCard);
+            _help.Layout(host.Width, host.Height);
+        }
+
         // ============================================================ 关于页
         void BuildAbout(Panel host)
         {
@@ -2376,8 +2388,8 @@ namespace Vela
             };
             c.Controls.Add(btnVer);
 
-            var btnDocs = new Btn { Text = "打开说明文档", Kind = Btn.Style.Ghost, Bounds = new Rectangle(326, 150, 104, 32), Font = T.F(8.6f) };
-            btnDocs.Click += delegate { OpenDocs(); };
+            var btnDocs = new Btn { Text = "使用帮助", Kind = Btn.Style.Ghost, Bounds = new Rectangle(326, 150, 104, 32), Font = T.F(8.6f) };
+            btnDocs.Click += delegate { Navigate(5); };
             c.Controls.Add(btnDocs);
 
             var btnUpd = new Btn { Text = "检查更新", Kind = Btn.Style.Primary, Bounds = new Rectangle(438, 150, 96, 32), Font = T.F(8.6f) };
@@ -2405,12 +2417,13 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.1.1" };
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.2.0" };
             _cAboutBottom = c2;
             host.Controls.Add(c2);
 
             var notes = new[]
             {
+                "1.2.0   新增「帮助」页：内置离线文档，可按关键字搜索，替代跳到文件夹看说明",
                 "1.1.1   修复窗口上 / 下 / 左边缘与四角无法拖动缩放的问题",
                 "1.1.0   深浅色主题、按钮按下反馈与弹性、加载转圈、Windows 风格标题栏、圆角贴合背景",
                     "1.0.2   界面按区块自适应，支持拖动边框调整大小、最大化，修复高缩放比例下文字重叠",

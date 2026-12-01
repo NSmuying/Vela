@@ -42,7 +42,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 MAGIC = b"VELA"
 PROTO = 2
 HDR = struct.Struct("<4sBBH6s6sIQH")   # magic ver type flags src dst seq ts plen

@@ -55,7 +55,7 @@ namespace Vela
                 return 0;
             }
 
-            string[] names = { "home", "connect", "transfer", "diag", "log", "about" };
+            string[] names = { "home", "connect", "transfer", "diag", "log", "help", "about" };
             var nav = typeof(MainForm).GetMethod("Navigate", BindingFlags.NonPublic | BindingFlags.Instance);
             for (int i = 0; i < names.Length; i++)
             {
