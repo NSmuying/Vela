@@ -611,7 +611,11 @@ def run_check(args):
         s.bind((args.host, args.port))
         c.check(True, "UDP 端口可绑定", "%s:%d" % (args.host, args.port))
     except OSError as e:
-        c.check(False, "UDP 端口可绑定", str(e))
+        if getattr(e, "errno", None) in (98, 48, 10048):
+            # 端口已被占用：若本机服务已在运行，这是正常现象
+            c.check(True, "UDP 端口", "已被占用（服务可能正在运行，属正常）")
+        else:
+            c.check(False, "UDP 端口可绑定", str(e))
     finally:
         s.close()
 

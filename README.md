@@ -76,54 +76,186 @@ curl -fL -O https://github.com/NSmuying/Vela/releases/latest/download/Vela-serve
 curl -fL -O https://github.com/NSmuying/Vela/releases/latest/download/Vela-win64.zip
 ```
 
-## 快速开始
+## 部署与使用
 
-### 一、下载
+两条独立的线：**服务端**只在一台机器上部署一次，**客户端**每个参与者各装一份。两边互不依赖安装顺序，但客户端必须能连到服务端。
 
-访问 [Releases](https://github.com/NSmuying/Vela/releases/latest) 获取以下文件：
+---
 
-| 文件 | 用途 | 分发对象 |
+### A. 服务端（组织者操作，约三分钟）
+
+#### A1. 准备
+
+| 项目 | 说明 |
+|---|---|
+| 一台机器 | 任意云主机（阿里云 / 腾讯云 / 华为云 / 甲骨文）或自建服务器，有公网 IP |
+| 一个端口 | 默认 `9528`，走 **UDP**，需要在防火墙与云安全组同时放通 |
+| 组名 + 密码 | 自己定，**区分大小写**，密码建议 8 位以上；所有参与者必须与之一致 |
+
+#### A2. 放通端口（最容易漏的一步）
+
+云控制台 → 安全组 → 入方向 → 手动添加：
+
+| 云厂商 | 路径 | 规则 |
 |---|---|---|
-| `Vela-win64.zip` | 客户端 | 每名使用者 |
-| `Vela-server.zip` | 服务端 | 仅部署管理员 |
+| 阿里云 ECS | 实例 → 安全组 → 配置规则 → 入方向 → 手动添加 | 协议 `自定义 UDP`，端口 `9528/9528`，授权对象 `0.0.0.0/0` |
+| 腾讯云 CVM | 实例 → 安全组 → 修改规则 → 入站规则 → 添加规则 | 协议 `UDP`，端口 `9528`，来源 `0.0.0.0/0` |
+| 华为云 ECS | 实例 → 安全组 → 入方向规则 → 添加规则 | 协议 `UDP`，端口 `9528`，源地址 `0.0.0.0/0` |
 
-### 二、部署服务端（管理员，约三分钟）
+> 必须选 **UDP**。只放 TCP 的典型表现是客户端一直停在「正在连接」。
+
+#### A3. 安装服务端（三种方式任选）
+
+**方式 1：Linux 一条命令（推荐，不用手动传文件）**
 
 ```bash
-# 上传 Vela-server.zip 并解压后
-cd server
-sudo bash deploy.sh --port 9528 --group "myteam:设置一个足够长的密码"
+curl -fsSL https://raw.githubusercontent.com/NSmuying/Vela/main/server/get-server.sh | \
+  sudo bash -s -- /opt/vela 9528 "组名:密码"
 ```
 
-输出 `Active: active (running)` 即部署成功。随后须在云控制台安全组中放通 UDP 9528 入方向。
+依次完成：下载最新包 → 校验 SHA-256 → 解压到 `/opt/vela` → 调用 `deploy.sh` 安装为系统服务。
 
-完整步骤（含三大云安全组配置、Windows 部署、手动部署、验收标准）见
-[docs/服务端部署说明.md](docs/服务端部署说明.md)。
+**方式 2：Linux 手动上传**
 
-### 三、安装客户端（每名使用者）
+```bash
+# 上传 Vela-server.zip 到服务器后
+unzip Vela-server.zip -d vela-server
+cd vela-server
+sudo bash deploy.sh --port 9528 --group "组名:密码"
+```
 
-1. 解压 `Vela-win64.zip`。
-2. 若系统已存在 TAP-Windows 虚拟网卡，直接运行 `Vela.exe`；否则执行 `tools\安装虚拟网卡.bat`（脚本会检测，已安装则跳过，不会重复安装）。
-3. 在「连接」页填写四项参数：
+脚本自动识别 apt / yum 与 firewalld / ufw，装到 `/opt/vela`，注册 systemd 服务 `vela`，日志在 `/opt/vela/vela.log`。
 
-   | 参数 | 取值 |
-   |---|---|
-   | 服务器 | `服务器公网IP:9528` |
-   | 组名 | 与服务端 `groups.conf` 一致 |
-   | 密码 | 与服务端 `groups.conf` 一致 |
-   | 我的虚拟 IP | `192.168.12.2` 起，每人不同 |
+**方式 3：Windows Server**
 
-4. 点击「连接」，状态显示绿色「已连接」且回声测试通过，即为成功。
+```powershell
+Expand-Archive Vela-server.zip -DestinationPath C:\vela-server
+cd C:\vela-server
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Port 9528 -Group "组名:密码"
+```
 
-详细步骤（含安装完成判定、故障对照表）见
-[docs/客户端使用说明.md](docs/客户端使用说明.md)。
+注册计划任务 `VelaServer`（开机自启），并自动添加防火墙入站规则。
 
-### 四、使用
+#### A4. 验收（三项都要通过）
 
-连接成功后，设备间可互访虚拟 IP。局域网联机、文件共享、远程访问等操作与同一物理网络内一致。
+```bash
+systemctl status vela           # 期望：Active: active (running)
+ss -lunp | grep 9528            # 期望：0.0.0.0:9528，状态 UNCONN
+tail -n 20 /opt/vela/vela.log   # 期望：groups loaded（列出你的组名）、listening on 0.0.0.0:9528/udp
+```
 
-若游戏或应用未显示房间，请先在「诊断」页执行自检，并对照
-[客户端说明的故障处理章节](docs/客户端使用说明.md#9-故障处理)。
+Windows 对应：
+
+```powershell
+Get-Service VelaServer                                  # Running
+Get-NetUDPEndpoint -LocalPort 9528 | Select LocalAddress,LocalPort
+Get-Content C:\Vela\vela.log -Tail 20
+```
+
+三项都通过，服务端就算装好了。
+
+任何一项不通过，用自检定位（服务在跑时端口检测会显示「已被占用」，属正常）：
+
+```bash
+sudo python3 /opt/vela/vela_server.py --check --conf /opt/vela/groups.conf
+```
+
+#### A5. 把这两行发给参与者
+
+```
+服务器：你的公网IP:9528
+组名：组名        密码：密码
+```
+
+#### A6. 日常运维
+
+| 操作 | 命令 |
+|---|---|
+| 查看状态 | `systemctl status vela` |
+| 重启 | `sudo systemctl restart vela` |
+| 看实时日志 | `tail -f /opt/vela/vela.log` |
+| 加一个组 | `echo "新组名=新密码" \| sudo tee -a /opt/vela/groups.conf` 后重启服务 |
+| 改端口 | 重跑 `deploy.sh --port 新端口`，并同步改安全组 |
+| 卸载 | `sudo bash deploy.sh --uninstall` |
+
+---
+
+### B. 客户端（每个参与者操作，约两分钟）
+
+#### B1. 拿到安装包
+
+`Vela-win64.zip`，由组织者发给你，或从 [Releases](https://github.com/NSmuying/Vela/releases/latest) 下载。也可以用命令：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Unzip
+```
+
+#### B2. 解除锁定后解压
+
+压缩包右键 → 属性 → 勾选 **「解除锁定」** → 确定，然后解压。
+
+> 不解除锁定会更容易被 SmartScreen 直接拦截；这不是病毒，原因见 [安全与杀软误报说明](docs/安全与杀软误报说明.md)。
+
+#### B3. 确认虚拟网卡
+
+先双击 `Vela.exe`（弹 UAC 选「是」），看首页「虚拟网卡」卡片：
+
+| 显示 | 含义 | 下一步 |
+|---|---|---|
+| **已就绪** | 系统已有 TAP-Windows 网卡 | 直接进 B4 |
+| **未安装** | 缺少虚拟网卡 | 关掉程序，双击 `tools\安装虚拟网卡.bat`，装完重新打开 |
+
+`安装虚拟网卡.bat` 会先检测，已安装则直接退出，**不会重复安装**。
+
+#### B4. 填写四项参数
+
+左侧「连接」页：
+
+| 字段 | 填什么 |
+|---|---|
+| 服务器地址 | `你的公网IP:9528` |
+| 组名 | 组织者给的组名（区分大小写） |
+| 密码 | 组织者给的密码 |
+| 我的虚拟 IP | `192.168.12.2`、`.3`、`.4`…… **每人必须不同**，前三段一致 |
+
+> 第一次连接后这四项会自动记住（同目录 `vela.cfg`），下次打开直接点「连接」。
+> 服务器多的话，点地址右侧的下拉按钮，可在「服务器列表」里保存多个地址并测速。
+
+#### B5. 连接
+
+点「连接」，四件事同时成立才算成功：
+
+| 位置 | 成功的样子 |
+|---|---|
+| 「连接过程」 | 5 行依次变绿，最后是「回声往返 3/3」 |
+| 状态大字 | 绿色 **已连接** |
+| 状态栏 | 出现「服务器延迟 XX 毫秒 · 成员 N 人」，N ≥ 1 |
+| 「组内成员」 | 能看到对方的虚拟 IP、方式（直连 / 中转）、延迟 |
+
+任一项不成立：点左侧「诊断」→「开始自检」，它会逐项告诉你卡在哪一步（参数格式、网卡、端口、认证、回声、成员）。
+
+#### B6. 连上之后能做什么
+
+| 动作 | 位置 |
+|---|---|
+| 访问对方内网服务 / 联机游戏 | 直接用对方的虚拟 IP，如 `192.168.12.3` |
+| 传文件 | 「传输」页 → 选收件人 → 拖文件或文件夹进去（支持断点续传、限速） |
+| 看日志 | 「日志」页，ERROR 行标红；有问题可点「上报日志」生成报告 |
+| 最小化到托盘 | 关闭窗口时选「最小化到托盘」，双击托盘图标恢复 |
+| 更新 | 有新版会弹窗（立即更新 / 稍后提醒 / 暂不更新）；关于页可手动检查与回退旧版本 |
+| 查文档 | 左侧「帮助」，支持关键字搜索 |
+
+---
+
+### C. 三条最常遇到的坑
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 一直「正在连接」 | 安全组放的是 TCP，或服务器防火墙没放行 | 改成 UDP 9528，`ss -lunp` 确认在监听 |
+| 提示「密码错误」/「组不存在」 | 组名密码不一致 | 与服务端 `groups.conf` 逐字符核对，注意大小写 |
+| 连上但看不到对方 | 两人虚拟 IP 填成一样，或组名不同 | 每人改不同的虚拟 IP，重新连接 |
+
+更完整的对照表见 [测试验收清单](docs/测试验收清单.md) 与 [客户端使用说明](docs/客户端使用说明.md)。
 
 ## 工作原理
 
