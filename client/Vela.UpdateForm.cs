@@ -54,7 +54,7 @@ namespace Vela
             MouseDown += delegate (object s, MouseEventArgs e) { DragWindow(e); };
             Body.MouseDown += delegate (object s, MouseEventArgs e) { DragWindow(e); };
 
-            try { Icon = Owner != null ? Owner.Icon : T.MakeAppIcon(); } catch (Exception) { }
+            try { Icon = Owner != null ? Owner.Icon : T.AppIcon(); } catch (Exception) { }
 
             int rad = 8;
             var rr = new Rectangle(0, 0, w, h);

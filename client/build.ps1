@@ -29,7 +29,10 @@ function Release-Exe([string]$path) {
 $stale = Release-Exe (Join-Path $here 'Vela.exe')
 
 Write-Host '--- building Vela.exe ---'
-& $csc /nologo /target:winexe /optimize+ /codepage:65001 /platform:anycpu /win32manifest:app.manifest "/out:Vela.exe" $ref $src
+$iconArg = @()
+if (Test-Path (Join-Path $PWD 'app.ico')) { $iconArg = @('/win32icon:app.ico') }
+
+& $csc /nologo /target:winexe /optimize+ /codepage:65001 /platform:anycpu /win32manifest:app.manifest "/out:Vela.exe" $iconArg $ref $src
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 
 if ($stale) { Remove-Item (Join-Path $here 'Vela.exe.old') -Force -ErrorAction SilentlyContinue }

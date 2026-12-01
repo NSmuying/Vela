@@ -91,6 +91,18 @@ namespace Vela
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool DestroyIcon(IntPtr hIcon);
 
+        // 优先使用 exe 内嵌图标（与资源管理器显示一致），失败再回退到自绘
+        public static Icon AppIcon()
+        {
+            try
+            {
+                var ic = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (ic != null) return ic;
+            }
+            catch { }
+            return MakeAppIcon();
+        }
+
         public static Icon MakeAppIcon()
         {
             using (var bmp = new Bitmap(64, 64))
@@ -698,7 +710,7 @@ namespace Vela
             };
             Font = T.F(9f);
             KeyPreview = true;
-            try { Icon = T.MakeAppIcon(); } catch (Exception) { }
+            try { Icon = T.AppIcon(); } catch (Exception) { }
 
             _hub = new TransferHub();
             _hub.Changed += delegate { Safe(delegate { if (_txList != null) _txList.Invalidate(); }); };
