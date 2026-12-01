@@ -1631,6 +1631,18 @@ namespace Vela
             _lvPeers.Columns.Add("延迟", 56);
             _lvPeers.Columns.Add("丢包", 44);
             _lvPeers.OwnerDraw = true;
+            _lvPeers.ColumnWidthChanging += delegate (object s3, ColumnWidthChangingEventArgs e3)
+            {
+                const int minW = 56;
+                int used = 0;
+                foreach (ColumnHeader h3 in _lvPeers.Columns)
+                    if (h3.Index != e3.ColumnIndex) used += h3.Width;
+                int maxW = Math.Max(minW, _lvPeers.ClientSize.Width - used - 2);
+                int want = e3.NewWidth;
+                if (want < minW) want = minW;
+                if (want > maxW) want = maxW;
+                if (want != e3.NewWidth) { e3.NewWidth = want; }
+            };
             _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
             {
                 using (var b = new SolidBrush(T.Card2)) e2.Graphics.FillRectangle(b, e2.Bounds);
@@ -1638,7 +1650,12 @@ namespace Vela
                     new Rectangle(e2.Bounds.X + 4, e2.Bounds.Y, e2.Bounds.Width - 6, e2.Bounds.Height),
                     T.Sub, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
                 using (var p2 = new Pen(T.Line))
+                {
                     e2.Graphics.DrawLine(p2, e2.Bounds.Left, e2.Bounds.Bottom - 1, e2.Bounds.Right, e2.Bounds.Bottom - 1);
+                    if (e2.ColumnIndex < _lvPeers.Columns.Count - 1)
+                        e2.Graphics.DrawLine(p2, e2.Bounds.Right - 1, e2.Bounds.Top + 6,
+                            e2.Bounds.Right - 1, e2.Bounds.Bottom - 7);
+                }
             };
             _lvPeers.DrawItem += delegate (object s2, DrawListViewItemEventArgs e2) { e2.DrawDefault = false; };
             _lvPeers.DrawSubItem += delegate (object s2, DrawListViewSubItemEventArgs e2)
@@ -2230,7 +2247,7 @@ namespace Vela
             auto.CheckedChanged += delegate { _autoScroll = auto.Checked; };
             c.Controls.Add(auto);
 
-            _btnLogReport = new Btn { Text = "上报日志", Kind = Btn.Style.Primary, Size = new Size(92, 28), Margin = new Padding(12, 0, 0, 0), Font = T.F(8.5f) };
+            _btnLogReport = new Btn { Text = "上报日志", Kind = Btn.Style.Primary, Size = new Size(110, 28), Margin = new Padding(12, 0, 0, 0), Font = T.F(8.2f) };
             _btnLogReport.Click += delegate { DoReport(); };
             _logTools.Controls.Add(_btnLogReport);
 
