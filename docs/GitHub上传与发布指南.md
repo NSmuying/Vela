@@ -209,6 +209,36 @@ Get-AuthenticodeSignature .\Vela.exe | Format-List Status, SignerCertificate
 - **SmartScreen 拦截页**：新证书仍需一段时间的下载量积累声誉，初期可能仍对部分用户弹，但会显示发布者信息，并逐版本减轻；
 - 若要更快、且署名自己，只能走付费 EV/OV 证书或 Azure Trusted Signing。
 
+## 4.7 切换签名方式（以后想改成自己署名）
+
+三种签名方式互斥，用一个仓库变量 `SIGN_MODE` 控制，改完不用动工作流：
+
+| `SIGN_MODE` | 效果 | 需要的 Secret |
+|---|---|---|
+| `none`（或不设，且两个 Secret 都空） | 不签名 | — |
+| `signpath` | SignPath Foundation 免费签名，UAC 显示 `SignPath Foundation` | `SIGNPATH_API_TOKEN` / `SIGNPATH_ORG_ID` / `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_POLICY_SLUG` |
+| `pfx` | 用你自己的证书签名，UAC 显示证书里的名称 | `CODESIGN_PFX_BASE64` / `CODESIGN_PFX_PASSWORD` |
+
+设置位置：`Settings → Secrets and variables → Actions → Variables` 标签页 → `New repository variable`，名称 `SIGN_MODE`。
+不设这个变量时，工作流按「有 SignPath token 就 SignPath、否则有 PFX 就 PFX、都没有就不签」自动判断。
+
+**从 SignPath 换成自己证书（或反过来）要注意三件事**：
+
+1. **已发布的旧版本改不了签名**——签名是编译产物的一部分，重新签名会改变文件哈希，已经发出去的副本不会变。用户看到的版本会“新旧发布者不同”，但我们的自动更新只校验 SHA-256、不校验签名者，所以更新链路不受影响。
+2. **SmartScreen 声誉会重新积累**——声誉是按「证书 + 文件」累积的，换证书等于从零开始，切换后头几个版本可能又出现拦截页。
+3. **切换是即时生效的**——下一次推 tag 就用新方式签名，不需要改代码；想回退就把 `SIGN_MODE` 改回去、或删掉这个变量。
+
+切到自有证书的具体步骤：
+
+```powershell
+# 1. 本地准备 PFX（OV/EV 证书或自建企业证书）
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx")) | Set-Clipboard
+
+# 2. 填两个 Secret：CODESIGN_PFX_BASE64（上面那段 Base64）、CODESIGN_PFX_PASSWORD
+# 3. 新建仓库变量 SIGN_MODE = pfx
+# 4. 推一个 tag，看动作日志里的 "Signed by:" 与 "Status: Valid"
+```
+
 ## 5. 发布新版本
 
 1. 修改三处版本号；

@@ -16,6 +16,8 @@ jobs:
       PYTHONUTF8: "1"
       # SignPath Foundation 免费签名：配置了 secret 才跑，没配置自动跳过
       SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      CODESIGN_PFX_B64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+      SIGN_MODE_VAR: ${{ vars.SIGN_MODE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,7 +63,23 @@ jobs:
           ./client/hit_test.exe
           if ($LASTEXITCODE -ne 0) { throw "hit_test failed" }
 
-      - name: Sign client (optional)
+      - name: Decide signing mode
+        id: signplan
+        shell: pwsh
+        run: |
+          $mode = $env:SIGN_MODE_VAR
+          if ([string]::IsNullOrWhiteSpace($mode)) {
+            if (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_TOKEN)) { $mode = 'signpath' }
+            elseif (-not [string]::IsNullOrWhiteSpace($env:CODESIGN_PFX_B64)) { $mode = 'pfx' }
+            else { $mode = 'none' }
+          }
+          $mode = $mode.Trim().ToLower()
+          if ($mode -notin @('none', 'signpath', 'pfx')) { throw "unknown SIGN_MODE: $mode" }
+          Write-Host "signing mode = $mode"
+          "mode=$mode" >> $env:GITHUB_OUTPUT
+
+      - name: Sign client with PFX (optional)
+        if: steps.signplan.outputs.mode == 'pfx'
         shell: pwsh
         env:
           CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
@@ -75,7 +93,7 @@ jobs:
 
       - name: Upload unsigned client for SignPath
         id: unsigned
-        if: env.SIGNPATH_TOKEN != ''
+        if: steps.signplan.outputs.mode == 'signpath'
         uses: actions/upload-artifact@v4
         with:
           name: vela-unsigned
@@ -83,7 +101,7 @@ jobs:
           if-no-files-found: error
 
       - name: Sign client via SignPath (optional)
-        if: env.SIGNPATH_TOKEN != ''
+        if: steps.signplan.outputs.mode == 'signpath'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -96,7 +114,7 @@ jobs:
           wait-for-completion-timeout-in-seconds: 900
 
       - name: Use signed client
-        if: env.SIGNPATH_TOKEN != ''
+        if: steps.signplan.outputs.mode == 'signpath'
         shell: pwsh
         run: |
           $signed = Get-ChildItem -Path signed -Recurse -Filter Vela.exe | Select-Object -First 1
