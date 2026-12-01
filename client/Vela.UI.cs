@@ -594,6 +594,22 @@ namespace Vela
         bool _edgeFilterAdded;
         bool _colFixing;
 
+        // 让最后一列吃掉剩余宽度，避免列表右侧出现一块白底
+        void FitLastColumn()
+        {
+            if (_lvPeers == null || _colFixing || _lvPeers.Columns.Count == 0) return;
+            _colFixing = true;
+            try
+            {
+                int avail = _lvPeers.ClientSize.Width;
+                int total = 0;
+                foreach (ColumnHeader h in _lvPeers.Columns) total += h.Width;
+                if (total < avail)
+                    _lvPeers.Columns[0].Width = _lvPeers.Columns[0].Width + (avail - total);
+            }
+            finally { _colFixing = false; }
+        }
+
         // 页面主卡片（用于自适应重排）
         Card _cNic, _cAdmin, _cDrv, _cGuide, _cFaq;
         Card _cConnLeft, _cConnSteps, _cConnMembers;
@@ -939,6 +955,14 @@ namespace Vela
                 _cConnSteps.Bounds = new Rectangle(rx, 6, rw, Math.Max(120, mTop - 18));
             if (_cConnMembers != null)
                 _cConnMembers.Bounds = new Rectangle(rx, mTop, rw, 160);
+            if (_lvPeers != null)
+            {
+                int lh = Math.Max(50, _cConnMembers.Height - 78);
+                _lvPeers.Bounds = new Rectangle(14, 44, Math.Max(120, _cConnMembers.Width - 28), lh);
+                FitLastColumn();
+            }
+            if (_lblMyAddr != null)
+                _lblMyAddr.Bounds = new Rectangle(16, _cConnMembers.Height - 26, Math.Max(80, _cConnMembers.Width - 32), 18);
         }
 
         void LayTransfer(int w, int h)
@@ -1676,9 +1700,15 @@ namespace Vela
                         ColumnHeader t = _lvPeers.Columns[e4.ColumnIndex];
                         if (t != null) t.Width = Math.Max(minW, t.Width - over);
                     }
+                    else if (total < avail)
+                    {
+                        // 列宽总和不足时，把差额补到第一列（成员），避免右侧露出空白底
+                        _lvPeers.Columns[0].Width = _lvPeers.Columns[0].Width + (avail - total);
+                    }
                 }
                 finally { _colFixing = false; }
             };
+            _lvPeers.SizeChanged += delegate { FitLastColumn(); };
             _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
             {
                 using (var b = new SolidBrush(T.Card2)) e2.Graphics.FillRectangle(b, e2.Bounds);
@@ -1694,6 +1724,7 @@ namespace Vela
                 }
             };
             _lvPeers.DrawItem += delegate (object s2, DrawListViewItemEventArgs e2) { e2.DrawDefault = false; };
+            FitLastColumn();
             _lvPeers.DrawSubItem += delegate (object s2, DrawListViewSubItemEventArgs e2)
             {
                 Color bg = e2.Item.Selected ? Color.FromArgb(46, 94, 138, 255)
