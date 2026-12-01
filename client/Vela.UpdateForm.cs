@@ -1,0 +1,425 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace Vela
+{
+    /// <summary>带深色外壳的小窗口基类：无边框、可拖动、右上角关闭。</summary>
+    internal class MiniForm : Form
+    {
+        protected string Head = "";
+        protected Panel Body;
+        Button _close;
+
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
+
+        protected MiniForm(string title, int w, int h)
+        {
+            Head = title;
+            Text = title;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.CenterParent;
+            BackColor = T.Bg;
+            ClientSize = new Size(w, h);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            DoubleBuffered = true;
+
+            _close = new Button();
+            _close.FlatStyle = FlatStyle.Flat;
+            _close.FlatAppearance.BorderSize = 0;
+            _close.BackColor = T.Bg;
+            _close.ForeColor = T.Sub;
+            _close.Font = new Font(T.IconFont, 9f);
+            _close.Text = "\uE711";
+            _close.Bounds = new Rectangle(w - 42, 10, 30, 26);
+            _close.Cursor = Cursors.Hand;
+            _close.Click += delegate { Close(); };
+            Controls.Add(_close);
+
+            Body = new Panel();
+            Body.BackColor = T.Bg;
+            Body.Bounds = new Rectangle(0, 44, w, h - 44);
+            Controls.Add(Body);
+
+            MouseDown += delegate (object s, MouseEventArgs e) { DragWindow(e); };
+            Body.MouseDown += delegate (object s, MouseEventArgs e) { DragWindow(e); };
+        }
+
+        void DragWindow(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            ReleaseCapture();
+            SendMessage(Handle, 0xA1, 0x2, 0);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(T.Bg)) g.FillRectangle(b, ClientRectangle);
+            using (var pen = new Pen(T.Line)) g.DrawLine(pen, 0, 43, Width, 43);
+            using (var b = new SolidBrush(T.Text)) g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
+            using (var b = new SolidBrush(T.Accent2)) g.FillRectangle(b, 8, 15, 3, 14);
+        }
+    }
+
+    /// <summary>深色自绘勾选框（系统 CheckBox 在深色主题里是白块）。</summary>
+    internal class Tick : Control
+    {
+        bool _on;
+        public event EventHandler Changed;
+
+        public Tick()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            Font = T.F(8.8f);
+            ForeColor = T.Dim;
+            Cursor = Cursors.Hand;
+            Height = 20;
+        }
+
+        public bool Checked
+        {
+            get { return _on; }
+            set { _on = value; Invalidate(); }
+        }
+
+        protected override void OnClick(EventArgs e)
+        {
+            _on = !_on;
+            Invalidate();
+            if (Changed != null) Changed(this, EventArgs.Empty);
+            base.OnClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var box = new Rectangle(0, 2, 15, 15);
+            using (var path = T.Round(box, 4))
+            {
+                using (var b = new SolidBrush(_on ? T.Accent : T.Card2)) g.FillPath(b, path);
+                using (var p = new Pen(_on ? T.Accent : T.Line)) g.DrawPath(p, path);
+            }
+            if (_on)
+            {
+                using (var p = new Pen(Color.White, 1.8f))
+                {
+                    g.DrawLine(p, box.X + 3.5f, box.Y + 8f, box.X + 6.5f, box.Y + 11f);
+                    g.DrawLine(p, box.X + 6.5f, box.Y + 11f, box.X + 11.5f, box.Y + 4.5f);
+                }
+            }
+            using (var b = new SolidBrush(ForeColor))
+                g.DrawString(Text, Font, b, new PointF(22, 2));
+        }
+    }
+
+    /// <summary>发现新版本时的弹窗：立即更新 / 稍后提醒 / 暂不更新 + 本版本不再提醒。</summary>
+    internal class UpdateForm : MiniForm
+    {
+        public bool WantsUpdate;
+        public bool Suppress;
+
+        Tick _chk;
+
+        public UpdateForm(UpdateInfo info, bool manual)
+            : base("发现新版本", 520, 380)
+        {
+            var lbl = new Label();
+            lbl.AutoSize = false;
+            lbl.Bounds = new Rectangle(20, 8, 480, 52);
+            lbl.Font = T.F(9.2f);
+            lbl.ForeColor = T.Sub;
+            lbl.Text = "当前版本 v" + Brand.Version + "，可更新至 v" + info.Version + "。\r\n" +
+                       (manual ? "更新完成后程序会自动重启，配置与版本库都会保留。"
+                               : "点「稍后提醒」下次启动会再说一次；勾选下面的选项可跳过这个版本。");
+            Body.Controls.Add(lbl);
+
+            var card = new Card();
+            card.Bounds = new Rectangle(20, 62, 480, 224);
+            card.Title = "更新内容";
+            card.Hint = "来自发布说明";
+            Body.Controls.Add(card);
+
+            var box = new TextBox();
+            box.Multiline = true;
+            box.ReadOnly = true;
+            box.ScrollBars = ScrollBars.Vertical;
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = Color.FromArgb(15, 18, 24);
+            box.ForeColor = T.Sub;
+            box.Font = new Font(T.MonoFont, 8.8f);
+            box.Bounds = new Rectangle(16, 56, 448, 156);
+            box.Text = string.IsNullOrEmpty(info.Notes) ? "（该版本没有提供说明）" : info.Notes;
+            card.Controls.Add(box);
+
+            _chk = new Tick();
+            _chk.Text = "本版本不再提醒";
+            _chk.BackColor = T.Bg;
+            _chk.Bounds = new Rectangle(22, 297, 200, 20);
+            Body.Controls.Add(_chk);
+
+            var btnNow = new Btn();
+            btnNow.Text = "立即更新";
+            btnNow.Kind = Btn.Style.Primary;
+            btnNow.Bounds = new Rectangle(250, 291, 108, 34);
+            btnNow.Click += delegate { WantsUpdate = true; Suppress = _chk.Checked; Finish(); };
+            Body.Controls.Add(btnNow);
+
+            var btnLater = new Btn();
+            btnLater.Text = "稍后提醒";
+            btnLater.Kind = Btn.Style.Soft;
+            btnLater.Bounds = new Rectangle(366, 291, 82, 34);
+            btnLater.Click += delegate { WantsUpdate = false; Suppress = _chk.Checked; Finish(); };
+            Body.Controls.Add(btnLater);
+
+            var btnSkip = new Btn();
+            btnSkip.Text = "暂不更新";
+            btnSkip.Kind = Btn.Style.Ghost;
+            btnSkip.Bounds = new Rectangle(456, 291, 48, 34);
+            btnSkip.Click += delegate { WantsUpdate = false; Suppress = _chk.Checked; Finish(); };
+            Body.Controls.Add(btnSkip);
+
+            AcceptButton = null;
+        }
+
+        void Finish()
+        {
+            DialogResult = WantsUpdate ? DialogResult.OK : DialogResult.Cancel;
+            Close();
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            // 目标窗口比按钮更宽，最后那个按钮实际放不下，改成三按钮并排紧凑布局
+            Relayout();
+        }
+
+        void Relayout()
+        {
+            int w = ClientSize.Width;
+            var btns = new List<Control>();
+            foreach (Control c in Body.Controls)
+                if (c is Btn) btns.Add(c);
+            int total = 108 + 8 + 82 + 8 + 74;
+            int x = w - 20 - total;
+            btns[0].Bounds = new Rectangle(x, 291, 108, 34);
+            btns[1].Bounds = new Rectangle(x + 116, 291, 82, 34);
+            btns[2].Bounds = new Rectangle(x + 206, 291, 74, 34);
+        }
+    }
+
+    /// <summary>下载进度窗口（无取消，避免半截文件；超时会自动失败）。</summary>
+    internal class DownloadForm : MiniForm
+    {
+        readonly Label _lbl;
+        long _got, _total;
+
+        public DownloadForm(string version)
+            : base("正在下载 v" + version, 460, 150)
+        {
+            _lbl = new Label();
+            _lbl.AutoSize = false;
+            _lbl.Bounds = new Rectangle(20, 26, 420, 22);
+            _lbl.Font = T.F(9f);
+            _lbl.ForeColor = T.Sub;
+            _lbl.Text = "准备中…";
+            Body.Controls.Add(_lbl);
+        }
+
+        public void SetProgress(long got, long total)
+        {
+            try
+            {
+                lock (this)
+                {
+                    _got = got;
+                    _total = total;
+                }
+                if (IsHandleCreated && !IsDisposed)
+                    BeginInvoke((MethodInvoker)delegate { Invalidate(); UpdateLabel(); });
+            }
+            catch (Exception) { }
+        }
+
+        void UpdateLabel()
+        {
+            string t = TransferItem.Fmt(_got);
+            string s = _total > 0 ? (t + " / " + TransferItem.Fmt(_total)) : t;
+            _lbl.Text = "已下载 " + s;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var track = new Rectangle(20, 60, 420, 8);
+            using (var path = T.Round(track, 4)) using (var b = new SolidBrush(T.Card2)) g.FillPath(b, path);
+            double p = 0;
+            lock (this) p = _total > 0 ? Math.Min(1.0, (double)_got / _total) : 0;
+            if (p > 0.01)
+            {
+                var fill = new Rectangle(20, 60, Math.Max(4, (int)(420 * p)), 8);
+                using (var path = T.Round(fill, 4)) using (var b = new SolidBrush(T.Accent)) g.FillPath(b, path);
+            }
+            using (var b = new SolidBrush(T.Dim))
+                g.DrawString("下载完成后会自动校验 SHA-256，再替换程序并重启。", T.F(8.2f), b, new PointF(20, 76));
+        }
+    }
+
+    /// <summary>历史版本（可回退）窗口。</summary>
+    internal class VersionsForm : MiniForm
+    {
+        ListView _lv;
+        List<VersionEntry> _items = new List<VersionEntry>();
+        Label _hint;
+        Label _empty;
+
+        public VersionsForm()
+            : base("历史版本", 640, 420)
+        {
+            _hint = new Label();
+            _hint.AutoSize = false;
+            _hint.Bounds = new Rectangle(20, 6, 600, 36);
+            _hint.Font = T.F(8.8f);
+            _hint.ForeColor = T.Dim;
+            _hint.Text = "每次更新前都会自动把旧版本存进版本库（默认保留最近 " + VersionStore.Keep +
+                         " 个）。回退会用选中的版本替换当前程序并重启，配置与虚拟网卡设置不受影响。";
+            Body.Controls.Add(_hint);
+
+            _lv = new ListView();
+            _lv.Bounds = new Rectangle(20, 48, 600, 264);
+            _lv.View = View.Details;
+            _lv.FullRowSelect = true;
+            _lv.MultiSelect = false;
+            _lv.HideSelection = false;
+            _lv.BorderStyle = BorderStyle.None;
+            _lv.BackColor = T.Card;
+            _lv.ForeColor = T.Text;
+            _lv.Font = T.F(8.8f);
+            _lv.OwnerDraw = true;
+            _lv.Columns.Add("版本", 150);
+            _lv.Columns.Add("保存时间", 150);
+            _lv.Columns.Add("来源", 150);
+            _lv.Columns.Add("大小", 100);
+            _lv.Columns.Add("", 50);
+            _lv.DrawColumnHeader += delegate (object s, DrawListViewColumnHeaderEventArgs e)
+            {
+                using (var b = new SolidBrush(T.Card2)) e.Graphics.FillRectangle(b, e.Bounds);
+                using (var b = new SolidBrush(T.Sub)) e.Graphics.DrawString(e.Header.Text, T.F(8.6f), b, e.Bounds.X + 8, e.Bounds.Y + 6);
+                using (var p = new Pen(T.Line)) e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+            };
+            _lv.DrawItem += delegate (object s, DrawListViewItemEventArgs e) { e.DrawDefault = false; };
+            _lv.DrawSubItem += delegate (object s, DrawListViewSubItemEventArgs e)
+            {
+                var e0 = e.Item.Tag as VersionEntry;
+                Color bg = e.Item.Selected ? Color.FromArgb(46, 94, 138, 255) : (e.ItemIndex % 2 == 0 ? T.Card : Color.FromArgb(24, 28, 37));
+                using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
+                bool cur = e0 != null && e0.Version == Brand.Version;
+                Color fg = e.ColumnIndex == 0 ? (cur ? T.Ok : T.Text) : T.Sub;
+                using (var b = new SolidBrush(fg)) e.Graphics.DrawString(e.SubItem.Text, T.F(8.8f), b, e.Bounds.X + 8, e.Bounds.Y + 6);
+            };
+            Body.Controls.Add(_lv);
+            Body.Paint += delegate (object s2, PaintEventArgs e2)
+            {
+                if (_items != null && _items.Count > 0) return;
+                var g = e2.Graphics;
+                using (var b1 = new SolidBrush(T.Card))
+                    g.FillRectangle(b1, new Rectangle(20, 30, 600, 264));
+                using (var b2 = new SolidBrush(T.Dim))
+                {
+                    g.DrawString("还没有历史版本。", T.F(9.4f), b2, new PointF(36, 106));
+                    g.DrawString("升级一次之后，旧版本会自动出现在这里，可随时回退。", T.F(8.8f), b2, new PointF(36, 132));
+                }
+            };
+
+            _empty = new Label();
+            _empty.AutoSize = false;
+            _empty.Bounds = new Rectangle(32, 96, 560, 40);
+            _empty.Font = T.F(8.8f);
+            _empty.ForeColor = T.Dim;
+            _empty.BackColor = T.Card;
+            _empty.Text = "还没有历史版本。\r\n升级一次之后，旧版本会自动出现在这里，可随时回退。";
+
+
+            var btnBack = new Btn();
+            btnBack.Text = "回退到此版本";
+            btnBack.Kind = Btn.Style.Primary;
+            btnBack.Bounds = new Rectangle(20, 324, 132, 34);
+            btnBack.Click += delegate { Rollback(); };
+            Body.Controls.Add(btnBack);
+
+            var btnOpen = new Btn();
+            btnOpen.Text = "打开版本目录";
+            btnOpen.Kind = Btn.Style.Soft;
+            btnOpen.Bounds = new Rectangle(160, 324, 116, 34);
+            btnOpen.Click += delegate
+            {
+                try { Process.Start("explorer.exe", "\"" + Paths.VersionsDir() + "\""); } catch (Exception) { }
+            };
+            Body.Controls.Add(btnOpen);
+
+            var btnRefresh = new Btn();
+            btnRefresh.Text = "刷新";
+            btnRefresh.Kind = Btn.Style.Ghost;
+            btnRefresh.Bounds = new Rectangle(284, 324, 62, 34);
+            btnRefresh.Click += delegate { Reload(); };
+            Body.Controls.Add(btnRefresh);
+
+            var btnClose = new Btn();
+            btnClose.Text = "关闭";
+            btnClose.Kind = Btn.Style.Ghost;
+            btnClose.Bounds = new Rectangle(548, 324, 72, 34);
+            btnClose.Click += delegate { Close(); };
+            Body.Controls.Add(btnClose);
+
+            Reload();
+        }
+
+        void Reload()
+        {
+            _items = VersionStore.List();
+            _lv.Items.Clear();
+            foreach (var e in _items)
+            {
+                var it = new ListViewItem(e.Version);
+                it.SubItems.Add(e.InstalledAt);
+                it.SubItems.Add(e.Source);
+                it.SubItems.Add(e.SizeText);
+                it.Tag = e;
+                _lv.Items.Add(it);
+            }
+            _lv.Visible = _items.Count > 0;
+            Body.Invalidate();
+        }
+
+        void Rollback()
+        {
+            if (_lv.SelectedItems.Count == 0) return;
+            var e = _lv.SelectedItems[0].Tag as VersionEntry;
+            if (e == null) return;
+            if (e.Version == Brand.Version)
+            {
+                MessageBox.Show(this, "这就是当前正在运行的版本。", "历史版本");
+                return;
+            }
+            if (MessageBox.Show(this, "确定回退到 v" + e.Version + " 吗？\r\n程序会关闭并用该版本重新启动。",
+                    "回退版本", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+
+            string err;
+            if (!VersionStore.Activate(e.Version, out err))
+                MessageBox.Show(this, "回退失败：" + err, "历史版本");
+        }
+    }
+}

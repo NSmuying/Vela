@@ -1511,23 +1511,30 @@ namespace Vela
             btnRepo.Click += delegate { OpenUrl(Brand.RepoUrl); };
             c.Controls.Add(btnRepo);
 
-            var btnRel = new Btn { Text = "下载新版本", Kind = Btn.Style.Ghost, Bounds = new Rectangle(150, 150, 106, 32), Font = T.F(8.6f) };
+            var btnRel = new Btn { Text = "下载新版本", Kind = Btn.Style.Ghost, Bounds = new Rectangle(150, 150, 96, 32), Font = T.F(8.6f) };
             btnRel.Click += delegate { OpenUrl(Brand.ReleasesUrl); };
             c.Controls.Add(btnRel);
 
-            var btnIss = new Btn { Text = "问题反馈", Kind = Btn.Style.Ghost, Bounds = new Rectangle(264, 150, 90, 32), Font = T.F(8.6f) };
+            var btnIss = new Btn { Text = "问题反馈", Kind = Btn.Style.Ghost, Bounds = new Rectangle(254, 150, 80, 32), Font = T.F(8.6f) };
             btnIss.Click += delegate { OpenUrl(Brand.IssuesUrl); };
             c.Controls.Add(btnIss);
 
-            var btnDocs = new Btn { Text = "打开说明文档", Kind = Btn.Style.Ghost, Bounds = new Rectangle(362, 150, 110, 32), Font = T.F(8.6f) };
+            var btnVer = new Btn { Text = "历史版本", Kind = Btn.Style.Ghost, Bounds = new Rectangle(342, 150, 80, 32), Font = T.F(8.6f) };
+            btnVer.Click += delegate
+            {
+                using (var f = new VersionsForm()) f.ShowDialog(this);
+            };
+            c.Controls.Add(btnVer);
+
+            var btnDocs = new Btn { Text = "打开说明文档", Kind = Btn.Style.Ghost, Bounds = new Rectangle(430, 150, 104, 32), Font = T.F(8.6f) };
             btnDocs.Click += delegate { OpenDocs(); };
             c.Controls.Add(btnDocs);
 
-            var btnUpd = new Btn { Text = "检查更新", Kind = Btn.Style.Ghost, Bounds = new Rectangle(480, 150, 88, 32), Font = T.F(8.6f) };
+            var btnUpd = new Btn { Text = "检查更新", Kind = Btn.Style.Ghost, Bounds = new Rectangle(542, 150, 80, 32), Font = T.F(8.6f) };
             btnUpd.Click += delegate { CheckUpdate(true); };
             c.Controls.Add(btnUpd);
 
-            var btnReport = new Btn { Text = "上报日志到作者", Kind = Btn.Style.Soft, Bounds = new Rectangle(576, 150, 130, 32), Font = T.F(8.4f) };
+            var btnReport = new Btn { Text = "上报日志到作者", Kind = Btn.Style.Soft, Bounds = new Rectangle(630, 150, 112, 32), Font = T.F(8.4f) };
             btnReport.Click += delegate { DoReport(); };
             c.Controls.Add(btnReport);
 
@@ -1552,12 +1559,13 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.0.0 正式版" };
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.0.1" };
             host.Controls.Add(c2);
 
             var notes = new[]
             {
-                "1.0.0   首个正式版：虚拟局域网组网、文件互传（队列/续传/限速）、自检、上报、自动更新",
+                "1.0.1   更新弹窗（稍后提醒 / 本版本不再提醒）、历史版本留存与一键回退、长时间运行稳健性修复",
+                "1.0.0   首个正式版：虚拟网局域网组网、文件互传（队列/续传/限速）、自检、上报、自动更新",
                 "0.9.0   界面重构：左侧导航、卡片式布局、状态栏、日志筛选、悬停反馈",
                 "0.8.0   协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫",
                 "0.7.0   首个可用版本：五步连接验证、服务端中转、跨平台服务端"
@@ -2112,6 +2120,8 @@ namespace Vela
                         {
                             _lblNewVer.Text = "有新版本 v" + info.Version;
                             _lblUpdateBanner.Text = "发现新版本 v" + info.Version + "，点这里查看并更新（当前 v" + Brand.Version + "）";
+                            if (ClientPrefs.IsSkipped(info.Version)) return;   // 用户勾过“本版本不再提醒”
+                            PromptUpdate(info, false);
                         });
                     }
                 }
@@ -2142,31 +2152,46 @@ namespace Vela
                     }
                     if (!Updater.Newer(info.Version, Brand.Version))
                     {
-                        if (manual) MessageBox.Show(this, "已经是最新版本 v" + Brand.Version + "。", "检查更新");
+                        if (manual)
+                        {
+                            string skipped = ClientPrefs.Get("skipupdate", "");
+                            string tail = skipped.Length > 0 ? "\n\n（已设置跳过 v" + skipped + " 的提醒，可在「历史版本」窗口里恢复）" : "";
+                            MessageBox.Show(this, "已经是最新版本 v" + Brand.Version + "。" + tail, "检查更新");
+                        }
                         return;
                     }
-                    DoUpdate(info);
+                    PromptUpdate(info, manual);
                 });
             });
             t.IsBackground = true;
             t.Start();
         }
 
+        void PromptUpdate(UpdateInfo info, bool manual)
+        {
+            using (var f = new UpdateForm(info, manual))
+            {
+                f.ShowDialog(this);
+                if (f.Suppress) ClientPrefs.Skip(info.Version);
+                if (f.WantsUpdate) DoUpdate(info);
+            }
+        }
+
         void DoUpdate(UpdateInfo info)
         {
-            var msg = "发现新版本 v" + info.Version + "（当前 v" + Brand.Version + "）\n\n" + info.Notes +
-                      "\n\n现在下载并更新？更新完成后程序会自动重启。";
-            if (MessageBox.Show(this, msg, "更新", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
-
             _btnUpdate.Text = "下载中";
             _btnUpdate.Enabled = false;
+            var prog = new DownloadForm(info.Version);
+            prog.Show(this);
             var t = new Thread(delegate ()
             {
-                string dest = Path.Combine(Path.GetTempPath(), "Vela-" + info.Version + ".exe");
+                string dest = Path.Combine(Paths.UpdateDir(), "Vela-" + info.Version + ".exe");
                 string err;
-                bool ok = Updater.Download(info.Url, dest, info.Sha256, out err);
+                bool ok = Updater.Download(info.Url, dest, info.Sha256,
+                    delegate (long got, long total) { prog.SetProgress(got, total); }, out err);
                 Safe(delegate
                 {
+                    try { prog.Close(); } catch (Exception) { }
                     if (!ok)
                     {
                         _btnUpdate.Text = "检查更新";
@@ -2174,7 +2199,12 @@ namespace Vela
                         MessageBox.Show(this, "下载失败：" + err, "更新");
                         return;
                     }
-                    Updater.ApplyAndRestart(Updater.CurExe(), dest);
+                    if (!Updater.ApplyAndRestart(dest, info.Version, out err))
+                    {
+                        _btnUpdate.Text = "检查更新";
+                        _btnUpdate.Enabled = true;
+                        MessageBox.Show(this, "更新未完成：" + err + "\n程序会继续使用当前版本。", "更新");
+                    }
                 });
             });
             t.IsBackground = true;
@@ -2234,6 +2264,7 @@ namespace Vela
             {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                ExeSwap.Cleanup();                 // 清掉上次更新残留的 .old / .new
                 Application.Run(new MainForm());
             }
             catch (Exception e)

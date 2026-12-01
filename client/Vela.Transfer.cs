@@ -97,6 +97,17 @@ namespace Vela
         public event Action Changed;
         public event Action<string, string> LogLine;
 
+        /// <summary>剩余时间（秒）。除零、负数、溢出一律收敛到 0~86400。</summary>
+        internal static int EtaSeconds(long remain, double speed)
+        {
+            if (remain <= 0) return 0;
+            if (speed < 1.0) return 0;                    // 速度过低时不显示倒计时，避免除以 0 或得到天文数字
+            double sec = remain / speed;
+            if (double.IsNaN(sec) || double.IsInfinity(sec)) return 0;
+            if (sec > 86400.0) return 86400;
+            return (int)sec;
+        }
+
         public string SaveDir;
         public string IpPrefix = "";
         public int Port = DefaultPort;
@@ -406,7 +417,7 @@ namespace Vela
                             double total = (DateTime.Now - it.Start).TotalSeconds;
                             it.AvgSpeed = total > 0.2 ? (it.Done - it.Offset) / total : inst;
                             if (it.Speed > 1 && it.Size > it.Done)
-                                it.Eta = (int)Math.Min(86400, (it.Size - it.Done) / it.Speed);
+                                it.Eta = EtaSeconds(it.Size - it.Done, it.Speed);
                             it.LastBytes = it.Done;
                             it.LastTick = DateTime.Now;
                             Changed2();
@@ -578,7 +589,7 @@ namespace Vela
                             double total = (DateTime.Now - it.Start).TotalSeconds;
                             it.AvgSpeed = total > 0.2 ? (it.Done - it.Offset) / total : it.Speed;
                             if (it.Speed > 1 && it.Size > it.Done)
-                                it.Eta = (int)Math.Min(86400, (it.Size - it.Done) / it.Speed);
+                                it.Eta = EtaSeconds(it.Size - it.Done, it.Speed);
                             it.LastBytes = it.Done;
                             it.LastTick = DateTime.Now;
                             Changed2();

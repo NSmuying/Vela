@@ -19,6 +19,8 @@ namespace Vela
     /// <summary>检查更新 / 下载 / 自我替换。全部同步执行，调用方放到后台线程里跑。</summary>
     public static class Updater
     {
+        const int TimeoutMs = 15000;
+
         static void EnsureTls()
         {
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }   // TLS 1.2
@@ -26,13 +28,28 @@ namespace Vela
             try { ServicePointManager.Expect100Continue = false; } catch (Exception) { }
         }
 
-        public static UpdateInfo Check(string url)
+        static HttpWebRequest Request(string url)
         {
             EnsureTls();
-            var wc = new WebClient();
-            wc.Headers.Add("User-Agent", "Vela/" + Brand.Version);
-            wc.Encoding = Encoding.UTF8;
-            string json = wc.DownloadString(url);
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Timeout = TimeoutMs;                 // 连不上不会无限等
+            req.ReadWriteTimeout = TimeoutMs;
+            req.AllowAutoRedirect = true;
+            req.UserAgent = "Vela/" + Brand.Version;
+            return req;
+        }
+
+        static string GetString(string url)
+        {
+            var req = Request(url);
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                return sr.ReadToEnd();
+        }
+
+        public static UpdateInfo Check(string url)
+        {
+            string json = GetString(url);
             var info = new UpdateInfo();
             info.Version = Grab(json, "version");
             info.Url = Grab(json, "url");
@@ -49,8 +66,12 @@ namespace Vela
         }
 
         /// <summary>返回 a 是否比 b 新（按 x.y.z 数字比较）。</summary>
-        public static bool Newer(string a, string b)
+        public static bool Newer(string a, string b) { return Compare(a, b) > 0; }
+
+        public static int Compare(string a, string b)
         {
+            if (a == null) a = "";
+            if (b == null) b = "";
             var pa = a.Split('.');
             var pb = b.Split('.');
             int n = Math.Max(pa.Length, pb.Length);
@@ -58,9 +79,9 @@ namespace Vela
             {
                 int x = i < pa.Length ? ToInt(pa[i]) : 0;
                 int y = i < pb.Length ? ToInt(pb[i]) : 0;
-                if (x != y) return x > y;
+                if (x != y) return x > y ? 1 : -1;
             }
-            return false;
+            return 0;
         }
 
         static int ToInt(string s)
@@ -70,21 +91,37 @@ namespace Vela
             return m.Success && int.TryParse(m.Value, out v) ? v : 0;
         }
 
-        public static bool Download(string url, string dest, string sha256, out string err)
+        /// <summary>下载并校验 SHA-256。progress(已下载, 总大小) 可为 null。</summary>
+        public static bool Download(string url, string dest, string sha256, Action<long, long> progress, out string err)
         {
             err = null;
             try
             {
-                EnsureTls();
-                var wc = new WebClient();
-                wc.Headers.Add("User-Agent", "Vela/" + Brand.Version);
-                wc.DownloadFile(url, dest);
+                var req = Request(url);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var src = resp.GetResponseStream())
+                using (var fs = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    long total = resp.ContentLength;
+                    long got = 0;
+                    var buf = new byte[64 * 1024];
+                    var sw = Stopwatch.StartNew();
+                    while (true)
+                    {
+                        if (sw.ElapsedMilliseconds > 10 * 60 * 1000) throw new Exception("下载超时");
+                        int n = src.Read(buf, 0, buf.Length);
+                        if (n <= 0) break;
+                        fs.Write(buf, 0, n);
+                        got += n;
+                        if (progress != null) progress(got, total);
+                    }
+                }
                 if (!string.IsNullOrEmpty(sha256))
                 {
-                    string got = Sha256(dest);
-                    if (!string.Equals(got, sha256, StringComparison.OrdinalIgnoreCase))
+                    string gotSha = Sha256(dest);
+                    if (!string.Equals(gotSha, sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        err = "下载的文件校验不通过（可能被篡改），已删除";
+                        err = "下载的文件校验不通过（可能被篡改或下载不完整），已删除";
                         try { File.Delete(dest); } catch (Exception) { }
                         return false;
                     }
@@ -94,6 +131,7 @@ namespace Vela
             catch (Exception e)
             {
                 err = e.Message;
+                try { if (File.Exists(dest)) File.Delete(dest); } catch (Exception) { }
                 return false;
             }
         }
@@ -110,31 +148,17 @@ namespace Vela
             }
         }
 
-        /// <summary>写一个自删批处理：等本进程退出→替换 exe→重新启动。</summary>
-        public static void ApplyAndRestart(string curExe, string newExe)
+        /// <summary>
+        /// 更新并重启：先把当前版本存进版本库（可回退），再把新版本收进版本库，
+        /// 最后用改名的方式替换 exe。全程无批处理、无无限重试。
+        /// </summary>
+        public static bool ApplyAndRestart(string newExe, string newVersion, out string err)
         {
-            string bat = Path.Combine(Path.GetTempPath(), "vela-update.bat");
-            var sb = new StringBuilder();
-            sb.AppendLine("@echo off");
-            sb.AppendLine("chcp 65001 >nul 2>&1");
-            sb.AppendLine("set \"SRC=" + newExe + "\"");
-            sb.AppendLine("set \"DST=" + curExe + "\"");
-            sb.AppendLine(":retry");
-            sb.AppendLine("timeout /t 1 /nobreak >nul 2>&1");
-            sb.AppendLine("copy /y \"%SRC%\" \"%DST%\" >nul 2>&1");
-            sb.AppendLine("if errorlevel 1 goto retry");
-            sb.AppendLine("start \"\" \"%DST%\"");
-            sb.AppendLine("del \"%SRC%\" >nul 2>&1");
-            sb.AppendLine("(goto) 2>nul & del \"%~f0\"");
-            File.WriteAllText(bat, sb.ToString(), Encoding.ASCII);
-
-            var psi = new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"");
-            psi.CreateNoWindow = true;
-            psi.UseShellExecute = false;
-            psi.WindowStyle = ProcessWindowStyle.Hidden;
-            Process.Start(psi);
-            Thread.Sleep(300);
-            Environment.Exit(0);
+            err = null;
+            string ignored;
+            VersionStore.BackupCurrent(out ignored);                       // 旧版本留底
+            VersionStore.Import(newExe, newVersion, "从更新下载", out ignored);
+            return ExeSwap.ReplaceAndRestart(newExe, out err);
         }
 
         public static string CurExe()

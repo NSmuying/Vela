@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.0.0";
+        public const string Ver = "1.0.1";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -202,6 +202,8 @@ namespace Vela
 
         public static Pkt Parse(byte[] b, int len)
         {
+            if (b == null) return null;
+            if (len > b.Length) len = b.Length;          // 防御：长度来自 UDP 回调，理论上不会越界
             if (len < K.HdrLen) return null;
             for (int i = 0; i < 4; i++) if (b[i] != K.Magic[i]) return null;
             if (b[4] != K.Proto) return null;
@@ -226,6 +228,8 @@ namespace Vela
         public static byte[] Build(byte type, byte[] src, byte[] dst, uint seq, byte[] payload, byte flags)
         {
             if (payload == null) payload = new byte[0];
+            if (payload.Length > 0xFFFF)
+                throw new ArgumentException("payload too large: " + payload.Length);
             var b = new byte[K.HdrLen + payload.Length];
             Buffer.BlockCopy(K.Magic, 0, b, 0, 4);
             b[4] = K.Proto;
@@ -425,19 +429,13 @@ namespace Vela
         public IPEndPoint Ep;          // 服务器看到的对方公网地址
         public DateTime LastAck = DateTime.MinValue;
         public DateTime RelayUntil = DateTime.MinValue;
-        public int Sent, Acked;
+        public long Sent, Acked;               // 用 long，长时间运行不会溢出
         public double Rtt = -1;
-        public uint MaxSeq;
         public DateTime ProbeAt = DateTime.MinValue;
-            public int ProbeGap = 3;
+        public int ProbeGap = 3;
 
         public bool Direct { get { return (DateTime.UtcNow - LastAck).TotalSeconds < 8; } }
         public double Loss { get { return Sent < 4 ? 0 : 1.0 - (double)Acked / Sent; } }
-        public void Window(ushort seq)
-        {
-            // 极简重放窗口：只接受更大的序号（游戏流量的乱序容忍由上层重传保证）
-            if (seq > MaxSeq) MaxSeq = seq;
-        }
     }
 
     class Window
@@ -447,6 +445,14 @@ namespace Vela
         public bool Accept(uint seq)
         {
             long s = seq;
+            // 序号是 uint，跑满 2^32 会回绕；此时 s 会远小于 _max，必须重置窗口，
+            // 否则后续所有包都会被当成“太旧”而永久丢弃。
+            if (_max > 0x7FFFFFFFL && s < (_max - 0x7FFFFFFFL))
+            {
+                _max = s;
+                _bits = 1;
+                return true;
+            }
             if (s > _max)
             {
                 long shift = s - _max;
