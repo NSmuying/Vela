@@ -591,6 +591,7 @@ namespace Vela
         FlowLayoutPanel _winGroup, _logTools;
         NotifyIcon _tray;
         bool _reallyExit;
+        bool _edgeFilterAdded;
 
         // 页面主卡片（用于自适应重排）
         Card _cNic, _cAdmin, _cDrv, _cGuide, _cFaq;
@@ -1093,23 +1094,65 @@ namespace Vela
                 if (OnDropFilesMessage(m.WParam)) { m.Result = IntPtr.Zero; return; }
             }
 
-            if (m.Msg != 0x0084 || _maxed) return;
+            if (m.Msg != 0x0084) return;
+            int hit = HitTestScreen(ScreenPoint(m.LParam));
+            if (hit != 0) m.Result = (IntPtr)hit;
+        }
 
-            int lp = m.LParam.ToInt32();
-            var screen = new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+        internal static Point ScreenPoint(IntPtr lParam)
+        {
+            int lp = lParam.ToInt32();
+            return new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+        }
+
+        // 0 = 不在边缘；其余返回 WM_NCHITTEST 的 HT 代码
+        internal int HitTestScreen(Point screen)
+        {
+            if (_maxed || WindowState == FormWindowState.Maximized) return 0;
+            if (!IsHandleCreated || IsDisposed) return 0;
+
             var p = PointToClient(screen);
+            int cw = ClientSize.Width, ch = ClientSize.Height;
             const int G = 6;
-            bool left = p.X <= G, right = p.X >= ClientSize.Width - G;
-            bool top = p.Y <= G, bottom = p.Y >= ClientSize.Height - G;
 
-            if (top && left) m.Result = (IntPtr)13;
-            else if (top && right) m.Result = (IntPtr)14;
-            else if (bottom && left) m.Result = (IntPtr)16;
-            else if (bottom && right) m.Result = (IntPtr)17;
-            else if (left) m.Result = (IntPtr)10;
-            else if (right) m.Result = (IntPtr)11;
-            else if (top) m.Result = (IntPtr)12;
-            else if (bottom) m.Result = (IntPtr)15;
+            bool left = p.X >= 0 && p.X <= G;
+            bool right = p.X >= cw - G - 1 && p.X < cw;
+            bool top = p.Y >= 0 && p.Y <= G;
+            bool bottom = p.Y >= ch - G - 1 && p.Y < ch;
+
+            if (!(left || right || top || bottom)) return 0;
+
+            if (top && left) return 13;
+            if (top && right) return 14;
+            if (bottom && left) return 16;
+            if (bottom && right) return 17;
+            if (left) return 10;
+            if (right) return 11;
+            if (top) return 12;
+            return 15;
+        }
+
+        // 子控件铺满窗口时，鼠标落在子控件上就收不到窗体的 WM_NCHITTEST，
+        // 于是左右上下与四角都拉不动。这里用消息过滤器在控件层补上边缘判定。
+        sealed class EdgeFilter : IMessageFilter
+        {
+            readonly MainForm _f;
+            public EdgeFilter(MainForm f) { _f = f; }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg != 0x0084) return false;
+                if (_f == null || _f.IsDisposed || !_f.IsHandleCreated) return false;
+
+                Control c = Control.FromHandle(m.HWnd);
+                if (c == null || c.TopLevelControl != _f) return false;
+
+                int hit = _f.HitTestScreen(MainForm.ScreenPoint(m.LParam));
+                if (hit == 0) return false;
+
+                m.Result = (IntPtr)hit;
+                return true;
+            }
         }
 
         // ------------------------------------------------------------ 窗口拖动
@@ -1139,6 +1182,12 @@ namespace Vela
                 DragAcceptFiles(Handle, true);
             }
             catch (Exception) { }
+
+            if (!_edgeFilterAdded)
+            {
+                _edgeFilterAdded = true;
+                Application.AddMessageFilter(new EdgeFilter(this));
+            }
         }
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
 
@@ -2300,12 +2349,13 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.1.0" };
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.1.1" };
             _cAboutBottom = c2;
             host.Controls.Add(c2);
 
             var notes = new[]
             {
+                "1.1.1   修复窗口上 / 下 / 左边缘与四角无法拖动缩放的问题",
                 "1.1.0   深浅色主题、按钮按下反馈与弹性、加载转圈、Windows 风格标题栏、圆角贴合背景",
                     "1.0.2   界面按区块自适应，支持拖动边框调整大小、最大化，修复高缩放比例下文字重叠",
                     "1.0.1   更新弹窗（稍后提醒 / 本版本不再提醒）、历史版本留存与一键回退、长时间运行稳健性修复",

@@ -30,4 +30,13 @@ $a = @("/nologo", "/target:exe", "/optimize+", "/codepage:65001", "/main:Vela.Ro
 $res = & $csc @a 2>&1
 if ($LASTEXITCODE -ne 0) { $res | Write-Host; throw "robust_selftest build failed" }
 Write-Host "  robust_selftest.exe  OK"
+
+Write-Host "--- building hit_test ---"
+$out2 = Join-Path $client "hit_test.exe"
+$b = @("/nologo", "/target:exe", "/optimize+", "/codepage:65001", "/main:Vela.HitTest",
+       "/out:$out2", $ref) + $src + @((Join-Path $here "hit_test.cs"))
+$res2 = & $csc @b 2>&1
+if ($LASTEXITCODE -ne 0) { $res2 | Write-Host; throw "hit_test build failed" }
+Write-Host "  hit_test.exe  OK"
+
 Write-Host "OK"

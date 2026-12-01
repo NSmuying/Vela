@@ -1,4 +1,4 @@
-# Vela client build script (Windows PowerShell 5.1 compatible)
+﻿# Vela client build script (Windows PowerShell 5.1 compatible)
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -37,6 +37,7 @@ if ($stale) { Remove-Item (Join-Path $here 'Vela.exe.old') -Force -ErrorAction S
 Write-Host '--- building tests ---'
 & $csc /nologo /target:exe /optimize+ /codepage:65001 "/out:link_selftest.exe" '/reference:System.dll,System.Core.dll' 'Vela.Core.cs' 'test\link_selftest.cs'
 & $csc /nologo /target:exe /optimize+ /codepage:65001 "/out:interop2.exe" '/reference:System.dll,System.Core.dll' 'Vela.Core.cs' 'test\interop2.cs'
+& $csc /nologo /target:exe /optimize+ /codepage:65001 /main:Vela.HitTest "/out:hit_test.exe" $ref $src 'test\hit_test.cs'
 
 Get-Item 'Vela.exe', 'link_selftest.exe', 'interop2.exe' | Select-Object Name, Length | Format-Table -AutoSize
 Write-Host 'OK'
