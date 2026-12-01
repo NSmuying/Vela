@@ -130,7 +130,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # ---------- 3. 生成服务端包 ----------
 $workSrv = Join-Path $dist 'work-server'
 New-Item -ItemType Directory -Force $workSrv | Out-Null
-foreach ($f in @('vela_server.py', 'selftest.py', 'deploy.sh', 'get-server.sh', 'install-windows.ps1', 'groups.conf.example')) {
+foreach ($f in @('vela_server.py', 'selftest.py', 'manage-groups.py', 'deploy.sh', 'get-server.sh', 'install-windows.ps1', 'groups.conf.example')) {
     Copy-Item (Join-Path $server $f) (Join-Path $workSrv $f) -Force
 }
 New-Item -ItemType Directory -Force (Join-Path $workSrv 'docs') | Out-Null
@@ -144,6 +144,13 @@ Vela 服务端 $srvVer — 部署说明
 一、Linux 部署（Ubuntu / Debian / CentOS / Rocky / AlmaLinux / 统信 / 麒麟）
     cd server
     sudo bash deploy.sh --port 9528 --group "组名:密码"
+
+  管理多个组（每个组是独立的虚拟网络，组间隔离）：
+     python3 /opt/vela/manage-groups.py list
+     python3 /opt/vela/manage-groups.py add "第二组:密码"
+     python3 /opt/vela/manage-groups.py set "第二组:新密码"
+     python3 /opt/vela/manage-groups.py remove 第二组
+     改完执行 systemctl restart vela 生效
 
   也可用一条命令直接从 Release 下载并安装（无需先手动上传）：
      curl -fsSL https://raw.githubusercontent.com/NSmuying/Vela/main/server/get-server.sh | sudo bash -s -- /opt/vela 9528 "组名:密码"

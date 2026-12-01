@@ -59,6 +59,7 @@ echo "== 2/6 安装文件到 $DIR =="
 mkdir -p "$DIR"
 SRC="$(dirname "$0")"
 cp -f "$SRC/vela_server.py" "$DIR/vela_server.py"
+cp -f "$SRC/manage-groups.py" "$DIR/manage-groups.py" 2>/dev/null || true
 if [ ! -f "$DIR/groups.conf" ]; then
   cp -f "$SRC/groups.conf.example" "$DIR/groups.conf" 2>/dev/null || true
   if [ ! -f "$DIR/groups.conf" ]; then
@@ -71,6 +72,12 @@ fi
 chmod 600 "$DIR/groups.conf"
 echo "组配置：$DIR/groups.conf"
 cat "$DIR/groups.conf"
+if ! grep -qvE '^[[:space:]]*(#|$)' "$DIR/groups.conf" 2>/dev/null; then
+  echo ""
+  echo "警告：配置里还没有任何组，客户端会全部被拒绝。添加一个组："
+  echo "  python3 $DIR/manage-groups.py add \"组名:密码\" && systemctl restart vela"
+  echo ""
+fi
 
 echo "== 3/6 自检（服务器逻辑 + 本机 UDP 绑定） =="
 python3 "$DIR/vela_server.py" --check || {
