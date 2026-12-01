@@ -744,6 +744,45 @@ namespace Vela
             LayoutAll();
         }
 
+        void HandleDroppedFiles(string[] files)
+        {
+            if (files == null || files.Length == 0) return;
+            if (_dropZone != null) { _dropZone.BorderColor = T.Line; _dropZone.Invalidate(); }
+            string peer = PickedPeer();
+            if (peer == null)
+            {
+                MessageBox.Show(this, "先在「收件人」里选一个成员（要大家都连上才会出现）。", "Vela",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            foreach (var f in files) SendOne(f, peer);
+        }
+
+        bool OnDropFilesMessage(IntPtr hDrop)
+        {
+            var list = new List<string>();
+            try
+            {
+                uint n = DragQueryFile(hDrop, 0xFFFFFFFFu, null, 0);
+                for (uint i = 0; i < n; i++)
+                {
+                    var sb = new StringBuilder(1024);
+                    if (DragQueryFile(hDrop, i, sb, (uint)sb.Capacity) > 0) list.Add(sb.ToString());
+                }
+                POINT pt;
+                DragQueryPoint(hDrop, out pt);
+                DragFinish(hDrop);
+                if (_dropZone != null)
+                {
+                    var screen = _dropZone.RectangleToScreen(_dropZone.ClientRectangle);
+                    if (!screen.Contains(new Point(pt.X, pt.Y))) return false;
+                }
+            }
+            catch (Exception) { }
+            HandleDroppedFiles(list.ToArray());
+            return true;
+        }
+
         void ApplyWindowRegion()
         {
             int r = (WindowState == FormWindowState.Maximized) ? 0 : 10;
@@ -975,6 +1014,12 @@ namespace Vela
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
+
+            if (m.Msg == 0x0233)
+            {
+                if (OnDropFilesMessage(m.WParam)) { m.Result = IntPtr.Zero; return; }
+            }
+
             if (m.Msg != 0x0084 || _maxed) return;
 
             int lp = m.LParam.ToInt32();
@@ -1000,6 +1045,14 @@ namespace Vela
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool ChangeWindowMessageFilterEx(IntPtr hWnd, uint msg, uint action, IntPtr p);
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct POINT { public int X; public int Y; }
+
+        [DllImport("shell32.dll")] static extern void DragAcceptFiles(IntPtr hWnd, bool fAccept);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint DragQueryFile(IntPtr hDrop, uint iFile, StringBuilder lpsz, uint cch);
+        [DllImport("shell32.dll")] static extern bool DragQueryPoint(IntPtr hDrop, out POINT pt);
+        [DllImport("shell32.dll")] static extern void DragFinish(IntPtr hDrop);
+
         const uint MSGFLT_ALLOW = 1;
 
         protected override void OnHandleCreated(EventArgs e)
@@ -1010,6 +1063,7 @@ namespace Vela
                 ChangeWindowMessageFilterEx(Handle, 0x0233u, MSGFLT_ALLOW, IntPtr.Zero);
                 ChangeWindowMessageFilterEx(Handle, 0x004Au, MSGFLT_ALLOW, IntPtr.Zero);
                 ChangeWindowMessageFilterEx(Handle, 0x0049u, MSGFLT_ALLOW, IntPtr.Zero);
+                DragAcceptFiles(Handle, true);
             }
             catch (Exception) { }
         }
@@ -1595,16 +1649,7 @@ namespace Vela
             {
                 _dropZone.BorderColor = T.Line;
                 _dropZone.Invalidate();
-                var files = e2.Data.GetData(DataFormats.FileDrop) as string[];
-                if (files == null || files.Length == 0) return;
-                string peer = PickedPeer();
-                if (peer == null)
-                {
-                    MessageBox.Show(this, "先在「收件人」里选一个成员（要大家都连上才会出现）。", "Vela",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-                foreach (var f in files) SendOne(f, peer);
+                HandleDroppedFiles(e2.Data.GetData(DataFormats.FileDrop) as string[]);
             };
             c.Controls.Add(_dropZone);
 
