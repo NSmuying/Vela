@@ -123,6 +123,16 @@ git ls-files | Select-String -Pattern "\.exe$|\.zip$|\.log$|\.cfg$"
 
 ---
 
+## 4.5 可选：配置代码签名
+
+签名可以消除用户首次运行时的 SmartScreen 提示。不配置也能正常发布（会跳过签名）。
+
+1. 准备 `.pfx` 证书，执行 `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx"))` 得到 Base64 文本；
+2. 仓库 `Settings → Secrets and variables → Actions → New repository secret`：
+   - `CODESIGN_PFX_BASE64`
+   - `CODESIGN_PFX_PASSWORD`
+3. 之后推 tag 时流水线自动签名并校验；`Vela.exe` 的属性页会显示发布者名称。
+
 ## 5. 发布新版本
 
 1. 修改三处版本号；

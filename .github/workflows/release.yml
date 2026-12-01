@@ -57,11 +57,25 @@ jobs:
           ./client/robust_selftest.exe
           if ($LASTEXITCODE -ne 0) { throw "robust_selftest failed" }
 
+      - name: Sign client (optional)
+        shell: pwsh
+        env:
+          CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CODESIGN_PFX_BASE64)) {
+            Write-Host "没有配置签名证书（secrets.CODESIGN_PFX_BASE64 为空），跳过签名。"
+            exit 0
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/sign.ps1 -Targets "client/Vela.exe" -Require
+
       - name: Package
         shell: pwsh
         run: |
           $ver = (Select-String -Path client/Vela.Brand.cs -Pattern 'Version\s*=\s*"([0-9.]+)"').Matches[0].Groups[1].Value
           powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1 -Version $ver -SkipBuild
+          $sig = Get-AuthenticodeSignature client/Vela.exe
+          Write-Host "Vela.exe signature: $($sig.Status)"
 
       - name: Release notes
         shell: pwsh
