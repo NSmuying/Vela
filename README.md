@@ -167,16 +167,56 @@ sudo python3 /opt/vela/vela_server.py --check --conf /opt/vela/groups.conf
 组名：组名        密码：密码
 ```
 
-#### A6. 日常运维
+#### A6. 启动、停止与日常运维
+
+**服务端是常驻后台服务，没有界面**：关掉 SSH、断开终端、关掉自己的电脑都不会让它停止；只有 `systemctl stop vela` 才会停。
 
 | 操作 | 命令 |
 |---|---|
-| 查看状态 | `systemctl status vela` |
-| 重启 | `sudo systemctl restart vela` |
-| 看实时日志 | `tail -f /opt/vela/vela.log` |
-| 加一个组 | `echo "新组名=新密码" \| sudo tee -a /opt/vela/groups.conf` 后重启服务 |
+| 启动 | `sudo systemctl start vela` |
+| 停止（临时） | `sudo systemctl stop vela` |
+| 重启（改配置后） | `sudo systemctl restart vela` |
+| 查看状态 | `systemctl status vela --no-pager` |
+| 开机自启：开 | `sudo systemctl enable vela` |
+| 开机自启：关 | `sudo systemctl disable vela` |
+| 关闭并取消自启 | `sudo systemctl stop vela && sudo systemctl disable vela` |
+| 恢复运行 | `sudo systemctl enable --now vela` |
+| 实时日志 | `tail -f /opt/vela/vela.log` |
+| 端口检查 | `ss -lunp \| grep 9528` |
+| 组列表 | `python3 /opt/vela/manage-groups.py list` |
+| 加一个组 | `python3 /opt/vela/manage-groups.py add "组名:密码"` 后 `sudo systemctl restart vela` |
+| 改组密码 | `python3 /opt/vela/manage-groups.py set "组名:新密码"` 后重启 |
+| 删组 | `python3 /opt/vela/manage-groups.py remove 组名`（该组的人立刻断开） |
 | 改端口 | 重跑 `deploy.sh --port 新端口`，并同步改安全组 |
-| 卸载 | `sudo bash deploy.sh --uninstall` |
+| 卸载服务（保留数据） | `sudo bash deploy.sh --uninstall` |
+| 连数据一起删 | `sudo rm -rf /opt/vela`（会删掉组密码与日志，先备份） |
+
+**三档“关闭”的区别**（按需要选一档）：
+
+| 目标 | 命令 | 重启机器后 | 组配置 / 日志 | 恢复方式 |
+|---|---|---|---|---|
+| 暂停一会儿 | `stop` | 会自动起来 | 保留 | `start` |
+| 彻底停用（推荐） | `stop` + `disable` | 不会起来 | 保留 | `enable --now` |
+| 卸载干净 | `deploy.sh --uninstall`（再手工 `rm -rf /opt/vela`） | 不会起来 | 会删掉 | 重新安装 |
+
+关闭后确认（四条都应是空 / disabled）：
+
+```bash
+systemctl is-enabled vela      # disabled
+systemctl is-active  vela      # inactive
+pgrep -af vela_server          # 无输出
+ss -lunp | grep 9528           # 无输出
+```
+
+Windows Server 对应命令：
+
+```powershell
+Get-Service VelaServer
+Start-Service VelaServer
+Stop-Service VelaServer
+Set-Service VelaServer -StartupType Disabled   # 取消开机自启
+Set-Service VelaServer -StartupType Automatic  # 恢复开机自启
+```
 
 ---
 
@@ -206,6 +246,9 @@ powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Unzip
 | **未安装** | 缺少虚拟网卡 | 关掉程序，双击 `tools\安装虚拟网卡.bat`，装完重新打开 |
 
 `安装虚拟网卡.bat` 会先检测，已安装则直接退出，**不会重复安装**。
+
+> **装完驱动必须重启电脑**，TAP 驱动不重启不会真正生效。
+> 重启后首页「虚拟网卡」应显示绿色 **已就绪**；如果连接时提示「打开 TAP 设备失败」，见下面 B8。
 
 #### B4. 填写四项参数
 
@@ -313,6 +356,34 @@ python3 manage-groups.py list --conf /opt/vela/groups.conf
 
 如果某一批人超过 32 人，把它拆成两个组（例如 `GroupB1` / `GroupB2`），客户端配置完全一样，只是组名不同。
 
+#### B8. 虚拟网卡打开失败（Win32 错误码对照）
+
+连接时「打开虚拟网卡」这一步变红，括号里是 Windows 错误码，对照下表处理：
+
+| 错误码 | 含义 | 处理 |
+|---|---|---|
+| **31** | 设备无法启动（驱动未加载 / 装了没重启 / 驱动损坏） | **先重启电脑**；仍报错则在设备管理器卸载该设备（勾选「删除驱动程序软件」）→ 重装 `driver\tap-windows-9.21.2.exe` → 再重启 |
+| 5 | 拒绝访问（不是管理员） | 右键 `Vela.exe` → 以管理员身份运行 |
+| 32 | 设备被其它程序占用 | 退出 EasyN2N / OpenVPN / 游戏加速器 / 其它 VPN 后重试 |
+| 2 | 找不到设备 | 网卡未安装或已被卸载，重新安装驱动 |
+| 1167 | 设备未连接（网卡被禁用） | 设备管理器里右键 → 启用设备 |
+
+排查命令（管理员 PowerShell）：
+
+```powershell
+Get-PnpDevice -Class Net | Where-Object { $_.FriendlyName -like '*TAP*' } |
+    Format-Table Status, FriendlyName, InstanceId -Auto
+```
+
+- `Status` 显示 `Error` → 驱动问题，按 31 的处理步骤重装；
+- 出现多块 TAP（EasyN2N、OpenVPN 各装过一块）→ 只留一块，其余右键禁用。
+
+强制重装驱动（`-Force` 会覆盖，不带参数时检测到已装就跳过）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\安装虚拟网卡.ps1 -Force
+```
+
 ---
 
 ### C. 三条最常遇到的坑
@@ -387,6 +458,32 @@ Vela/
 ├─ tools/                  打包与发布脚本
 └─ .github/workflows/      持续集成与发布流水线
 ```
+
+## 哪些文件不能提交到仓库
+
+本仓库是公开的。下面这些内容只留在本机或服务器上，`.gitignore` 已经覆盖，**不要用 `git add -f` 强行加入**：
+
+| 文件 | 里面有什么 | 泄露后果 |
+|---|---|---|
+| `client/vela.cfg` | 客户端记住的服务器地址、组名、密码、虚拟 IP | 相当于把服务器和密码公开 |
+| `client/servers.txt` | 服务器地址簿（可含备注、延迟） | 暴露你的服务器列表 |
+| `groups.conf`、`server/groups.conf`（服务器端 `/opt/vela/groups.conf`） | 所有组名与密码 | 任何人都能连进你的组网 |
+| `*.log` | 公网 IP、组名、成员虚拟 IP、连接时间 | 暴露拓扑与使用规律 |
+| `dist/`、`*.zip`、`*.exe`（`client/driver/*.exe` 除外） | 构建产物 | 体积大，且应由 Release 分发 |
+| `vela.prefs`、`versions/`、`update/` | 本机偏好、历史版本、下载缓存 | 含本机信息 |
+
+提交前自检（三条都应当**没有输出**）：
+
+```powershell
+git status --short
+git ls-files | Select-String -Pattern "vela\.cfg|servers\.txt|groups\.conf$|\.log$"
+git grep -n -I -E "你的真实服务器IP|你的真实组密码"
+```
+
+> README 与文档里的 `1.2.3.4:9528`、`组名:密码` 都是**占位示例**，不要照抄成真实值。
+> 图床/截图里也不要出现真实服务器地址与成员 IP。
+
+---
 
 ## 安全模型
 

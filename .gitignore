@@ -42,3 +42,10 @@ server/_*.txt
 # 本地连接配置与服务器地址簿（含服务器地址、组名、密码，绝不入库）
 vela.cfg
 servers.txt
+
+# ---- 绝不允许入库的服务器/组数据 ----
+vela-groups-*.conf
+*_sess_export/
+_sess_export/
+*.tar.gz
+*.tar
