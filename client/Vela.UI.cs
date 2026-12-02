@@ -3339,8 +3339,11 @@ namespace Vela
             t.Start();
         }
 
+        volatile bool _updChecking;
+
         void SetUpdBusy(bool busy)
         {
+            if (busy) { if (_updChecking) return; _updChecking = true; } else { _updChecking = false; }
             if (_btnAboutUpd == null) return;
             _btnAboutUpd.Busy = busy;
             _btnAboutUpd.Text = busy ? "检查中" : "检查更新";
@@ -3349,6 +3352,7 @@ namespace Vela
 
         void CheckUpdate(bool manual)
         {
+            if (_updChecking) return;      // 连点两次不重复发请求
             SetUpdBusy(true);
             var t = new Thread(delegate ()
             {
@@ -3358,6 +3362,9 @@ namespace Vela
                 catch (Exception ex) { err = ex.Message; }
                 Safe(delegate
                 {
+                  SetUpdBusy(false);      // 网络请求已结束，先收起「检查中」，再弹提示
+                  try
+                  {
                     
                     if (info == null)
                     {
@@ -3382,6 +3389,13 @@ namespace Vela
                         return;
                     }
                     PromptUpdate(info, manual);
+                  }
+                  finally
+                  {
+                      // 无论成功/失败/已是最新，都要把「检查中」收回来
+                      SetUpdBusy(false);
+                      if (_btnAboutUpd != null) _btnAboutUpd.Invalidate();
+                  }
                 });
             });
             t.IsBackground = true;
