@@ -3613,7 +3613,17 @@ namespace Vela
             t.Start();
         }
 
+        static bool _updPromptOpen;
+
         void PromptUpdate(UpdateInfo info, bool manual)
+        {
+            if (_updPromptOpen) return;          // 已有一个更新弹窗在等用户，其它检查直接放弃
+            _updPromptOpen = true;
+            try { ShowUpdatePrompt(info, manual); }
+            finally { _updPromptOpen = false; }
+        }
+
+        void ShowUpdatePrompt(UpdateInfo info, bool manual)
         {
             using (var f = new UpdateForm(info, manual))
             {

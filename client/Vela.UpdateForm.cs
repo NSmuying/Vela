@@ -29,7 +29,7 @@ namespace Vela
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterParent;
             BackColor = T.Bg;
-            Surface = T.Light ? Color.FromArgb(218, 225, 240) : Color.FromArgb(30, 38, 56);
+            Surface = T.Card;   // 和正文卡片同色，浅色下不再出现灰蓝色块
             ClientSize = new Size(w, h);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             DoubleBuffered = true;
@@ -172,8 +172,8 @@ namespace Vela
             box.ReadOnly = true;
             box.ScrollBars = ScrollBars.Vertical;
             box.BorderStyle = BorderStyle.None;
-            box.BackColor = Color.FromArgb(15, 18, 24);
-            box.ForeColor = T.Sub;
+            box.BackColor = T.Card2;
+            box.ForeColor = T.Text;
             box.Font = new Font(T.MonoFont, 8.8f);
             box.Bounds = new Rectangle(16, 56, 448, 156);
             box.Text = string.IsNullOrEmpty(info.Notes) ? "（该版本没有提供说明）" : info.Notes;
@@ -341,7 +341,7 @@ namespace Vela
             _lv.DrawSubItem += delegate (object s, DrawListViewSubItemEventArgs e)
             {
                 var e0 = e.Item.Tag as VersionEntry;
-                Color bg = e.Item.Selected ? Color.FromArgb(46, 94, 138, 255) : (e.ItemIndex % 2 == 0 ? T.Card : Color.FromArgb(24, 28, 37));
+                Color bg = e.Item.Selected ? Color.FromArgb(46, 94, 138, 255) : (e.ItemIndex % 2 == 0 ? T.Card : T.Card2);
                 using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
                 bool cur = e0 != null && e0.Version == Brand.Version;
                 Color fg = e.ColumnIndex == 0 ? (cur ? T.Ok : T.Text) : T.Sub;
