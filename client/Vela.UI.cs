@@ -1177,6 +1177,7 @@ namespace Vela
             if (_freezing) return;
             try
             {
+                DoubleBuffered = true;   // 拉伸快照时双缓冲，减少闪烁
                 _snap = new Bitmap(Math.Max(1, Width), Math.Max(1, Height));
                 DrawToBitmap(_snap, new Rectangle(0, 0, Width, Height));
                 _freezing = true;
@@ -1211,7 +1212,7 @@ namespace Vela
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (_freezing) return;          // 快照期间不做任何布局
+            if (_freezing) { Invalidate(); return; }   // 快照期间不布局，但每帧重画拉伸后的快照，避免出现白块
             _layTimer.Stop();
             _layTimer.Start();
         }
