@@ -292,13 +292,9 @@ namespace Vela
             if (ClampBottom && Parent != null)
             {
                 int max = Parent.ClientSize.Height - Top - 10;
-                if (max < 112)          // 放不下四行说明就别显示，避免文字被底边裁掉
+                if (max > 60 && Height > max)
                 {
-                    if (Visible) { Visible = false; }
-                }
-                else if (Height > max)
-                {
-                    Height = max;       // 先收回来，再照常画这一帧
+                    Height = max;       // 只收高度；是否显示由布局判断，避免这里藏了就再也不出现
                     Invalidate();
                 }
             }
@@ -1788,6 +1784,7 @@ namespace Vela
             _page = i;
             for (int k = 0; k < _navs.Length; k++) { _navs[k].Selected = (k == i); _navs[k].Invalidate(); }
             for (int k = 0; k < _pages.Length; k++) _pages[k].Visible = (k == i);
+            if (i == 2) SyncXferChildren();   // 进入传输页时按当前尺寸重排一次，避免沿用旧状态
         }
 
         // ------------------------------------------------------------ 页面容器
