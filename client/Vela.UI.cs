@@ -2216,7 +2216,7 @@ namespace Vela
             _peerBar = new Panel { Bounds = new Rectangle(18, 88, 392, 32), BackColor = Color.Transparent };
             c.Controls.Add(_peerBar);
 
-            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14, Back = T.Card };
+            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14, Back = T.Card, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _dropZone.BorderColor = Color.Transparent;
             _dropZone.AllowDrop = true;
             _dropZone.Paint += delegate (object s2, PaintEventArgs e2)
@@ -2341,7 +2341,7 @@ namespace Vela
                 Location = new Point(18, 316)
             });
 
-            var note = new Card { Bounds = new Rectangle(18, 360, 392, 130), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
+            var note = new Card { Bounds = new Rectangle(18, 360, 392, 130), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _noteCard = note;
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {
