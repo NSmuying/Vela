@@ -2027,6 +2027,13 @@ namespace Vela
             RefreshPeerCombo();
         }
 
+        // 延迟文案：测到就显示毫秒；连续探测无应答（如服务端尚未支持转发探测帧）显示「未知」，避免永远「测量中」
+        static string RttText(Peer p)
+        {
+            if (p.Rtt >= 0) return p.Rtt.ToString("0") + " ms";
+            return p.ProbeTries >= 3 ? "未知" : "测量中";
+        }
+
         static void DrawRound(Graphics g, Pen p, Rectangle r, int rad)
         {
             var path = new GraphicsPath();
@@ -2632,7 +2639,7 @@ namespace Vela
                     it.Tag = p.Mac;
                     it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
                     it.SubItems.Add(p.Direct ? "直连" : "中转");
-                    it.SubItems.Add(p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms");
+                    it.SubItems.Add(RttText(p));
                     it.SubItems.Add((p.Loss * 100).ToString("0") + "%");
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                     _lvPeers.Items.Add(it);
@@ -2647,7 +2654,7 @@ namespace Vela
                     var it = _lvPeers.Items[i];
                     it.SubItems[1].Text = p.Vip == null ? "-" : p.Vip.ToString();
                     it.SubItems[2].Text = p.Direct ? "直连" : "中转";
-                    it.SubItems[3].Text = p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms";
+                    it.SubItems[3].Text = RttText(p);
                     it.SubItems[4].Text = (p.Loss * 100).ToString("0") + "%";
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                 }

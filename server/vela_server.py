@@ -42,7 +42,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.2.7"
+VERSION = "1.2.8"
 MAGIC = b"VELA"
 PROTO = 2
 HDR = struct.Struct("<4sBBH6s6sIQH")   # magic ver type flags src dst seq ts plen
@@ -62,6 +62,8 @@ T_AUTH_FAIL = 5
 T_ECHO = 6
 T_ECHO_ACK = 7
 T_MEMBERS = 8
+T_PROBE = 11
+T_PROBE_ACK = 12
 T_DATA = 9
 T_BYE = 10
 
@@ -234,6 +236,9 @@ class Server(asyncio.DatagramProtocol):
         elif typ == T_ECHO:
             self.on_echo(addr, payload, src)
         elif typ == T_DATA:
+            self.on_data(addr, src, dst, seq, payload)
+        elif typ in (T_PROBE, T_PROBE_ACK):
+            # 对端探测帧与数据帧走同一条转发路径：中转时客户端靠它测整程延迟
             self.on_data(addr, src, dst, seq, payload)
         elif typ == T_BYE:
             self.on_bye(addr, src)

@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.2.7";
+        public const string Ver = "1.2.8";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -433,6 +433,7 @@ namespace Vela
         public double Rtt = -1;
         public DateTime LastDirectAck = DateTime.MinValue;
         public DateTime ProbeSentAt = DateTime.MinValue;
+        public int ProbeTries;
         public DateTime ProbeAt = DateTime.MinValue;
         public int ProbeGap = 3;
 
@@ -976,6 +977,7 @@ namespace Vela
                     {
                         double ms = (DateTime.UtcNow - peer.ProbeSentAt).TotalMilliseconds;
                         if (ms > 0 && ms < 5000) peer.Rtt = ms;
+                    peer.ProbeTries = 0;
                         peer.ProbeSentAt = DateTime.MinValue;
                     }
                     break;
@@ -1094,6 +1096,7 @@ namespace Vela
                         if (peer.Ep == null) continue;
                         if (now < peer.ProbeAt) continue;              // 退避期内，不打扰
                         peer.ProbeSentAt = now;
+                if (peer.ProbeTries < 1000) peer.ProbeTries++;
                         SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
                         peer.ProbeGap = peer.Direct ? 3 : Math.Min(peer.ProbeGap * 2, 16);
                         peer.ProbeAt = now.AddSeconds(peer.ProbeGap);
@@ -1208,6 +1211,54 @@ namespace Vela
               pOk && epOk && vipOk ? cfg.Server + " / 组 " + cfg.Group + " / " + cfg.Vip
                                    : "服务器要写成 IP:端口，虚拟 IP 要写 IPv4");
             if (!(pOk && epOk && vipOk)) return sb.ToString();
+
+            // 连接中只做只读自检：绝不碰 _sock / _master / _srv，也不发 AUTH
+            // （旧实现会替换套接字与密钥、并用同一 MAC 重新认证，会把在线会话顶掉）
+            if (State == "已连接")
+            {
+                R("虚拟网卡", true, _tap != null ? "正在被当前连接使用（跳过独占打开）" : "当前连接已持有");
+
+                Socket probe = null;
+                try
+                {
+                    probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                    probe.Bind(new IPEndPoint(IPAddress.Any, 0));
+                    probe.ReceiveTimeout = 1200;
+                    var n2 = H.Rand(16);
+                    var gb2 = Encoding.UTF8.GetBytes(_group);
+                    var hello2 = H.Concat(n2, new[] { (byte)gb2.Length }, gb2);
+                    var sw2 = System.Diagnostics.Stopwatch.StartNew();
+                    probe.SendTo(Pkt.Build(K.THello, new byte[6], new byte[6], 1, hello2, 0), srv);
+                    var buf2 = new byte[2048];
+                    EndPoint any = new IPEndPoint(IPAddress.Any, 0);
+                    int rl = probe.ReceiveFrom(buf2, ref any);
+                    sw2.Stop();
+                    var p2 = Pkt.Parse(buf2, rl);
+                    bool okc = p2 != null && p2.Type == K.TChallenge;
+                    R("服务器可达", okc, okc
+                        ? "HELLO 往返 " + sw2.Elapsed.TotalMilliseconds.ToString("0") + "ms（只探测，不认证）"
+                        : "收到意外应答，类型 " + (p2 == null ? "无法解析" : p2.Type.ToString()));
+                }
+                catch (Exception e)
+                {
+                    R("服务器可达", false, "探测失败：" + e.Message);
+                }
+                finally { if (probe != null) { try { probe.Close(); } catch (Exception) { } } }
+
+                R("服务器回声（当前连接）", EchoOk >= 3,
+                  EchoAll > 0 ? EchoOk + "/" + EchoAll + " 次，服务器往返 " + SrvRtt.ToString("0") + "ms" : "还没有回声数据");
+
+                int pc = _peers.Count, dc = 0;
+                foreach (var q in _peers.Values) if (q.Direct) dc++;
+                R("组内成员", true, pc == 0 ? "当前没有其他成员" : pc + " 位其他成员，直连 " + dc + "/" + pc);
+
+                bool ipSet2 = NicHasIp(vip.ToString());
+                R("本机虚拟网卡已配置 IP", ipSet2, ipSet2 ? vip + " 已生效" : "还没配上（连接时才会配置）");
+
+                R("总结", bad == 0,
+                  bad == 0 ? "连接状态正常（在线自检，未干预链路）" : (bad + " 项异常，见上面逐条原因"));
+                return sb.ToString();
+            }
 
             _group = cfg.Group; _pass = cfg.Password;
             _vip = vip;
