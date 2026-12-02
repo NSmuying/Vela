@@ -1250,9 +1250,8 @@ namespace Vela
             if (_lvPeers != null)
             {
                 int cw = Math.Max(120, _cConnMembers.Width - 28);
-                if (_peersHead != null) _peersHead.Bounds = new Rectangle(14, 44, cw, 26);
-                int lh = Math.Max(40, _cConnMembers.Height - 72 - 30);
-                _lvPeers.Bounds = new Rectangle(14, 72, cw, lh);
+                int lh = Math.Max(48, _cConnMembers.Height - 44 - 30);
+                _lvPeers.Bounds = new Rectangle(14, 44, cw, lh);
                 FitLastColumn();
             }
             if (_lblMyAddr != null)
@@ -1988,7 +1987,7 @@ namespace Vela
                 Bounds = new Rectangle(14, 72, 404, 60),
                 View = View.Details,
                 FullRowSelect = true,
-                HeaderStyle = ColumnHeaderStyle.None,
+                HeaderStyle = ColumnHeaderStyle.Nonclickable,
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Text,
@@ -2004,7 +2003,7 @@ namespace Vela
             _lvPeers.Columns.Add("方式", 54);
             _lvPeers.Columns.Add("延迟", 66);
             _lvPeers.Columns.Add("丢包", 46);
-            _lvPeers.OwnerDraw = true;
+            _lvPeers.OwnerDraw = false;   // 交给系统画：和 n2n 的服务器列表一样，最稳
 
             var peerMenu = new ContextMenuStrip();
             var miPing = new ToolStripMenuItem("刷新延迟（向该成员发一次探测）");
@@ -2021,14 +2020,7 @@ namespace Vela
             _lvPeers.ContextMenuStrip = peerMenu;
             // 表头由自己画：ListView 隐藏原生列头（HeaderStyle.None），
             // 这样根本不存在可拖的列边界，也就不可能出现「把列拖塌叠在一起」。
-            _peersHead = new PeersHead
-            {
-                Source = delegate { return _lvPeers; },
-                Bounds = new Rectangle(14, 44, 404, 26),
-                Visible = true
-            };
-            peers.Controls.Add(_peersHead);
-            _peersHead.BringToFront();
+            // 表头交给系统（和 n2n 的服务器列表一样），不再叠一层自绘控件
 
             // 只在「控件尺寸」变化（窗口缩放/布局）时重算；滚动条出现只会改变 ClientSize，
             // 若也在那里重算，会和滚动条出现互相触发，形成死循环并把界面卡死。
