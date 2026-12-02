@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.5.8";
+        public const string Ver = "1.5.9";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -379,6 +379,14 @@ namespace Vela
         // 媒体状态：tap-windows / tap-windows6 都是 0x00220018（CTL_CODE func=6）
         const uint TAP_IOCTL_SET_MEDIA_STATUS = 0x00220018;
         const uint TAP_IOCTL_SET_MEDIA_STATUS_LEGACY = 0x0022010C;
+
+        /// <summary>由 Link 注入的日志回调（TapDevice 自己不该依赖 Link）。</summary>
+        public static Action<string, string> Trace;
+        static void TracePub(string level, string msg)
+        {
+            var t = Trace;
+            if (t != null) { try { t(level, msg); } catch (Exception) { } }
+        }
         const uint TAP_IOCTL_GET_VERSION = 0x00220008;
 
         const int FILE_ATTRIBUTE_SYSTEM = 0x4;
@@ -482,6 +490,12 @@ namespace Vela
             MediaUp = ok;
             MediaErr = ec;
             MediaCode = code;
+            if (ok)
+                TracePub("INFO", "虚拟网卡已置为「已连接」（媒体状态 ioctl 0x" + code.ToString("X8") + "）");
+            else
+                TracePub("WARN", "虚拟网卡媒体状态设置失败（Win32 " + ec
+                    + "，已尝试 0x00220018 与 0x0022010C）—— 网卡会显示「未连接」，"
+                    + "虚拟 IP 不会生效、连自己都 ping 不通，请把这条日志发给我们");
             _run = true;
             return true;
         }
@@ -872,6 +886,7 @@ namespace Vela
             {
             try
             {
+                TapDevice.Trace = Log;            // 让网卡层的日志能进客户端日志
                 _tap = new TapDevice();
                 _tap.Open(pick.DevicePath);
                 Step("打开虚拟网卡", true, "驱动版本 " + _tap.Version());
@@ -1842,6 +1857,12 @@ namespace Vela
                                    : "服务器要写成 IP:端口，虚拟 IP 要写 IPv4");
             if (!(pOk && epOk && vipOk)) return sb.ToString();
 
+            {
+                bool bound; string detail;
+                CheckVipBound(cfg.Vip, out bound, out detail);
+                R("虚拟 IP 是否生效", bound, detail);
+            }
+
             // 连接中只做只读自检：绝不碰 _sock / _master / _srv，也不发 AUTH
             // （旧实现会替换套接字与密钥、并用同一 MAC 重新认证，会把在线会话顶掉）
             if (State == "已连接")
@@ -2040,6 +2061,43 @@ namespace Vela
         public static string NicIpReason = "";
 
         /// <summary>只认「这张网卡」上的地址：避免别的虚拟网卡残留着同一个 IP 时误判成功。</summary>
+        /// <summary>虚拟 IP 到底有没有真正生效：地址在不在、接口是不是 Up。
+        /// ping 自己不通，九成是「地址写进去了但接口是未连接状态」。</summary>
+        static void CheckVipBound(string vip, out bool ok, out string detail)
+        {
+            ok = false; detail = "";
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    bool has = false;
+                    try
+                    {
+                        foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                            if (ua.Address.ToString() == vip) { has = true; break; }
+                    }
+                    catch (Exception) { continue; }
+                    if (!has) continue;
+
+                    if (ni.OperationalStatus == OperationalStatus.Up)
+                    {
+                        ok = true;
+                        detail = "已绑定在「" + ni.Name + "」，接口状态 Up —— 本机 ping " + vip + " 应该能通";
+                    }
+                    else
+                    {
+                        detail = "地址写在「" + ni.Name + "」上，但接口状态是「"
+                            + ni.OperationalStatus + "」（未连接）—— 虚拟网卡没被置为已连接，"
+                            + "所以连自己都 ping 不通；请点「连接」重试，并把日志里「媒体状态」那行发给我们";
+                    }
+                    return;
+                }
+                detail = "系统里没有任何网卡持有 " + vip + " —— 地址没配上去";
+            }
+            catch (Exception ex) { detail = "检查失败：" + ex.Message; }
+        }
+
         static bool NicHasIpOn(string conn, string ip, out string other)
         {
             other = null;
