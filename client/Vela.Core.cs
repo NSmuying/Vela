@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.3.2";
+        public const string Ver = "1.3.3";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -326,6 +326,24 @@ namespace Vela
             if (desc.IndexOf("UU", StringComparison.OrdinalIgnoreCase) >= 0) sc -= 60;
             if (desc.IndexOf("OpenVPN", StringComparison.OrdinalIgnoreCase) >= 0) sc -= 60;
             return sc;
+        }
+
+        // 用 NetworkInterface 的状态判断这张网卡当前是否在用（已连接 / 已断开 / 未找到）
+        public static string StatusOf(TapInfo t)
+        {
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    string id = ni.Id.Trim('{', '}');
+                    if (!string.Equals(id, t.Guid, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (ni.OperationalStatus == OperationalStatus.Up) return "已连接";
+                    if (ni.OperationalStatus == OperationalStatus.Down) return "已断开";
+                    return ni.OperationalStatus.ToString();
+                }
+            }
+            catch (Exception) { }
+            return "未找到";
         }
 
         static string ConnNameOf(string guid)

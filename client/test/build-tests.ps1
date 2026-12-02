@@ -29,7 +29,7 @@ $src = @(
     (Join-Path $client "Vela.Transfer.cs"),
     (Join-Path $client "Vela.Servers.cs"),
     (Join-Path $client "Vela.ServersDialog.cs"),
-(Join-Path $client "Vela.Help.cs"),
+(Join-Path $client "Vela.TapPicker.cs", "Vela.Help.cs"),
     (Join-Path $client "Vela.UI.cs")
 )
 $ref = "/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll"

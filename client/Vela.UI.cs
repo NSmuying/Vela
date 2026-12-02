@@ -645,7 +645,7 @@ namespace Vela
 
         // 首页
         Label _lblNicState, _lblNicDetail, _lblAdminState, _lblAdminDetail, _lblDrvState, _lblDrvDetail;
-        Btn _btnReAdmin, _btnTapHelp, _btnRescan;
+        Btn _btnReAdmin, _btnTapHelp, _btnRescan, _btnNicPick;
         Label _lblUpdateBanner;
 
         // 连接页
@@ -1122,6 +1122,21 @@ namespace Vela
             }
         }
 
+        // 选择使用哪张 TAP 虚拟网卡，写进 vela.cfg 的 tap= 键，下次连接生效
+        void PickNic()
+        {
+            using (var dlg = new TapPickerDialog(_cfg.TapConn))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                _cfg.TapConn = dlg.Chosen ?? "";
+                SaveCfg();
+                AppendLog("INFO", "已指定虚拟网卡：" + (_cfg.TapConn.Length == 0 ? "自动" : _cfg.TapConn));
+                Rescan();
+                MessageBox.Show(this, "已切换为「" + _cfg.TapConn + "」。\r\n请断开后重新连接，新的虚拟网卡才会生效。",
+                    "虚拟网卡");
+            }
+        }
+
         void PickServer()
         {
             using (var dlg = new ServersDialog(_tbServer != null ? _tbServer.Text.Trim() : "",
@@ -1487,9 +1502,13 @@ namespace Vela
 
             _lblNicState = Big(host, c1, 18, 52);
             _lblNicDetail = Small(host, c1, 18, 78, 214);
-            _btnTapHelp = new Btn { Text = "怎么装？", Kind = Btn.Style.Ghost, Bounds = new Rectangle(160, 46, 72, 26), Font = T.F(8.5f) };
+            _btnTapHelp = new Btn { Text = "怎么装？", Kind = Btn.Style.Ghost, Bounds = new Rectangle(176, 46, 64, 26), Font = T.F(8.5f) };
             _btnTapHelp.Click += delegate { ShowTapHelp(); };
             c1.Controls.Add(_btnTapHelp);
+
+            _btnNicPick = new Btn { Text = "更换", Kind = Btn.Style.Soft, Bounds = new Rectangle(104, 46, 64, 26), Font = T.F(8.5f), Back = T.Card };
+            _btnNicPick.Click += delegate { PickNic(); };
+            c1.Controls.Add(_btnNicPick);
 
             _lblAdminState = Big(host, c2, 18, 52);
             _lblAdminDetail = Small(host, c2, 18, 78, 214);
@@ -2967,7 +2986,11 @@ namespace Vela
                     foreach (var x in taps) if (x.Desc.IndexOf("TAP-Windows Adapter V9", StringComparison.OrdinalIgnoreCase) >= 0) { t = x; break; }
                     _lblNicState.Text = "已就绪";
                     _lblNicState.ForeColor = T.Ok;
-                    _lblNicDetail.Text = t.ConnName + " · " + t.Desc;
+                    TapInfo use = t;
+                    bool auto = string.IsNullOrEmpty(_cfg.TapConn);
+                    if (!auto) foreach (var x in taps) if (x.ConnName == _cfg.TapConn) { use = x; break; }
+                    _lblNicDetail.Text = (auto ? "自动：" : "指定：") + use.ConnName
+                        + "（" + Tap.StatusOf(use) + "）" + (taps.Count > 1 ? "  共 " + taps.Count + " 张" : "");
                     _btnTapHelp.Visible = false;
                 }
                 else
