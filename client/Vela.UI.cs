@@ -1180,12 +1180,7 @@ namespace Vela
             {
                 DoubleBuffered = true;   // 拉伸快照时双缓冲，减少闪烁
                 _snap = new Bitmap(Math.Max(1, Width), Math.Max(1, Height));
-                // 从屏幕抓，而不是 DrawToBitmap：后者会把被其它控件盖住的“隐藏文字”也画进去
-                using (var g = Graphics.FromImage(_snap))
-                {
-                    g.CopyFromScreen(PointToScreen(Point.Empty), Point.Empty,
-                                     new Size(Math.Max(1, Width), Math.Max(1, Height)), CopyPixelOperation.SourceCopy);
-                }
+                DrawToBitmap(_snap, new Rectangle(0, 0, Width, Height));
                 _freezing = true;
                 foreach (var p in _pages) if (p != null) p.Visible = false;
                 if (_topBar != null) _topBar.Visible = false;
