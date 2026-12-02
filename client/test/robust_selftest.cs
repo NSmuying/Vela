@@ -135,6 +135,12 @@ namespace Vela
             Check("非 http 地址不改写", Vela.Updater.Mirrorize("ftp://x/y") == "ftp://x/y", "期望原样返回");
             ClientPrefs.Set("mirror", oldMirror);
 
+            var api = Vela.Updater.ParseApiLatest("{\"tag_name\":\"v1.2.5\",\"name\":\"v1.2.5\"}");
+            Check("API 最新版解析出版本号", api != null && api.Version == "1.2.5", api == null ? "null" : api.Version);
+            Check("API 最新版推导下载地址", api != null && api.Url.EndsWith("/releases/download/v1.2.5/Vela.exe"),
+                api == null ? "null" : api.Url);
+            Check("API 空响应返回 null", Vela.Updater.ParseApiLatest("") == null, "应为 null");
+
 
             Console.WriteLine();
             Console.WriteLine("结果: " + pass + " 通过 / " + fail + " 失败");

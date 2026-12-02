@@ -681,7 +681,7 @@ namespace Vela
         Font _logBold, _logNorm;
         Btn[] _segBtns = new Btn[4];
         Btn _btnTheme;
-        System.Windows.Forms.Timer _spin;
+        System.Windows.Forms.Timer _spin, _upd;
         TextBox _tbFind;
         Btn _btnSrvPick;
         Btn _btnLogSave, _btnLogClear, _btnLogReport;
@@ -740,6 +740,12 @@ namespace Vela
                 if (_btnAboutUpd != null && _btnAboutUpd.Busy) _btnAboutUpd.Invalidate();
             };
             _spin.Start();
+
+            // 每 6 小时复查一次更新：长时间挂着也能等到新版本
+            _upd = new System.Windows.Forms.Timer();
+            _upd.Interval = 6 * 60 * 60 * 1000;
+            _upd.Tick += delegate { StartSilentUpdateCheck(); };
+            _upd.Start();
 
             _ui = new System.Windows.Forms.Timer();
             _ui.Interval = 1000;

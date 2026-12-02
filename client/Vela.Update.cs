@@ -53,23 +53,67 @@ namespace Vela
 
         public static UpdateInfo Check(string url)
         {
-            string json = null;
+            UpdateInfo info = null;
             Exception last = null;
             var tried = new System.Collections.Generic.List<string>();
-            foreach (string u in Candidates(url))
+            try { info = TryManifest(url, tried, ref last); }
+            catch (Exception) { }
+
+            // 备源：GitHub API 的 latest 接口。它不吃 CDN 缓存，权威且体积很小。
+            UpdateInfo api = null;
+            try { api = TryApiLatest(); }
+            catch (Exception) { }
+
+            if (api != null && (info == null || Newer(api.Version, info.Version))) return api;
+            if (info != null) return info;
+
+            throw new Exception("已尝试 " + tried.Count + " 个更新地址均失败（" + string.Join("、", tried.ToArray()) + "）：" + FriendlyError(last));
+        }
+
+        /// <summary>取 update.json（带时间戳避开 CDN 缓存）。</summary>
+        static UpdateInfo TryManifest(string url, System.Collections.Generic.List<string> tried, ref Exception last)
+        {
+            string buster = url.IndexOf('?') >= 0 ? "&" : "?";
+            var urls = new System.Collections.Generic.List<string>();
+            foreach (string u in Candidates(url)) urls.Add(u + buster + "t=" + DateTime.UtcNow.Ticks);
+
+            string json = null;
+            foreach (string u in urls)
             {
                 tried.Add(u);
                 try { json = GetString(u, 6000); break; }      // 只是取一个小 json，6 秒足够
                 catch (Exception e) { last = e; }
             }
-            if (json == null)
-                throw new Exception("已尝试 " + tried.Count + " 个更新地址均失败（" + string.Join("、", tried.ToArray()) + "）：" + FriendlyError(last));
+            if (json == null) return null;
+
             var info = new UpdateInfo();
             info.Version = Grab(json, "version");
             info.Url = Grab(json, "url");
             info.Sha256 = Grab(json, "sha256");
             info.Notes = Grab(json, "notes").Replace("\\n", "\n");
-            if (info.Version.Length == 0) throw new Exception("更新信息格式不正确");
+            if (info.Version.Length == 0) return null;
+            return info;
+        }
+
+        public const string ApiLatestUrl = "https://api.github.com/repos/NSmuying/Vela/releases/latest";
+
+        static UpdateInfo TryApiLatest()
+        {
+            return ParseApiLatest(GetString(ApiLatestUrl, 6000));
+        }
+
+        /// <summary>解析 GitHub API 的 releases/latest 响应（单独公开，便于自测）。</summary>
+        public static UpdateInfo ParseApiLatest(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            string tag = Grab(json, "tag_name");
+            if (tag.Length == 0) return null;
+            string ver = tag.TrimStart('v', 'V');
+            if (ver.Length == 0) return null;
+            var info = new UpdateInfo();
+            info.Version = ver;
+            info.Url = "https://github.com/NSmuying/Vela/releases/download/v" + ver + "/Vela.exe";
+            info.Notes = "见 CHANGELOG.md";
             return info;
         }
 
