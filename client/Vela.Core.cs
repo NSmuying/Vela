@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.5.5";
+        public const string Ver = "1.5.6";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -639,7 +639,11 @@ namespace Vela
     {
         long _max = -1;
         ulong _bits;
-        public bool Accept(uint seq)
+        public DateTime LastOk = DateTime.MinValue;
+
+        public bool Accept(uint seq) { return Accept(seq, DateTime.UtcNow); }
+
+        public bool Accept(uint seq, DateTime now)
         {
             long s = seq;
             // 序号是 uint，跑满 2^32 会回绕；此时 s 会远小于 _max，必须重置窗口，
@@ -656,13 +660,27 @@ namespace Vela
                 if (shift >= 64) _bits = 1;
                 else _bits = ((_bits << (int)shift) | 1UL);
                 _max = s;
+                LastOk = now;
                 return true;
             }
             long diff = _max - s;
-            if (diff >= 64) return false;
+            // 对端重启（重连 / 重开客户端）会让 seq 从小值重新开始。
+            // 之前会把这些帧全判成"重放"而永久丢弃 —— 表现就是"连上了却 ping 不通"。
+            // 回落幅度超过 4096 视为重启，重建窗口（真实重放仍在 64 位窗口内被拦）。
+            if (diff > 4096) { _max = s; _bits = 1; LastOk = now; return true; }
+            if (diff >= 64)
+            {
+                // 静默 3 秒以上又收到更小的序号 → 对端重启过，重建窗口
+                if (LastOk != DateTime.MinValue && (now - LastOk).TotalSeconds > 3)
+                {
+                    _max = s; _bits = 1; LastOk = now; return true;
+                }
+                return false;
+            }
             ulong mask = 1UL << (int)diff;
             if ((_bits & mask) != 0) return false;
             _bits |= mask;
+            LastOk = now;
             return true;
         }
     }
@@ -756,6 +774,9 @@ namespace Vela
 
         public Cfg Cfg;
         public string TapName = "";
+        string _tapConn = "";
+        bool _ipv6OffByUs;
+        string _ipv6Note = "";
         string _group, _pass;
         IPAddress _vip;
         public string State = "未连接";
@@ -876,6 +897,9 @@ namespace Vela
             Step("配置虚拟 IP", true, _vip + " / MTU " + K.TapMtu);
             if (!string.IsNullOrEmpty(FirewallNote)) Log("INFO", FirewallNote);
             Log("INFO", "已把 " + _vip + " 配置到网卡「" + pick.ConnName + "」，校验通过");
+            _tapConn = pick.ConnName;
+            _ipv6OffByUs = DisableIpv6OnNic(_tapConn, out _ipv6Note);
+            if (_ipv6Note.Length > 0) Log("INFO", _ipv6Note);
             }
 
             // 4. 身份（用网卡真实 MAC，保证以太网帧能对上）
@@ -1126,6 +1150,9 @@ namespace Vela
                         peer = new Peer { Mac = mac, Vip = vip };
                         _peers[key] = peer;
                         Log("INFO", "成员上线 " + key + " " + vip);
+                        // 主动给新成员发一条 ARP 询问：让双方协议栈立刻互相学会 MAC，
+                        // 不必等谁先 ping（否则第一次 ping 常常卡在 ARP 解析上）。
+                        TrySendArpProbe(peer);
                     }
                     if (!ip.Equals(IPAddress.Any) && port > 0)
                     {
@@ -1141,10 +1168,36 @@ namespace Vela
                 }
                 var drop = new List<string>();
                 foreach (var kv in _peers) if (!seen.Contains(kv.Key)) drop.Add(kv.Key);
-                foreach (var k in drop) { _peers.Remove(k); Log("INFO", "成员下线 " + k); }
+                foreach (var k in drop)
+                {
+                    _peers.Remove(k);
+                    _rxWins.Remove(k);          // 清窗口：对端后重连时 seq 从头来，不该被当成重放
+                    Log("INFO", "成员下线 " + k);
+                }
             }
             var h = OnPeers;
             if (h != null) { try { h(); } catch (Exception) { } }
+        }
+
+        /// <summary>给成员发一条 ARP 请求（who-has 对方 IP），顺便当作数据面探测。</summary>
+        void TrySendArpProbe(Peer peer)
+        {
+            try
+            {
+                if (peer == null || _myMac == null || _vip == null || peer.Vip == null) return;
+                var f = new byte[42];
+                for (int i = 0; i < 6; i++) { f[i] = 0xFF; f[6 + i] = _myMac[i]; }
+                f[12] = 0x08; f[13] = 0x06;                 // ARP
+                f[14] = 0x00; f[15] = 0x01; f[16] = 0x08; f[17] = 0x00;
+                f[18] = 6; f[19] = 4; f[20] = 0x00; f[21] = 0x01;   // request
+                Buffer.BlockCopy(_myMac, 0, f, 22, 6);      // sha
+                Buffer.BlockCopy(_vip.GetAddressBytes(), 0, f, 28, 4);   // spa
+                Buffer.BlockCopy(peer.Vip.GetAddressBytes(), 0, f, 38, 4); // tpa
+                var bcast = new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+                SendRaw(peer, BuildData(bcast, f));
+                Log("INFO", "已向 " + H.Mac(peer.Mac) + " 发 ARP 询问 who-has " + peer.Vip);
+            }
+            catch (Exception ex) { Log("WARN", "发 ARP 询问失败：" + ex.Message); }
         }
 
         void OnData(Pkt p)
@@ -1539,6 +1592,46 @@ namespace Vela
                 + (string.IsNullOrEmpty(NicIpReason) ? "" : "；" + NicIpReason)
                 + (string.IsNullOrEmpty(o1) ? "" : "（netsh: " + o1.Trim() + "）");
             return false;
+        }
+
+        // ---------------------------------------------------- 对系统的改动 & 还原
+        /// <summary>连接时关掉虚拟网卡的 IPv6（省掉 9 帧/秒的邻居发现噪声），返回是否由我们关的。</summary>
+        static bool DisableIpv6OnNic(string conn, out string note)
+        {
+            note = "";
+            int code;
+            string o = RunEx("netsh", "interface ipv6 set interface \"" + conn + "\" disabled", out code);
+            if (code == 0)
+            {
+                note = "已在虚拟网卡上关闭 IPv6（断开时恢复）";
+                return true;
+            }
+            note = "IPv6 未关闭（netsh 返回 " + code + (string.IsNullOrEmpty(o) ? "" : "：" + o.Trim()) + "），不影响使用";
+            return false;
+        }
+
+        /// <summary>断开时把我们对系统做的改动还原：IPv6 恢复原状、删掉我们设的静态 IP。</summary>
+        void RestoreSystemChanges()
+        {
+            if (string.IsNullOrEmpty(_tapConn)) return;
+
+            if (_ipv6OffByUs)
+            {
+                int code;
+                RunEx("netsh", "interface ipv6 set interface \"" + _tapConn + "\" enabled", out code);
+                Log(code == 0 ? "INFO" : "WARN",
+                    code == 0 ? "已恢复虚拟网卡的 IPv6 设置" : "恢复 IPv6 失败（netsh 返回 " + code + "），可在网络适配器里手动启用");
+                _ipv6OffByUs = false;
+            }
+
+            try
+            {
+                int code;
+                RunEx("netsh", "interface ipv4 delete address name=\"" + _tapConn + "\" addr=" + _vip, out code);
+                Log("INFO", "已从虚拟网卡上撤掉 " + _vip);
+            }
+            catch (Exception ex) { Log("WARN", "撤掉虚拟 IP 失败：" + ex.Message); }
+            _tapConn = "";
         }
 
         /// <summary>上一步防火墙处理结果，供调用方记日志。</summary>
@@ -1943,6 +2036,7 @@ namespace Vela
             try { lock (_tapQlk) { _tapQ.Clear(); System.Threading.Monitor.PulseAll(_tapQlk); } } catch (Exception) { }
             try { if (_tap != null) _tap.Close(); } catch (Exception) { }
             lock (_lk) _peers.Clear();
+            RestoreSystemChanges();
             sw.Stop();
             if (sw.ElapsedMilliseconds > 2000)
                 Log("WARN", "断开清理耗时 " + sw.ElapsedMilliseconds + "ms（TAP 驱动响应慢）");
