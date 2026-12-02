@@ -323,6 +323,48 @@ namespace Vela
         }
     }
 
+    /// <summary>
+    /// 成员表的表头：ListView 隐藏原生列头（HeaderStyle.None），表头自己画。
+    /// 这样就没有可拖动的列边界 —— 列宽完全由布局计算，不存在被拖塌的可能。
+    /// </summary>
+    class PeersHead : Control
+    {
+        public Func<ListView> Source;
+
+        public PeersHead()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = T.Card;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var lv = Source == null ? null : Source();
+            using (var b = new SolidBrush(T.Card2)) g.FillRectangle(b, ClientRectangle);
+            int bottom = Height - 1;
+            using (var p = new Pen(T.Line))
+            {
+                g.DrawLine(p, 0, bottom, Width, bottom);
+                if (lv == null) return;
+                int x = 0;
+                for (int i = 0; i < lv.Columns.Count; i++)
+                {
+                    var col = lv.Columns[i];
+                    if (x >= Width) break;
+                    int cw = Math.Min(col.Width, Width - x);
+                    using (var f = T.FB(8.4f))
+                        TextRenderer.DrawText(g, col.Text, f, new Rectangle(x + 4, 0, Math.Max(0, cw - 6), bottom),
+                            T.Sub, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                    x += col.Width;
+                    if (i < lv.Columns.Count - 1 && x - 1 > 0 && x - 1 < Width)
+                        g.DrawLine(p, x - 1, 6, x - 1, bottom - 5);
+                }
+            }
+        }
+    }
+
     // ======================================================================== 按钮
     class Btn : Control
     {
@@ -708,6 +750,7 @@ namespace Vela
         bool _reallyExit;
         bool _edgeFilterAdded;
         bool _colFixing;
+        PeersHead _peersHead;
 
         // 窗口变宽变窄时只让「成员」列吸收差额：变宽就拉长、变窄就缩回，其它列保持用户拖好的宽度
         const int PeerColMin = 90;
@@ -721,7 +764,7 @@ namespace Vela
             _colFixing = true;
             try
             {
-                int avail = _lvPeers.ClientSize.Width - 1;   // 留 1px，别卡在滚动条阈值上
+                int avail = _lvPeers.ClientSize.Width;   // 表头与列表同宽，列宽之和正好铺满
                 if (avail <= 0) return;
                 int others = 0;
                 for (int i = 1; i < _lvPeers.Columns.Count; i++) others += _lvPeers.Columns[i].Width;
@@ -746,6 +789,7 @@ namespace Vela
                 if (_lvPeers.Columns[0].Width != want) _lvPeers.Columns[0].Width = want;
             }
             finally { _colFixing = false; }
+            if (_peersHead != null) _peersHead.Invalidate();
         }
 
         // 页面主卡片（用于自适应重排）
@@ -1117,8 +1161,10 @@ namespace Vela
                 _cConnMembers.Bounds = new Rectangle(rx, mTop, rw, 160);
             if (_lvPeers != null)
             {
-                int lh = Math.Max(50, _cConnMembers.Height - 78);
-                _lvPeers.Bounds = new Rectangle(14, 44, Math.Max(120, _cConnMembers.Width - 28), lh);
+                int cw = Math.Max(120, _cConnMembers.Width - 28);
+                if (_peersHead != null) _peersHead.Bounds = new Rectangle(14, 44, cw, 26);
+                int lh = Math.Max(40, _cConnMembers.Height - 72 - 30);
+                _lvPeers.Bounds = new Rectangle(14, 72, cw, lh);
                 FitLastColumn();
             }
             if (_lblMyAddr != null)
@@ -1847,10 +1893,10 @@ namespace Vela
 
             _lvPeers = new ListView
             {
-                Bounds = new Rectangle(14, 44, 404, 76),
+                Bounds = new Rectangle(14, 72, 404, 60),
                 View = View.Details,
                 FullRowSelect = true,
-                HeaderStyle = ColumnHeaderStyle.Nonclickable,
+                HeaderStyle = ColumnHeaderStyle.None,
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Text,
@@ -1860,7 +1906,7 @@ namespace Vela
             _lvPeers.Columns.Add("虚拟 IP", 94);
             _lvPeers.Columns.Add("方式", 54);
             _lvPeers.Columns.Add("延迟", 66);
-            _lvPeers.Columns.Add("丢包", 40);
+            _lvPeers.Columns.Add("丢包", 46);
             _lvPeers.OwnerDraw = true;
 
             var peerMenu = new ContextMenuStrip();
@@ -1876,32 +1922,19 @@ namespace Vela
             };
             peerMenu.Items.Add(miPing);
             _lvPeers.ContextMenuStrip = peerMenu;
-            // 列宽一律由布局托管：禁止手工拖动。
-            // 允许拖动的后果是列可以被拖到几乎为 0、几列挤在左边叠在一起，
-            // 或者拖宽后把总宽顶出可视区又冒出一条横向滚动条 —— 都是没法收敛的状态。
-            _lvPeers.ColumnWidthChanging += delegate (object s3, ColumnWidthChangingEventArgs e3)
+            // 表头由自己画：ListView 隐藏原生列头（HeaderStyle.None），
+            // 这样根本不存在可拖的列边界，也就不可能出现「把列拖塌叠在一起」。
+            _peersHead = new PeersHead
             {
-                if (_colFixing) return;
-                e3.Cancel = true;
+                Source = delegate { return _lvPeers; },
+                Bounds = new Rectangle(14, 44, 404, 26)   // 先给个位，等布局再精确定位
             };
+            peers.Controls.Add(_peersHead);
+            _peersHead.BringToFront();
 
             // 只在「控件尺寸」变化（窗口缩放/布局）时重算；滚动条出现只会改变 ClientSize，
             // 若也在那里重算，会和滚动条出现互相触发，形成死循环并把界面卡死。
             _lvPeers.SizeChanged += delegate { FitLastColumn(); };
-            _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
-            {
-                using (var b = new SolidBrush(T.Card2)) e2.Graphics.FillRectangle(b, e2.Bounds);
-                TextRenderer.DrawText(e2.Graphics, e2.Header.Text, T.FB(8.4f),
-                    new Rectangle(e2.Bounds.X + 4, e2.Bounds.Y, e2.Bounds.Width - 6, e2.Bounds.Height),
-                    T.Sub, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-                using (var p2 = new Pen(T.Line))
-                {
-                    e2.Graphics.DrawLine(p2, e2.Bounds.Left, e2.Bounds.Bottom - 1, e2.Bounds.Right, e2.Bounds.Bottom - 1);
-                    if (e2.ColumnIndex < _lvPeers.Columns.Count - 1)
-                        e2.Graphics.DrawLine(p2, e2.Bounds.Right - 1, e2.Bounds.Top + 6,
-                            e2.Bounds.Right - 1, e2.Bounds.Bottom - 7);
-                }
-            };
             _lvPeers.DrawItem += delegate (object s2, DrawListViewItemEventArgs e2) { e2.DrawDefault = false; };
             FitLastColumn();
             _lvPeers.DrawSubItem += delegate (object s2, DrawListViewSubItemEventArgs e2)
