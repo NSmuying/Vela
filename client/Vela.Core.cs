@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.4.0";
+        public const string Ver = "1.4.1";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1054,6 +1054,8 @@ namespace Vela
                         System.Threading.Interlocked.Increment(ref _cWriteErr);
                     }
                     _tapQ.Enqueue(pt);
+                    if (_tapQ.Count == 64)
+                        Log("WARN", "写回队列积压到 64 帧：虚拟网卡写入受阻（收包仍在继续，但会丢帧）");
                     System.Threading.Monitor.PulseAll(_tapQlk);
                 }
             }
@@ -1096,13 +1098,13 @@ namespace Vela
         }
 
         // ---- 数据面计数（诊断用）：从 TAP 读出 / 发往网络 / 从网络收到 / 写回 TAP
-        long _cTapIn, _cTapOut, _cSent, _cRecv, _cBadTag, _cReplay, _cWriteErr;
+        long _cTapIn, _cTapOut, _cSent, _cRecv, _cBadTag, _cReplay, _cWriteErr, _cSlowWrite, _cDropMcast;
         // 写回 TAP 走独立线程：TAP 队列满时 WriteFile 会阻塞，
         // 直接写在收包线程里会把整个收包循环卡住（表现为探测延迟飙到秒级、数据断流）。
         readonly Queue<byte[]> _tapQ = new Queue<byte[]>();
         readonly object _tapQlk = new object();
         Thread _tapW;
-        int _cLogIn, _cLogOut;
+        int _cLogIn, _cLogOut, _cLogRoute;
 
         void OnTapFrame(byte[] frame)
         {
@@ -1123,6 +1125,17 @@ namespace Vela
                 int et = frame.Length >= 14 ? ((frame[12] << 8) | frame[13]) : 0;
                 Log("INFO", "TAP→ 读出帧 len=" + frame.Length + " dst=" + H.Mac(dst)
                     + " type=0x" + et.ToString("x4"));
+                if (et == 0x0806 && frame.Length >= 42)
+                    Log("INFO", "  ARP " + (frame[21] == 1 ? "请求" : (frame[21] == 2 ? "应答" : "?"))
+                        + " who-has " + new System.Net.IPAddress(new byte[] { frame[38], frame[39], frame[40], frame[41] })
+                        + " tell " + new System.Net.IPAddress(new byte[] { frame[28], frame[29], frame[30], frame[31] }));
+            }
+
+            if (!H.IsBcast(dst) && (dst[0] & 1) == 1)
+            {
+                // 组播（33:33 之类的 IPv6 噪声）：对端只认广播与单播，转了也是白扔
+                System.Threading.Interlocked.Increment(ref _cDropMcast);
+                return;
             }
 
             var targets = new List<Peer>();
@@ -1147,8 +1160,17 @@ namespace Vela
 
             foreach (var peer in targets)
             {
-                var raw = BuildData(dst, frame);
-                SendRaw(peer, raw);
+                bool direct = peer.Direct && !Cfg.ForceRelay && DateTime.UtcNow >= peer.RelayUntil;
+                if (_cLogRoute < 3)
+                {
+                    _cLogRoute++;
+                    string route = (direct && peer.Ep != null)
+                        ? ("直连 " + peer.Ep)
+                        : ("中转 " + (_srv == null ? "?" : _srv.ToString()));
+                    Log("INFO", "  → 发出 dst=" + H.Mac(dst) + " 走" + route
+                        + "（Direct=" + peer.Direct + " RelayUntil=" + peer.RelayUntil.ToString("HH:mm:ss") + "）");
+                }
+                SendRaw(peer, BuildData(dst, frame));
             }
         }
 
@@ -1217,7 +1239,15 @@ namespace Vela
                 if (f == null) continue;
                 try
                 {
-                    if (_tap != null && _tap.Write(f)) System.Threading.Interlocked.Increment(ref _cTapOut);
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    bool ok = _tap != null && _tap.Write(f);
+                    sw.Stop();
+                    if (sw.ElapsedMilliseconds > 500)
+                    {
+                        long slow = System.Threading.Interlocked.Increment(ref _cSlowWrite);
+                        if (slow <= 3) Log("WARN", "写回虚拟网卡耗时 " + sw.ElapsedMilliseconds + "ms（TAP 队列可能被堵住）");
+                    }
+                    if (ok) System.Threading.Interlocked.Increment(ref _cTapOut);
                     else
                     {
                         long n = System.Threading.Interlocked.Increment(ref _cWriteErr);
@@ -1249,7 +1279,7 @@ namespace Vela
                     Log("INFO", "数据面 10s：TAP读出 " + _cTapIn + " · 发出 " + _cSent
                         + " · 收到 " + _cRecv + " · 写回 " + _cTapOut
                         + " · 验签失败 " + _cBadTag + " · 重放丢弃 " + _cReplay
-                        + " · 写回失败 " + _cWriteErr);
+                        + " · 写回失败 " + _cWriteErr + " · 组播丢弃 " + _cDropMcast);
                 }
                 var now = DateTime.UtcNow;
                 lock (_lk)
