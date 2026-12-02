@@ -970,11 +970,13 @@ namespace Vela
                     {
                         peer.LastDirectAck = DateTime.UtcNow;
                         peer.Ep = from;
-                        if (peer.ProbeSentAt != DateTime.MinValue)
-                        {
-                            double ms = (DateTime.UtcNow - peer.ProbeSentAt).TotalMilliseconds;
-                            if (ms > 0 && ms < 5000) peer.Rtt = ms;
-                        }
+                    }
+                    // 延迟对两种路径都照实测量：直连是单程往返，中转为「我→服务器→对方→服务器→我」的整程往返
+                    if (peer.ProbeSentAt != DateTime.MinValue)
+                    {
+                        double ms = (DateTime.UtcNow - peer.ProbeSentAt).TotalMilliseconds;
+                        if (ms > 0 && ms < 5000) peer.Rtt = ms;
+                        peer.ProbeSentAt = DateTime.MinValue;
                     }
                     break;
                 }

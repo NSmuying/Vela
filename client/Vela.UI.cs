@@ -2632,7 +2632,7 @@ namespace Vela
                     it.Tag = p.Mac;
                     it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
                     it.SubItems.Add(p.Direct ? "直连" : "中转");
-                    it.SubItems.Add(p.Direct ? (p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms") : "经服务器");
+                    it.SubItems.Add(p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms");
                     it.SubItems.Add((p.Loss * 100).ToString("0") + "%");
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                     _lvPeers.Items.Add(it);
@@ -2647,7 +2647,7 @@ namespace Vela
                     var it = _lvPeers.Items[i];
                     it.SubItems[1].Text = p.Vip == null ? "-" : p.Vip.ToString();
                     it.SubItems[2].Text = p.Direct ? "直连" : "中转";
-                    it.SubItems[3].Text = p.Direct ? (p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms") : "经服务器";
+                    it.SubItems[3].Text = p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms";
                     it.SubItems[4].Text = (p.Loss * 100).ToString("0") + "%";
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                 }
