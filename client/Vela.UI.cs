@@ -2609,7 +2609,7 @@ namespace Vela
                     var it = new ListViewItem(ShortMac(p.Mac));
                     it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
                     it.SubItems.Add(p.Direct ? "直连" : "中转");
-                    it.SubItems.Add(p.Rtt < 0 ? "-" : p.Rtt.ToString("0") + " ms");
+                    it.SubItems.Add(p.Direct ? (p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms") : "经服务器");
                     it.SubItems.Add((p.Loss * 100).ToString("0") + "%");
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                     _lvPeers.Items.Add(it);
@@ -2624,15 +2624,24 @@ namespace Vela
                     var it = _lvPeers.Items[i];
                     it.SubItems[1].Text = p.Vip == null ? "-" : p.Vip.ToString();
                     it.SubItems[2].Text = p.Direct ? "直连" : "中转";
-                    it.SubItems[3].Text = p.Rtt < 0 ? "-" : p.Rtt.ToString("0") + " ms";
+                    it.SubItems[3].Text = p.Direct ? (p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms") : "经服务器";
                     it.SubItems[4].Text = (p.Loss * 100).ToString("0") + "%";
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                 }
             }
             RefreshPeerCombo();
+
+            int total = 0, direct = 0;
+            foreach (ListViewItem it in _lvPeers.Items)
+            {
+                total++;
+                if (it.SubItems.Count > 2 && it.SubItems[2].Text == "直连") direct++;
+            }
+
             _lblMyAddr.Text = "我的虚拟 IP " + (_cfg.Vip.Length > 0 ? _cfg.Vip : "-") +
                               "   ·   服务器观察到的我 " + (_link.PublicAddr.Length > 0 ? _link.PublicAddr : "-") +
-                              "   ·   网卡 " + (_link.TapName.Length > 0 ? _link.TapName : "-");
+                              "   ·   直连 " + direct + "/" + total +
+                              (total > 0 && direct == 0 ? "（双方在 NAT 后，经服务器中转）" : "");
         }
 
         static string ShortMac(byte[] mac)

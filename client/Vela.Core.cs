@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.2.4";
+        public const string Ver = "1.2.5";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -431,10 +431,12 @@ namespace Vela
         public DateTime RelayUntil = DateTime.MinValue;
         public long Sent, Acked;               // 用 long，长时间运行不会溢出
         public double Rtt = -1;
+        public DateTime LastDirectAck = DateTime.MinValue;
+        public DateTime ProbeSentAt = DateTime.MinValue;
         public DateTime ProbeAt = DateTime.MinValue;
         public int ProbeGap = 3;
 
-        public bool Direct { get { return (DateTime.UtcNow - LastAck).TotalSeconds < 8; } }
+        public bool Direct { get { return (DateTime.UtcNow - LastDirectAck).TotalSeconds < 10; } }
         public double Loss { get { return Sent < 4 ? 0 : 1.0 - (double)Acked / Sent; } }
     }
 
@@ -913,6 +915,8 @@ namespace Vela
                         {
                             peer.Ep = ep;
                             peer.LastAck = DateTime.MinValue;   // 地址变了，重新探测
+            peer.LastDirectAck = DateTime.MinValue;
+            peer.Rtt = -1;
                         }
                     }
                 }
@@ -960,7 +964,18 @@ namespace Vela
                     if (!H.MacEq(peer.Mac, p.Src)) continue;
                     peer.LastAck = DateTime.UtcNow;
                     peer.Acked++;
-                    peer.Ep = from;
+                    // 只有从对端公网地址直接回来的应答才算直连；
+                    // 经服务器转发的应答不能用来确认对端地址，否则会把服务器地址当对端。
+                    if (_srv == null || !from.Equals(_srv))
+                    {
+                        peer.LastDirectAck = DateTime.UtcNow;
+                        peer.Ep = from;
+                        if (peer.ProbeSentAt != DateTime.MinValue)
+                        {
+                            double ms = (DateTime.UtcNow - peer.ProbeSentAt).TotalMilliseconds;
+                            if (ms > 0 && ms < 5000) peer.Rtt = ms;
+                        }
+                    }
                     break;
                 }
             }
@@ -1062,6 +1077,7 @@ namespace Vela
                     {
                         if (peer.Ep == null) continue;
                         if (now < peer.ProbeAt) continue;              // 退避期内，不打扰
+                        peer.ProbeSentAt = now;
                         SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
                         peer.ProbeGap = peer.Direct ? 3 : Math.Min(peer.ProbeGap * 2, 16);
                         peer.ProbeAt = now.AddSeconds(peer.ProbeGap);
