@@ -201,8 +201,9 @@ namespace Vela
 
         public Card()
         {
+            // 注意：不要开 ResizeRedraw —— 拖动窗口边缘时每一帧都整页重画会明显卡顿
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+                     ControlStyles.UserPaint, true);
             BackColor = T.Bg;
         }
 
@@ -1070,6 +1071,7 @@ namespace Vela
 
             _ui = new System.Windows.Forms.Timer();
             _ui.Interval = 1000;
+            _rszTimer.Tick += RszTimer_Tick;
             _ui.Tick += delegate
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1158,13 +1160,28 @@ namespace Vela
             Invalidate(true);
             RefreshPeers();
             Rescan();
+            ResumeLayout(false);
             SetRedraw(true);
+            _laying = false;
         }
 
         // ------------------------------------------------------------ 自适应布局
+        // 拖动窗口边缘时 Windows 会连发 WM_SIZE；期间先不整体布局（只让锚定的子控件跟着走），
+        // 松手 80ms 后再统一排一次，避免每帧重排几十个控件造成的卡顿。
+        readonly System.Windows.Forms.Timer _rszTimer = new System.Windows.Forms.Timer { Interval = 80 };
+        bool _resizing;
+
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            if (_resizing) { _rszTimer.Stop(); _rszTimer.Start(); return; }   // 松手后补一次
+            LayoutAll();
+        }
+
+        void RszTimer_Tick(object sender, EventArgs e)
+        {
+            _rszTimer.Stop();
+            if (_resizing) return;      // 还在拖，等松手
             LayoutAll();
         }
 
@@ -1224,8 +1241,13 @@ namespace Vela
             }
         }
 
+        bool _laying;
+
         void LayoutAll()
         {
+            if (_laying) return;            // 防重入：拖拽/定时器/尺寸事件可能同时触发
+            _laying = true;
+            SuspendLayout();
             if (_pages == null || _pages.Length < 6) return;
             int w = ClientSize.Width, h = ClientSize.Height;
 
@@ -1523,6 +1545,16 @@ namespace Vela
             if (m.Msg == 0x0233)
             {
                 if (OnDropFilesMessage(m.WParam)) { m.Result = IntPtr.Zero; return; }
+            }
+
+            // 拖动窗口边缘：期间先不整体布局，松手后统一排一次
+            if (m.Msg == 0x0231) _resizing = true;
+            else if (m.Msg == 0x0232)
+            {
+                _resizing = false;
+                _rszTimer.Stop();
+                LayoutAll();
+                Invalidate(true);
             }
 
             if (m.Msg != 0x0084) return;
