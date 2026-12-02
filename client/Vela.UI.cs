@@ -2287,6 +2287,8 @@ namespace Vela
             box.Controls.Add(ph);
             ph.BringToFront();      // 关键：占位文字压在文本框之上，空框时才看得见
             tb.TextChanged += delegate { ph.Visible = tb.Text.Length == 0; if (tb.Text.Length > 0) ph.Visible = false; };
+            tb.Enter += delegate { ph.Visible = false; };                 // 拿到焦点就让出位置，光标才看得见
+            tb.Leave += delegate { ph.Visible = tb.Text.Length == 0; };
             return tb;
         }
 
