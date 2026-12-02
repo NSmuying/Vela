@@ -3034,7 +3034,7 @@ namespace Vela
             // 自绘卡片上既不能放透明 Label、Paint 也被卡片自身覆盖，这条最稳。
             var notesBox = new RichTextBox
             {
-                Bounds = new Rectangle(18, 46, 738, 146),
+                Bounds = new Rectangle(18, 56, 738, 138),   // 让开卡片自己画的「当前是 x.y.z」那一行
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Sub,
