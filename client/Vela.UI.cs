@@ -1257,6 +1257,32 @@ namespace Vela
             }
         }
 
+        /// <summary>按发送卡片的当前尺寸摆放内部控件。布局与「父卡片尺寸变化」都调用它，
+        /// 避免窗口在布局之后又被改尺寸（例如 FitToScreen 或恢复上次窗口大小）时，
+        /// 说明卡片还停在旧宽度上、压到外框。</summary>
+        void SyncXferChildren()
+        {
+            if (_cXferLeft == null) return;
+            int w = Math.Max(200, _cXferLeft.ClientSize.Width);
+            int h = Math.Max(260, _cXferLeft.ClientSize.Height);
+            int inner = Math.Max(160, w - 36);
+
+            if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 118, inner, 124);
+            if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 244, 112, 32);
+            if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 244, 104, 32);
+            if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 244, 108, 32);
+            if (_lblSaveDir != null) _lblSaveDir.Bounds = new Rectangle(18, 330, Math.Max(120, inner - 60), 16);
+            if (_btnChangeDir != null) _btnChangeDir.Bounds = new Rectangle(Math.Max(160, inner - 58), 328, 46, 18);
+            if (_noteCard != null)
+            {
+                const int noteTop = 350;
+                const int noteH = 130;
+                int nh = Math.Min(noteH, h - noteTop - 6);
+                _noteCard.Visible = nh >= 108;
+                if (_noteCard.Visible) _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
+            }
+        }
+
         void LayTitleBar(int w)
         {
             if (_winGroup != null)
@@ -1319,21 +1345,7 @@ namespace Vela
             int lcH = Math.Max(360, h - 12);
             _cXferLeft.Bounds = new Rectangle(10, 6, lw, lcH);
 
-            int inner = lw - 36;
-            if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 118, inner, 124);
-            if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 244, 112, 32);
-            if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 244, 104, 32);
-            if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 244, 108, 32);
-            if (_lblSaveDir != null) _lblSaveDir.Bounds = new Rectangle(18, 330, Math.Max(120, inner - 60), 16);
-            if (_btnChangeDir != null) _btnChangeDir.Bounds = new Rectangle(Math.Max(160, inner - 58), 328, 46, 18);
-            if (_noteCard != null)
-            {
-                const int noteTop = 350;
-                const int noteH = 130;                      // 五条说明正好放下，不再被底边裁掉
-                int nh = Math.Min(noteH, lcH - noteTop - 6);    // 高度不够就压一点
-                _noteCard.Visible = nh >= 108;                  // 再矮就不摆，免得压到外框底部
-                if (_noteCard.Visible) _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
-            }
+            SyncXferChildren();
 
             int rx = _cXferLeft.Right + 10;
             int rw = Math.Max(250, w - rx - 10);
@@ -1578,6 +1590,12 @@ namespace Vela
         [DllImport("shell32.dll")] static extern void DragFinish(IntPtr hDrop);
 
         const uint MSGFLT_ALLOW = 1;
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            LayoutAll();      // 窗口真正显示后再排一次，防止“布局早于最终窗口尺寸”
+        }
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -2342,6 +2360,7 @@ namespace Vela
                 }
             };
             c.Controls.Add(note);
+            c.SizeChanged += delegate { SyncXferChildren(); };   // 兜底：父卡片尺寸变化时立即纠正
 
             var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 476), Title = "传输记录", Hint = "点击已完成记录可直接打开对应文件" };
             _cXferRight = c2;
