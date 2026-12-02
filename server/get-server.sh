@@ -3,12 +3,12 @@
 # Vela 服务端一键下载安装脚本（Linux）
 #
 #   bash get-server.sh                                  装到 /opt/vela，端口 9528
-#   bash get-server.sh /opt/vela 9528 "Rolinn:密码"      直接安装并建组
+#   bash get-server.sh /opt/vela 9528 "mygroup:密码"      直接安装并建组
 #   VELA_SOURCE=release bash get-server.sh              改用最新 Release 的 zip
 #   VELA_VERSION=v1.2.1 bash get-server.sh              指定 Release 版本（配合上面）
 #
 # 一行安装（无需先下载本文件）：
-#   curl -fsSL https://raw.githubusercontent.com/NSmuying/Vela/main/server/get-server.sh | sudo bash -s -- /opt/vela 9528 "Rolinn:密码"
+#   curl -fsSL https://raw.githubusercontent.com/NSmuying/Vela/main/server/get-server.sh | sudo bash -s -- /opt/vela 9528 "mygroup:密码"
 #
 # 默认从 main 分支源码包安装：这样 deploy.sh、manage-groups.py、服务端
 # 始终是同一份代码；Release 包在部分旧版本里不含组管理脚本，容易装出

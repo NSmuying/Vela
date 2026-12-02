@@ -66,7 +66,7 @@ namespace Vela
 
             Body.Controls.Add(new Label
             {
-                Text = "例：http://47.108.224.61:8080（在服务器上跑 server/mirror.py 就是这个地址）\r\n" +
+                Text = "例：http://203.0.113.10:8080（在服务器上跑 server/mirror.py 就是这个地址）\r\n" +
                        "格式只填到端口，不要带结尾的斜杠；不填就是自动。",
                 Font = T.F(8.3f),
                 ForeColor = T.Dim,

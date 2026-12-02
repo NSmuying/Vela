@@ -32,11 +32,11 @@ namespace Vela
 
             var lv = (ListView)typeof(MainForm).GetField("_lvPeers", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(f);
             lv.Items.Clear();
-            lv.Items.Add(new ListViewItem(new string[] { "30:fb:1a:2b:3c:4d", "192.168.4.3", "中转", "13 ms", "0%" }));
-            lv.Items.Add(new ListViewItem(new string[] { "8c:de:52:11:aa:07", "192.168.4.5", "直连", "8 ms", "0%" }));
+            lv.Items.Add(new ListViewItem(new string[] { "30:fb:1a:2b:3c:4d", "10.99.7.3", "中转", "13 ms", "0%" }));
+            lv.Items.Add(new ListViewItem(new string[] { "8c:de:52:11:aa:07", "10.99.7.5", "直连", "8 ms", "0%" }));
 
             var lbl = (Label)typeof(MainForm).GetField("_lblMyAddr", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(f);
-            lbl.Text = "我的虚拟 IP 192.168.4.7    直连 1/2";
+            lbl.Text = "我的虚拟 IP 10.99.7.7    直连 1/2";
 
             Application.DoEvents();
             var bmp = new Bitmap(f.ClientSize.Width, f.ClientSize.Height);

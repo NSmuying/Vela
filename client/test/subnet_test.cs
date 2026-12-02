@@ -18,14 +18,14 @@ namespace Vela
 
             IPAddress ip; int pfx; string err;
 
-            Check("纯 IP 默认为 /24", Link.ParseVip("192.168.4.7", out ip, out pfx, out err) && pfx == 24 && ip.ToString() == "192.168.4.7");
+            Check("纯 IP 默认为 /24", Link.ParseVip("10.99.7.7", out ip, out pfx, out err) && pfx == 24 && ip.ToString() == "10.99.7.7");
             Check("带 /24", Link.ParseVip("10.99.7.7/24", out ip, out pfx, out err) && pfx == 24 && ip.ToString() == "10.99.7.7");
             Check("带 /16", Link.ParseVip("10.20.30.40/16", out ip, out pfx, out err) && pfx == 16);
             Check("带 /30", Link.ParseVip(" 172.16.0.2/30 ", out ip, out pfx, out err) && pfx == 30);
             Check("拒绝 /31", !Link.ParseVip("10.0.0.1/31", out ip, out pfx, out err));
             Check("拒绝 IPv6", !Link.ParseVip("fd00::7", out ip, out pfx, out err));
             Check("拒绝空值", !Link.ParseVip("   ", out ip, out pfx, out err));
-            Check("拒绝乱写", !Link.ParseVip("192.168.4.7/24/8", out ip, out pfx, out err));
+            Check("拒绝乱写", !Link.ParseVip("10.99.7.7/24/8", out ip, out pfx, out err));
 
             Check("掩码 /24", Link.MaskFromPrefix(24) == "255.255.255.0", Link.MaskFromPrefix(24));
             Check("掩码 /16", Link.MaskFromPrefix(16) == "255.255.0.0", Link.MaskFromPrefix(16));

@@ -149,10 +149,10 @@ tar xzf vela-main.tar.gz
 cd Vela-main/server
 
 # 6) 安装（端口沿用 9528，组名密码按备份填；会自动装依赖、写 systemd、放通防火墙）
-bash deploy.sh --port 9528 --group "Rolinn:你的组密码"
+bash deploy.sh --port 9528 --group "mygroup:你的组密码"
 
 # 7) 把其它组加回来（有几组加几次）
-python3 /opt/vela/manage-groups.py add "GroupB:第二组密码"
+python3 /opt/vela/manage-groups.py add "group2:第二组密码"
 python3 /opt/vela/manage-groups.py list
 systemctl restart vela
 ```
@@ -363,7 +363,7 @@ powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Unzip
 | 服务器地址 | `你的公网IP:9528` |
 | 组名 | 组织者给的组名（区分大小写） |
 | 密码 | 组织者给的密码 |
-| 我的虚拟 IP | `192.168.12.2`、`.3`、`.4`…… **每人必须不同**，前三段一致 |
+| 我的虚拟 IP | 形如 `10.99.7.2`、`.3`…，**每人必须不同**、前三段一致；也可以写成 `10.99.7.2/24` 指定网段位数（默认 /24） |
 
 > 第一次连接后这四项会自动记住（同目录 `vela.cfg`），下次打开直接点「连接」。
 > 服务器多的话，点地址右侧的下拉按钮，可在「服务器列表」里保存多个地址并测速。
@@ -385,7 +385,7 @@ powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Unzip
 
 | 动作 | 位置 |
 |---|---|
-| 访问对方内网服务 / 联机游戏 | 直接用对方的虚拟 IP，如 `192.168.12.3` |
+| 访问对方内网服务 / 联机游戏 | 直接用对方的虚拟 IP，如 `10.99.7.3` |
 | 传文件 | 「传输」页 → 选收件人 → 拖文件或文件夹进去（支持断点续传、限速） |
 | 看日志 | 「日志」页，ERROR 行标红；有问题可点「上报日志」生成报告 |
 | 最小化到托盘 | 关闭窗口时选「最小化到托盘」，双击托盘图标恢复 |
@@ -398,13 +398,13 @@ powershell -ExecutionPolicy Bypass -File tools\download.ps1 -Part client -Unzip
 
 一个服务端可以同时承载多个组，组与组之间**完全隔离**：组内可互 ping、互传文件；不同组之间既看不到对方成员，也 ping 不通，服务端转发时只在本组内查找目的地址。
 
-典型用法：第一批人用 `Rolinn` 进 `192.168.4.x`，第二批人用 `GroupB` 进 `192.168.13.x`，两批人互不干扰。
+典型用法：第一批人用 `mygroup` 进 `10.99.7.x`，第二批人用 `group2` 进 `10.99.8.x`，两批人互不干扰。
 
 #### 服务端：加组
 
 ```bash
 cd /opt/vela
-python3 manage-groups.py add "GroupB:第二个组的长密码"
+python3 manage-groups.py add "group2:第二个组的长密码"
 python3 manage-groups.py list          # 确认现在有哪些组
 sudo systemctl restart vela            # 改完必须重启才生效
 ```
@@ -412,8 +412,8 @@ sudo systemctl restart vela            # 改完必须重启才生效
 其它命令：
 
 ```bash
-python3 manage-groups.py set "GroupB:新密码"     # 改组密码
-python3 manage-groups.py remove GroupB           # 删组（该组的人会立刻断开）
+python3 manage-groups.py set "group2:新密码"     # 改组密码
+python3 manage-groups.py remove group2           # 删组（该组的人会立刻断开）
 python3 manage-groups.py list --conf /opt/vela/groups.conf
 ```
 
@@ -424,9 +424,9 @@ python3 manage-groups.py list --conf /opt/vela/groups.conf
 | | A 组 | B 组 |
 |---|---|---|
 | 服务器 | `公网IP:9528` | `公网IP:9528`（同一个） |
-| 组名 | `Rolinn` | `GroupB` |
+| 组名 | `mygroup` | `group2` |
 | 密码 | A 组的密码 | B 组的密码 |
-| 虚拟 IP | `192.168.4.2`、`.3`… | `192.168.13.2`、`.3`… |
+| 虚拟 IP | `10.99.7.2`、`.3`… | `10.99.8.2`、`.3`… |
 
 **同一个组内前三段必须一致、末段不能重复**；不同组之间互不影响（两个组用同一段也不会串，但用不同网段更直观、也便于排查）。
 
@@ -435,20 +435,20 @@ python3 manage-groups.py list --conf /opt/vela/groups.conf
 | 建议 | 说明 |
 |---|---|
 | 用 `192.168.x.x` 或 `10.x.x.x` | 私有地址段，不会和公网真实主机冲突 |
-| 每个组一段 `/24` | 例如 A 组 `192.168.4.0/24`、B 组 `192.168.13.0/24`，最多各 253 台 |
-| 避开自己家里的网段 | 如果公司/家里本来就用 `192.168.4.x`，换个段，否则路由会打架 |
+| 每个组一段 `/24` | 例如 A 组 `10.99.7.0/24`、B 组 `10.99.8.0/24`，最多各 253 台 |
+| 避开自己家里的网段 | 如果公司/家里本来就用 `10.99.7.x`，把虚拟 IP 写成 `10.99.8.2/24` 换个段即可（每人自己填，位数可省） |
 | 不建议用公网地址段 | 例如 `192.157.2.x` 属于公网地址空间，理论上可能和真实主机重叠，个别系统上会出现路由异常 |
 
 #### 确认隔离生效
 
 两个人分别用 A、B 两个组连上后：
 
-1. A 组两人互相 `ping 192.168.4.x` → 通；
-2. B 组两人互相 `ping 192.168.13.x` → 通；
-3. A 组的人 `ping 192.168.13.x` → **不通**（预期行为，说明隔离生效）；
+1. A 组两人互相 `ping 10.99.7.x` → 通；
+2. B 组两人互相 `ping 10.99.8.x` → 通；
+3. A 组的人 `ping 10.99.8.x` → **不通**（预期行为，说明隔离生效）；
 4. 两边的「组内成员」列表里只看得到自己组的人。
 
-服务端日志可以对照：`+ join group=Rolinn …` 与 `+ join group=GroupB …` 会分别出现，成员推送也各自独立。
+服务端日志可以对照：`+ join group=mygroup …` 与 `+ join group=group2 …` 会分别出现，成员推送也各自独立。
 
 #### 容量与限制
 
@@ -458,7 +458,7 @@ python3 manage-groups.py list --conf /opt/vela/groups.conf
 | 组数 | 不限制，受内存与带宽约束 |
 | 组空闲成员超时 | 60 秒无报文自动移出成员表（`PEER_TTL = 60`），重连即可 |
 
-如果某一批人超过 32 人，把它拆成两个组（例如 `GroupB1` / `GroupB2`），客户端配置完全一样，只是组名不同。
+如果某一批人超过 32 人，把它拆成两个组（例如 `group21` / `group22`），客户端配置完全一样，只是组名不同。
 
 #### B8. 虚拟网卡打开失败（Win32 错误码对照）
 

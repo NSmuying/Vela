@@ -47,8 +47,8 @@ Collect '4 route and neighbors' {
 }
 
 Collect '5 connectivity' {
-    ping -n 4 192.168.4.7
-    ping -n 4 192.168.4.3
+    ping -n 4 10.99.7.7
+    ping -n 4 10.99.7.3
 }
 
 Collect '6 firewall rules' {

@@ -23,7 +23,7 @@ echo 正在收集网络信息，请稍候...
   echo ---- 5. ARP 表 ----
   arp -a
   echo.
-  echo ---- 6. 到 192.168.4.0/24 的路由 ----
+  echo ---- 6. 到 10.99.7.0/24 的路由 ----
   route print
   echo.
   echo ---- 7. Vela 进程 ----

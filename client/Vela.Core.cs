@@ -1728,17 +1728,17 @@ namespace Vela
         }
 
         // ---------------------------------------------------------- 网卡配置
-        /// <summary>解析虚拟 IP，允许写成 "192.168.4.7" 或 "10.99.7.7/24"（默认 /24）。</summary>
+        /// <summary>解析虚拟 IP，允许写成 "10.99.7.7" 或 "10.99.7.7/24"（默认 /24）。</summary>
         public static bool ParseVip(string s, out IPAddress ip, out int prefix, out string err)
         {
             ip = null; prefix = 24; err = null;
             if (string.IsNullOrWhiteSpace(s)) { err = "虚拟 IP 不能为空"; return false; }
             s = s.Trim();
             var parts = s.Split('/');
-            if (parts.Length > 2) { err = "格式应为 192.168.4.7 或 192.168.4.7/24"; return false; }
+            if (parts.Length > 2) { err = "格式应为 10.99.7.7 或 10.99.7.7/24"; return false; }
             IPAddress a;
             if (!IPAddress.TryParse(parts[0].Trim(), out a) || a.AddressFamily != AddressFamily.InterNetwork)
-            { err = "虚拟 IP 必须是 IPv4 地址，例如 192.168.4.7"; return false; }
+            { err = "虚拟 IP 必须是 IPv4 地址，例如 10.99.7.7"; return false; }
             if (parts.Length == 2)
             {
                 int bits;

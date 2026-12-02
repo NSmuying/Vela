@@ -3,9 +3,9 @@
 # Vela 组管理小工具（服务端本机使用）
 #
 #   python3 manage-groups.py list
-#   python3 manage-groups.py add  "GroupB:密码"
-#   python3 manage-groups.py set  "GroupB:新密码"
-#   python3 manage-groups.py remove GroupB
+#   python3 manage-groups.py add  "mygroup:密码"
+#   python3 manage-groups.py set  "mygroup:新密码"
+#   python3 manage-groups.py remove mygroup
 #   python3 manage-groups.py list --conf /opt/vela/groups.conf
 #
 # 只改 /opt/vela/groups.conf，不重启服务；改完按提示 restart 才生效。
@@ -57,7 +57,7 @@ def save(path, lines):
 
 def split_item(item):
     if ":" not in item:
-        raise SystemExit("格式应为 组名:密码，例如 \"GroupB:yourpass\"")
+        raise SystemExit("格式应为 组名:密码，例如 \"mygroup:yourpass\"")
     name, pw = item.split(":", 1)
     name, pw = name.strip(), pw
     if not name or not pw.strip():

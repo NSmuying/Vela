@@ -22,6 +22,15 @@
 - 「传输」页「保存到 …」改为小字单行展示，只读不可点；要换目录只点右侧「更改」按钮，
   并重新排布了按钮/限速/说明的位置，不再互相遮挡。
 
+**功能与体验**
+
+- **虚拟网段可配置**：虚拟 IP 支持 `10.99.7.2/24` 这种写法（等价于 n2n 的 `-a`），掩码按位数自动换算；
+  不写位数就是 `/24`，与旧版行为完全一致。服务端无需改动。
+- 成员表改回「自绘表头 + 系统原生列表体」：深浅色都贴合背景，不再出现白色表头；
+  列宽可拖动、横向滚动条与表头同步。
+- 「传输」页拖放区修复：此前 `AllowDrop` 被写死为 false，拖文件进去毫无反应；
+  现在支持从资源管理器任意位置拖入，并为提权运行补了 `WM_DROPFILES` 通道。
+
 ## 1.6.0
 
 把「能连上、但什么都通不了」彻底解决的一版。根因一共五个，全部定位到代码层。
@@ -199,8 +208,8 @@
 
 **改进**
 - 组播帧（`33:33:*` 这类 IPv6 噪声）不再转发给对端：对端只认广播和单播，这些帧到了也是白扔，还会刷满日志与带宽。统计行新增「组播丢弃」。
-- 日志新增 ARP 明细：`ARP 请求 who-has 192.168.4.3 tell 192.168.4.7`，直接看出有谁在问、有没有人答。
-- 前 3 帧会打印**实际出口**：`→ 发出 dst=… 走中转 47.108.224.61:9528` 或 `走直连 …`，并附带 `Direct`/`RelayUntil`，用来判断单播帧到底发去了哪里。
+- 日志新增 ARP 明细：`ARP 请求 who-has 10.99.7.3 tell 10.99.7.7`，直接看出有谁在问、有没有人答。
+- 前 3 帧会打印**实际出口**：`→ 发出 dst=… 走中转 203.0.113.10:9528` 或 `走直连 …`，并附带 `Direct`/`RelayUntil`，用来判断单播帧到底发去了哪里。
 - 写回虚拟网卡单次超过 500ms 会写 WARN；写回队列积压到 64 帧也会告警——TAP 写入被堵时不再无声。
 
 ## 1.4.0
@@ -221,8 +230,8 @@
 
 - 连上却 ping 不通：Windows 把新建的 TAP 网卡判为「公用网络」，默认策略丢弃所有入站包（ICMP、游戏、文件传输都受影响）。现在配置虚拟 IP 后自动添加两条入站放行规则（网段全协议 + ICMPv4 Echo），并在日志里记一行结果。
   - 手动补放行（管理员 cmd，两边都要）：
-    `netsh advfirewall firewall add rule name="Vela 虚拟网放行" dir=in action=allow protocol=any remoteip=192.168.4.0/24 profile=any`
-    `netsh advfirewall firewall add rule name="Vela 虚拟网放行 ICMP" dir=in action=allow protocol=icmpv4:8,any remoteip=192.168.4.0/24 profile=any`
+    `netsh advfirewall firewall add rule name="Vela 虚拟网放行" dir=in action=allow protocol=any remoteip=10.99.7.0/24 profile=any`
+    `netsh advfirewall firewall add rule name="Vela 虚拟网放行 ICMP" dir=in action=allow protocol=icmpv4:8,any remoteip=10.99.7.0/24 profile=any`
 
 ## 1.3.8
 

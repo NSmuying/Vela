@@ -2,7 +2,7 @@
 # 把当前版本发布物同步到更新镜像（Windows）
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\mirror-push.ps1 `
-#       -Host root@47.108.224.61 -PublicUrl http://47.108.224.61:8080
+#       -Host root@203.0.113.10 -PublicUrl http://203.0.113.10:8080
 #
 # 做的事：
 #   1. 取 client\Vela.exe（或 dist\Vela.exe）的 SHA-256
@@ -14,8 +14,8 @@
 # ---------------------------------------------------------------------------
 [CmdletBinding()]
 param(
-    [string]$Host_ = 'root@47.108.224.61',
-    [string]$PublicUrl = 'http://47.108.224.61:8080',
+    [string]$Host_ = 'root@203.0.113.10',
+    [string]$PublicUrl = 'http://203.0.113.10:8080',
     [string]$ServerDir = '/opt/vela-mirror/local',
     [string]$Exe = '',
     [string]$Notes = '',
