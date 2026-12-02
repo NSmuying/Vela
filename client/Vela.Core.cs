@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.3.4";
+        public const string Ver = "1.3.5";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -676,6 +676,8 @@ namespace Vela
                 foreach (var t in taps) if (!string.IsNullOrEmpty(cfg.TapConn) && t.ConnName == cfg.TapConn) { pick = t; break; }
                 if (pick == null) pick = taps[0];   // List() 已按 Score 降序，第一个就是最干净的
                 TapName = pick.ConnName + " (" + pick.Desc + ")";
+                Log("INFO", "选中网卡：" + pick.ConnName + " | " + pick.Desc + " | 状态 " + Tap.StatusOf(pick)
+                    + " | 设备 " + pick.DevicePath);
                 Step("查找虚拟网卡", true, TapName);
             }
 
@@ -703,6 +705,7 @@ namespace Vela
                 return false;
             }
             Step("配置虚拟 IP", true, _vip + " / MTU " + K.TapMtu);
+            Log("INFO", "已把 " + _vip + " 配置到网卡「" + pick.ConnName + "」，校验通过");
             }
 
             // 4. 身份（用网卡真实 MAC，保证以太网帧能对上）

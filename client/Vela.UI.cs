@@ -720,7 +720,7 @@ namespace Vela
 
             _hub = new TransferHub();
             _hub.Changed += delegate { Safe(delegate { if (_txList != null) _txList.Invalidate(); }); };
-            _hub.LogLine += delegate (string lv, string msg) { _logQ.Enqueue(new[] { lv, msg }); };
+            _hub.LogLine += delegate (string lv, string msg) { AppendLog(lv, msg); };
 
             BuildTitleBar();
             BuildNav();
@@ -757,7 +757,7 @@ namespace Vela
             _ui.Tick += delegate { RefreshPeers(); RefreshStatus(); };
             _ui.Start();
 
-            _link.OnLog += delegate (string lv, string msg) { _logQ.Enqueue(new[] { lv, msg }); };
+            _link.OnLog += delegate (string lv, string msg) { AppendLog(lv, msg); };
             _link.OnState += delegate (string st) { Safe(delegate { SetState(st); }); };
             _link.OnPeers += delegate { };
             _link.OnStep += delegate (string name, bool ok, string detail) { Safe(delegate { StepRow(name, ok, detail); }); };
