@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.5.9";
+        public const string Ver = "1.5.10";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1589,6 +1589,16 @@ namespace Vela
                         + " · 写回失败 " + _cWriteErr + " · 写回超时 " + (_tap == null ? 0 : _tap.WriteTimeouts)
                         + " · 组播忽略 " + _cDropMcast + " · 发现组播转发 " + _cMcastFwd);
                 }
+                // 地址体检：地址被系统或别的程序抽走时，界面会显示已连接但实际不通
+                if (t % 20 == 10 && State == "已连接" && !string.IsNullOrEmpty(_tapConn))
+                {
+                    string other;
+                    if (!NicHasIpOn(_tapConn, _vip.ToString(), out other))
+                        Log("WARN", "虚拟 IP " + _vip + " 已不在「" + _tapConn + "」上"
+                            + (other != null ? "（跑到了「" + other + "」）" : "")
+                            + " —— 现在肯定 ping 不通，请重新点一次「连接」");
+                }
+
                 var now = DateTime.UtcNow;
                 lock (_lk)
                 {
@@ -1731,13 +1741,10 @@ namespace Vela
                 _ipv6OffByUs = false;
             }
 
-            try
-            {
-                int code;
-                RunEx("netsh", "interface ipv4 delete address name=\"" + _tapConn + "\" addr=" + _vip, out code);
-                Log("INFO", "已从虚拟网卡上撤掉 " + _vip);
-            }
-            catch (Exception ex) { Log("WARN", "撤掉虚拟 IP 失败：" + ex.Message); }
+            // 故意不删虚拟 IP：删掉后网卡会回落到 169.254.x（自动私有地址），
+            // 表现就是「界面显示已连接、却连自己都 ping 不通」，极难排查。
+            // 留着没有副作用——下次连接会直接覆盖它。
+            Log("INFO", "断开完成（保留虚拟 IP " + _vip + "，下次连接会直接覆盖）");
             _tapConn = "";
         }
 
