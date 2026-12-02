@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.4.4";
+        public const string Ver = "1.5.0";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -376,8 +376,27 @@ namespace Vela
 
     class TapDevice : IDisposable
     {
-        const uint TAP_IOCTL_SET_MEDIA_STATUS = 0x0022010C;
+        // 媒体状态：tap-windows / tap-windows6 都是 0x00220018（CTL_CODE func=6）
+        const uint TAP_IOCTL_SET_MEDIA_STATUS = 0x00220018;
+        const uint TAP_IOCTL_SET_MEDIA_STATUS_LEGACY = 0x0022010C;
         const uint TAP_IOCTL_GET_VERSION = 0x00220008;
+
+        const int FILE_ATTRIBUTE_SYSTEM = 0x4;
+        const int FILE_FLAG_OVERLAPPED = 0x40000000;
+        const int ERROR_IO_PENDING = 997;
+        const int ERROR_OPERATION_ABORTED = 995;
+        const int WAIT_OBJECT_0 = 0;
+        const int WAIT_TIMEOUT = 258;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct OVERLAPPED
+        {
+            public IntPtr Internal;
+            public IntPtr InternalHigh;
+            public int Offset;
+            public int OffsetHigh;
+            public IntPtr hEvent;
+        }
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sec,
@@ -390,82 +409,85 @@ namespace Vela
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool WriteFile(IntPtr h, byte[] buf, uint n, out uint written, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetOverlappedResult(IntPtr h, IntPtr ov, out uint transferred, bool wait);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CancelIoEx(IntPtr h, IntPtr ov);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr CreateEventW(IntPtr attr, bool manual, bool initial, string name);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool ResetEvent(IntPtr ev);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern uint WaitForSingleObject(IntPtr ev, uint ms);
+        [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool CloseHandle(IntPtr h);
-        [DllImport("kernel32.dll")]
-        static extern uint GetCurrentThreadId();
-        [DllImport("kernel32.dll", SetLastError = true)]
-        static extern IntPtr OpenThread(uint access, bool inherit, uint tid);
-        [DllImport("kernel32.dll", SetLastError = true)]
-        static extern bool CancelSynchronousIo(IntPtr hThread);
-        const int ERROR_OPERATION_ABORTED = 995;
 
         IntPtr _h = IntPtr.Zero;
-        Thread _th, _wg;
+        Thread _th;
 
-        // 写看门狗：TAP 驱动的 WriteFile 偶尔会挂住几十秒（实测对端出现 20–40 秒），
-        // 那会把整个写线程连同队尾一起堵死。这里超过 300ms 就主动取消这一次写、丢帧、计数。
-        public long WriteTimeouts;
-        public volatile bool LastWriteCanceled;
-        volatile bool _wBusy;
-        int _wStart;
-        uint _wtid, _rtid;
+        // 关键：句柄用 FILE_FLAG_OVERLAPPED 打开（n2n 的 src/win32/wintap.c 也是这么做的）。
+        // 同步句柄下，驱动一次不返回就把调用线程粘死几十秒；异步句柄下 ReadFile/WriteFile
+        // 只会返回 ERROR_IO_PENDING，线程改用 WaitForSingleObject 等，可以设超时、可以取消。
+        IntPtr _rOv, _wOv;          // OVERLAPPED 结构
+        IntPtr _rEv, _wEv;          // 每个方向一个手动重置事件
+        volatile bool _run;
 
-        // 媒体状态（"网线插没插"）：置成功网卡才是 connected，否则一直 disconnected
-        public bool MediaUp { get; private set; }
+        public long WriteTimeouts;   // 写超时（被取消）次数
+        public volatile bool LastWriteCanceled;   // 本次写是否因超时被取消（供上层打日志用）
+        public long WriteFailures;   // 写失败次数
+        public long ReadAborts;      // 读被取消次数
         public int MediaErr { get; private set; }
         public uint MediaCode { get; private set; }
+        public bool MediaUp { get; private set; }
+
+        static IntPtr AllocOverlapped(IntPtr ev)
+        {
+            int sz = Marshal.SizeOf(typeof(OVERLAPPED));
+            IntPtr p = Marshal.AllocHGlobal(sz);
+            for (int i = 0; i < sz; i++) Marshal.WriteByte(p, i, 0);
+            Marshal.WriteIntPtr(p, IntPtr.Size * 3, ev);   // hEvent 在第 4 个指针位置
+            return p;
+        }
 
         public bool Open(string path)
         {
-            _h = CreateFileW(path, 0x80000000 | 0x40000000, 0x1 | 0x2, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            // share = 0（独占，和 n2n 一致）：避免两个进程同时往同一张卡里写字节
+            _h = CreateFileW(path, 0x80000000 | 0x40000000, 0, IntPtr.Zero, 3,
+                             FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_OVERLAPPED, IntPtr.Zero);
             if (_h == IntPtr.Zero || _h.ToInt64() == -1)
             {
                 int e = Marshal.GetLastWin32Error();
-                throw new IOException("打开 TAP 设备失败 (Win32 " + e + ")");
+                string why = e == 32 ? "（设备被其它程序占用，先退出另一个 Vela 或 n2n）" : "";
+                throw new IOException("打开 TAP 设备失败 (Win32 " + e + ")" + why);
             }
+
+            _rEv = CreateEventW(IntPtr.Zero, true, false, null);
+            _wEv = CreateEventW(IntPtr.Zero, true, false, null);
+            _rOv = AllocOverlapped(_rEv);
+            _wOv = AllocOverlapped(_wEv);
+
             byte[] outb = new byte[4];
             uint ret;
             DeviceIoControl(_h, TAP_IOCTL_GET_VERSION, null, 0, outb, 4, out ret, IntPtr.Zero);
-            // 0x00220018 是 tap-windows / tap-windows6 的标准取值（CTL_CODE func=6），
-            // 0x0022010C 是部分老封装里用的取值；两个都试，成功的那个记下来便于排错。
+
             byte[] up = { 1, 0, 0, 0 };
-            uint code = 0x00220018;
+            uint code = TAP_IOCTL_SET_MEDIA_STATUS;
             bool ok = DeviceIoControl(_h, code, up, 4, up, 4, out ret, IntPtr.Zero);
             int ec = Marshal.GetLastWin32Error();
             if (!ok)
             {
-                code = TAP_IOCTL_SET_MEDIA_STATUS;
+                code = TAP_IOCTL_SET_MEDIA_STATUS_LEGACY;
                 ok = DeviceIoControl(_h, code, up, 4, up, 4, out ret, IntPtr.Zero);
                 ec = Marshal.GetLastWin32Error();
             }
             MediaUp = ok;
             MediaErr = ec;
             MediaCode = code;
-            _wg = new Thread(WriteWatchdog);
-            _wg.IsBackground = true;
-            _wg.Start();
+            _run = true;
             return true;
         }
 
-        // 写线程启动时登记自己的线程号，看门狗据此取消阻塞中的同步写
-        public void NoteWriterThread() { _wtid = GetCurrentThreadId(); }
-
-        void WriteWatchdog()
-        {
-            while (_h != IntPtr.Zero)
-            {
-                Thread.Sleep(100);
-                if (!_wBusy || _wtid == 0) continue;
-                if (unchecked(Environment.TickCount - _wStart) < 300) continue;
-                IntPtr th = OpenThread(0x0001 /*THREAD_TERMINATE*/, false, _wtid);
-                if (th != IntPtr.Zero)
-                {
-                    CancelSynchronousIo(th);      // 让阻塞的 WriteFile 立刻返回 995
-                    CloseHandle(th);
-                }
-                _wBusy = false;
-            }
-        }
+        // 保留给旧的调用点（异步模式下不需要线程号了）
+        public void NoteWriterThread() { }
 
         public string Version()
         {
@@ -474,8 +496,7 @@ namespace Vela
                 byte[] outb = new byte[12];
                 uint ret;
                 DeviceIoControl(_h, TAP_IOCTL_GET_VERSION, null, 0, outb, 12, out ret, IntPtr.Zero);
-                return string.Format("{0}.{1}.{2}", outb[0], outb[1],
-                                     BitConverter.ToUInt16(outb, 8));
+                return string.Format("{0}.{1}.{2}", outb[0], outb[1], BitConverter.ToUInt16(outb, 8));
             }
             catch (Exception) { return "?"; }
         }
@@ -484,18 +505,45 @@ namespace Vela
         {
             _th = new Thread(() =>
             {
-                _rtid = GetCurrentThreadId();
                 var buf = new byte[4096];
-                while (_h != IntPtr.Zero)
+                while (_run && _h != IntPtr.Zero)
                 {
+                    ResetEvent(_rEv);
                     uint n;
-                    if (!ReadFile(_h, buf, (uint)buf.Length, out n, IntPtr.Zero))
+                    bool ok = ReadFile(_h, buf, (uint)buf.Length, out n, _rOv);
+                    if (!ok)
                     {
-                        // 读失败会直接跳出循环 —— 以前是静默退出，界面看不出任何异常，
-                        // 表现就是「连上了但没有任何数据」。这里必须报出来。
                         int e = Marshal.GetLastWin32Error();
-                        if (onErr != null) onErr("虚拟网卡读取中断（Win32 " + e + "），数据将无法收发");
-                        break;
+                        if (e != ERROR_IO_PENDING)
+                        {
+                            if (_run && onErr != null)
+                                onErr("虚拟网卡读取中断（Win32 " + e + "），数据将无法收发");
+                            break;
+                        }
+                        // 异步读已排队：等它完成，但每 500ms 回头看一眼要不要退出
+                        bool done = false;
+                        while (_run)
+                        {
+                            uint w = WaitForSingleObject(_rEv, 500);
+                            if (w == WAIT_OBJECT_0)
+                            {
+                                uint got;
+                                if (GetOverlappedResult(_h, _rOv, out got, false)) { n = got; done = true; }
+                                else
+                                {
+                                    int e2 = Marshal.GetLastWin32Error();
+                                    if (e2 != ERROR_OPERATION_ABORTED && _run && onErr != null)
+                                        onErr("虚拟网卡读取失败（Win32 " + e2 + "）");
+                                }
+                                break;
+                            }
+                        }
+                        if (!done)
+                        {
+                            try { CancelIoEx(_h, _rOv); } catch (Exception) { }
+                            Interlocked.Increment(ref ReadAborts);
+                            break;
+                        }
                     }
                     if (n == 0) continue;
                     var f = new byte[n];
@@ -504,38 +552,64 @@ namespace Vela
                 }
             });
             _th.IsBackground = true;
+            _th.Name = "tap-read";
             _th.Start();
         }
 
         public bool Write(byte[] frame)
         {
-            uint w;
+            if (_h == IntPtr.Zero) return false;
             LastWriteCanceled = false;
-            _wStart = Environment.TickCount;
-            _wBusy = true;
-            bool ok;
-            try { ok = WriteFile(_h, frame, (uint)frame.Length, out w, IntPtr.Zero); }
-            finally { _wBusy = false; }
-            if (!ok && Marshal.GetLastWin32Error() == ERROR_OPERATION_ABORTED)
+            ResetEvent(_wEv);
+            uint w;
+            bool ok = WriteFile(_h, frame, (uint)frame.Length, out w, _wOv);
+            if (!ok)
             {
-                LastWriteCanceled = true;
-                System.Threading.Interlocked.Increment(ref WriteTimeouts);
+                int e = Marshal.GetLastWin32Error();
+                if (e != ERROR_IO_PENDING)
+                {
+                    Interlocked.Increment(ref WriteFailures);
+                    return false;
+                }
+                if (WaitForSingleObject(_wEv, 300) != WAIT_OBJECT_0)
+                {
+                    // 驱动 300ms 还没吃下这一帧：取消这次写，丢帧，绝不让队列被它堵死
+                    try { CancelIoEx(_h, _wOv); } catch (Exception) { }
+                    WaitForSingleObject(_wEv, 1000);   // 等取消真正落地，OVERLAPPED 才能复用
+                    LastWriteCanceled = true;
+                    Interlocked.Increment(ref WriteTimeouts);
+                    return false;
+                }
+                uint got;
+                if (!GetOverlappedResult(_h, _wOv, out got, false))
+                {
+                    int e2 = Marshal.GetLastWin32Error();
+                    if (e2 == ERROR_OPERATION_ABORTED) { LastWriteCanceled = true; Interlocked.Increment(ref WriteTimeouts); }
+                    else Interlocked.Increment(ref WriteFailures);
+                    return false;
+                }
             }
-            return ok;
+            return true;
         }
 
-        // 取消该设备上正在阻塞的同步读/写，避免 CloseHandle 卡在等待 IRP 完成上
+        // 取消该设备上所有挂起的异步 IO（关闭前调用，避免 CloseHandle 卡住）
         public void AbortPendingIo()
         {
-            try { if (_wtid != 0) { var t = OpenThread(0x0001, false, _wtid); if (t != IntPtr.Zero) { CancelSynchronousIo(t); CloseHandle(t); } } } catch (Exception) { }
-            try { if (_rtid != 0) { var t = OpenThread(0x0001, false, _rtid); if (t != IntPtr.Zero) { CancelSynchronousIo(t); CloseHandle(t); } } } catch (Exception) { }
+            try { if (_h != IntPtr.Zero) CancelIoEx(_h, IntPtr.Zero); } catch (Exception) { }
         }
 
         public void Close()
         {
+            _run = false;
             var h = _h;
             _h = IntPtr.Zero;
+            try { if (h != IntPtr.Zero) CancelIoEx(h, IntPtr.Zero); } catch (Exception) { }
             if (h != IntPtr.Zero) CloseHandle(h);
+            try { if (_rOv != IntPtr.Zero) Marshal.FreeHGlobal(_rOv); } catch (Exception) { }
+            try { if (_wOv != IntPtr.Zero) Marshal.FreeHGlobal(_wOv); } catch (Exception) { }
+            try { if (_rEv != IntPtr.Zero) CloseHandle(_rEv); } catch (Exception) { }
+            try { if (_wEv != IntPtr.Zero) CloseHandle(_wEv); } catch (Exception) { }
+            _rOv = _wOv = _rEv = _wEv = IntPtr.Zero;
         }
 
         public void Dispose() { Close(); }

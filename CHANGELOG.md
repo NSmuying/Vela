@@ -4,6 +4,21 @@
 
 ---
 
+## 1.5.0
+
+**修复（对齐 n2n 的实现，从根上解决「写回卡住」）**
+- 虚拟网卡改用**重叠 IO（overlapped）**打开：句柄带 `FILE_FLAG_OVERLAPPED`，读写都走
+  「`ReadFile`/`WriteFile` 返回 `ERROR_IO_PENDING` → 等事件 → `GetOverlappedResult`」，
+  调用线程不会再被驱动的慢 IO 粘住。这是 n2n `src/win32/wintap.c` 一直以来的做法，
+  我们之前用的是同步句柄 + 阻塞调用，驱动一次不返回就把写线程堵几十秒。
+- 写超时 300ms 即 `CancelIoEx` 取消该次写、丢帧、计数；读则在 500ms 粒度上检查退出标志，
+  关闭时 `CancelIoEx` 一次性取消所有挂起 IO，`CloseHandle` 不再干等。
+- 打开设备改为独占（share=0，同 n2n），被占用时给出明确提示。
+- 去掉 1.4.2 引入的「写看门狗 + CancelSynchronousIo」那套绕行方案（异步模式下不再需要）。
+
+**已知限制**
+- 仍是未签名程序，Windows SmartScreen 首次运行会拦一次。
+
 ## 1.4.4
 
 **修复**
