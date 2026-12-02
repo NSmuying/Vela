@@ -2269,7 +2269,7 @@ namespace Vela
                 Bounds = new Rectangle(12, 12, w - 26, 20)
             };
 
-            box.Controls.Add(ph);
+
 
             var tb = new TextBox
             {
@@ -2284,7 +2284,8 @@ namespace Vela
             box.Controls.Add(tb);
             box.Click += delegate { tbFocus(tb); };
             ph.Click += delegate { tbFocus(tb); };
-            tb.BringToFront();
+            box.Controls.Add(ph);
+            ph.BringToFront();      // 关键：占位文字压在文本框之上，空框时才看得见
             tb.TextChanged += delegate { ph.Visible = tb.Text.Length == 0; if (tb.Text.Length > 0) ph.Visible = false; };
             return tb;
         }
