@@ -1194,6 +1194,7 @@ namespace Vela
             if (_snap != null) { _snap.Dispose(); _snap = null; }
             if (_pages != null)
                 for (int k = 0; k < _pages.Length; k++) if (_pages[k] != null) _pages[k].Visible = (k == _page);
+            ApplyWindowRegion();
             LayoutAll();
             Invalidate(true);
         }
@@ -1212,7 +1213,12 @@ namespace Vela
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (_freezing) { Invalidate(); return; }   // 快照期间不布局，但每帧重画拉伸后的快照，避免出现白块
+            if (_freezing)
+            {
+                ApplyWindowRegion();   // 圆角 Region 要跟着新尺寸走，否则新露出的部分是透明的
+                Invalidate();
+                return;                // 快照期间不布局
+            }
             _layTimer.Stop();
             _layTimer.Start();
         }
