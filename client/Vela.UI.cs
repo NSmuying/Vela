@@ -331,6 +331,8 @@ namespace Vela
     {
         public Func<ListView> Source;
 
+        int _dragCol = -1, _drag0X, _drag0W;
+
         public PeersHead()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -362,6 +364,66 @@ namespace Vela
                         g.DrawLine(p, x - 1, 6, x - 1, bottom - 5);
                 }
             }
+        }
+
+        /// 命中的列边界（没有就返回 -1），容差 4px
+        int BoundaryAt(int x)
+        {
+            var lv = Source == null ? null : Source();
+            if (lv == null) return -1;
+            int acc = 0;
+            for (int i = 0; i < lv.Columns.Count - 1; i++)
+            {
+                acc += lv.Columns[i].Width;
+                if (Math.Abs(x - acc) <= 4) return i;
+            }
+            return -1;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            var lv = Source == null ? null : Source();
+            if (lv == null) return;
+
+            if (_dragCol < 0)
+            {
+                Cursor = BoundaryAt(e.X) >= 0 ? Cursors.VSplit : Cursors.Default;
+                return;
+            }
+
+            int want = Math.Max(44, _drag0W + (e.X - _drag0X));
+            if (want != lv.Columns[_dragCol].Width)
+            {
+                lv.Columns[_dragCol].Width = want;
+                Invalidate();
+                lv.Invalidate();
+            }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            var lv = Source == null ? null : Source();
+            if (lv == null) return;
+            int c = BoundaryAt(e.X);
+            if (c < 0) return;
+            _dragCol = c;
+            _drag0X = e.X;
+            _drag0W = lv.Columns[c].Width;
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            _dragCol = -1;
+            Cursor = Cursors.Default;
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_dragCol < 0) Cursor = Cursors.Default;
         }
     }
 
@@ -757,38 +819,8 @@ namespace Vela
         DateTime _fitAt;
         void FitLastColumn()
         {
-            if (_lvPeers == null || _colFixing || _lvPeers.Columns.Count == 0) return;
-            // 同一轮布局里被反复调用时直接跳过，避免「改宽度 → 触发重算 → 再改宽度」的循环
-            if ((DateTime.UtcNow - _fitAt).TotalMilliseconds < 120) return;
-            _fitAt = DateTime.UtcNow;
-            _colFixing = true;
-            try
-            {
-                int avail = _lvPeers.ClientSize.Width;   // 表头与列表同宽，列宽之和正好铺满
-                if (avail <= 0) return;
-                int others = 0;
-                for (int i = 1; i < _lvPeers.Columns.Count; i++) others += _lvPeers.Columns[i].Width;
-                int want = avail - others;
-                if (want < PeerColMin)
-                {
-                    // 后几列加起来就放不下了：按比例压窄，保证不出现横向滚动条
-                    int budget = avail - PeerColMin;
-                    if (budget > 0 && others > 0)
-                    {
-                        int used = 0;
-                        for (int i = 1; i < _lvPeers.Columns.Count; i++)
-                        {
-                            var col = _lvPeers.Columns[i];
-                            int nw = Math.Max(34, (int)Math.Round(col.Width * (double)budget / others));
-                            used += nw;
-                            col.Width = nw;
-                        }
-                        want = Math.Max(PeerColMin, avail - used);
-                    }
-                }
-                if (_lvPeers.Columns[0].Width != want) _lvPeers.Columns[0].Width = want;
-            }
-            finally { _colFixing = false; }
+            // 列宽改由用户拖动决定（见 PeersHead 的拖动处理），这里只负责让表头跟列表对齐重绘。
+            // 不再按可视宽度压缩列宽 —— 窗口变窄时宁可出现横向滚动条，也不要挤成"丢…"。
             if (_peersHead != null) _peersHead.Invalidate();
         }
 
@@ -1184,14 +1216,14 @@ namespace Vela
 
             int inner = lw - 36;
             if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 118, inner, 124);
-            if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 252, 112, 32);
-            if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 252, 104, 32);
-            if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 252, 108, 32);
-            if (_lblSaveDir != null) _lblSaveDir.Bounds = new Rectangle(18, 286, Math.Max(120, inner - 70), 18);
-            if (_btnChangeDir != null) _btnChangeDir.Bounds = new Rectangle(Math.Max(160, inner - 62), 284, 58, 20);
+            if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 244, 112, 32);
+            if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 244, 104, 32);
+            if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 244, 108, 32);
+            if (_lblSaveDir != null) _lblSaveDir.Bounds = new Rectangle(18, 338, Math.Max(120, inner - 60), 16);
+            if (_btnChangeDir != null) _btnChangeDir.Bounds = new Rectangle(Math.Max(160, inner - 58), 337, 46, 18);
             if (_noteCard != null)
             {
-                const int noteTop = 348;
+                const int noteTop = 364;
                 int nh = Math.Max(112, lcH - noteTop - 12);
                 _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
             }
@@ -2093,36 +2125,35 @@ namespace Vela
             };
             c.Controls.Add(_dropZone);
 
-            _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 252, 112, 32), Font = T.F(8.8f) };
+            _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 244, 112, 32), Font = T.F(8.8f) };
             _btnPick.Click += delegate { PickFile(); };
             c.Controls.Add(_btnPick);
 
-            _btnPickDir = new Btn { Text = "选择文件夹…", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 252, 104, 32), Font = T.F(8.6f) };
+            _btnPickDir = new Btn { Text = "选择文件夹…", Kind = Btn.Style.Soft, Bounds = new Rectangle(136, 244, 104, 32), Font = T.F(8.6f) };
             _btnPickDir.Click += delegate { PickFolder(); };
             c.Controls.Add(_btnPickDir);
 
-            _btnOpenDir = new Btn { Text = "接收目录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(246, 252, 108, 32), Font = T.F(8.6f) };
+            _btnOpenDir = new Btn { Text = "接收目录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(246, 244, 108, 32), Font = T.F(8.6f) };
             _btnOpenDir.Click += delegate { OpenSaveDir(); };
             c.Controls.Add(_btnOpenDir);
 
-            _btnChangeDir = new Btn { Text = "更改", Kind = Btn.Style.Ghost, Bounds = new Rectangle(302, 284, 58, 20), Font = T.F(7.6f) };
+            _btnChangeDir = new Btn { Text = "更改", Kind = Btn.Style.Ghost, Bounds = new Rectangle(322, 336, 46, 18), Font = T.F(7.4f) };
             _btnChangeDir.Click += delegate { ChangeSaveDir(); };
             c.Controls.Add(_btnChangeDir);
 
             _lblSaveDir = new Label
             {
-                Font = T.F(8f),
+                Font = T.F(7.6f),
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = false,
                 AutoEllipsis = true,
-                Bounds = new Rectangle(18, 286, 360, 18),
-                Text = "保存到：" + _hub.SaveDir
+                Bounds = new Rectangle(18, 338, 300, 16),
+                Text = "保存到 " + _hub.SaveDir
             };
-            _lblSaveDir.Click += delegate { ChangeSaveDir(); };
-            _lblSaveDir.Cursor = Cursors.Hand;
+            // 只做展示：点它不弹选择框，换目录统一走右边的「更改」按钮
             c.Controls.Add(_lblSaveDir);
-            _tip.SetToolTip(_lblSaveDir, _hub.SaveDir + "（点这里可以换）");
+            _tip.SetToolTip(_lblSaveDir, "收到的文件会存在这里；要换目录点右边的「更改」");
 
             // ---- 限速 ----
             c.Controls.Add(new Label
@@ -2132,7 +2163,7 @@ namespace Vela
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(18, 306)
+                Location = new Point(18, 288)
             });
             string[] lims = { "不限", "2 MB/s", "5 MB/s", "10 MB/s" };
             int[] limVal = { 0, 2048, 5120, 10240 };
@@ -2144,7 +2175,7 @@ namespace Vela
                     Text = lims[i],
                     Kind = i == 0 ? Btn.Style.Soft : Btn.Style.Ghost,
                     Toggled = i == 0,
-                    Bounds = new Rectangle(52 + i * 82, 300, 76, 26),
+                    Bounds = new Rectangle(52 + i * 82, 284, 76, 26),
                     Font = T.F(8.2f)
                 };
                 b.Click += delegate
@@ -2169,10 +2200,10 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(18, 328)
+                Location = new Point(18, 316)
             });
 
-            var note = new Card { Bounds = new Rectangle(18, 348, 392, 128), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
+            var note = new Card { Bounds = new Rectangle(18, 360, 392, 130), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card };
             _noteCard = note;
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {
@@ -3587,6 +3618,18 @@ namespace Vela
         [STAThread]
         static void Main()
         {
+            // 任何线程上的未处理异常都先把现场写进 vela-crash.log 再让进程结束，
+            // 否则客户端会"自己消失"、什么线索都不留
+            AppDomain.CurrentDomain.UnhandledException += delegate (object o, UnhandledExceptionEventArgs ee)
+            {
+                WriteCrashLog("后台线程未处理异常", ee.ExceptionObject as Exception);
+            };
+            Application.ThreadException += delegate (object o, ThreadExceptionEventArgs ee)
+            {
+                WriteCrashLog("界面线程未处理异常", ee.Exception);
+            };
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+
             try
             {
                 Application.EnableVisualStyles();
@@ -3604,6 +3647,20 @@ namespace Vela
                 catch (Exception) { }
                 MessageBox.Show("Vela 启动失败：\n" + e.Message, "Vela", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        internal static void WriteCrashLog(string kind, Exception e)
+        {
+            try
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vela-crash.log");
+                var sb = new StringBuilder();
+                sb.AppendLine("==== " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + kind + " ====");
+                sb.AppendLine("版本 " + Brand.Version + " · 系统 " + Environment.OSVersion.VersionString);
+                sb.AppendLine(e == null ? "(无异常对象)" : e.ToString());
+                File.AppendAllText(path, sb.ToString(), Encoding.UTF8);
+            }
+            catch (Exception) { }
         }
     }
 

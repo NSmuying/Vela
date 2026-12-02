@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.6.0";
+        public const string Ver = "1.6.1";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -440,7 +440,8 @@ namespace Vela
         volatile bool _run;
 
         public long WriteTimeouts;   // 写超时（被取消）次数
-        public volatile bool LastWriteCanceled;   // 本次写是否因超时被取消（供上层打日志用）
+        public volatile bool LastWriteCanceled;
+        volatile bool _closed;   // 关闭中：读写线程看到它就不再碰句柄   // 本次写是否因超时被取消（供上层打日志用）
         public long WriteFailures;   // 写失败次数
         public long ReadAborts;      // 读被取消次数
         public int MediaErr { get; private set; }
@@ -539,11 +540,13 @@ namespace Vela
             _th = new Thread(() =>
             {
                 var buf = new byte[4096];
-                while (_run && _h != IntPtr.Zero)
+                while (_run && !_closed)
                 {
+                    var h = _h;
+                    if (h == IntPtr.Zero) break;
                     ResetEvent(_rEv);
                     uint n;
-                    bool ok = ReadFile(_h, buf, (uint)buf.Length, out n, _rOv);
+                    bool ok = ReadFile(h, buf, (uint)buf.Length, out n, _rOv);
                     if (!ok)
                     {
                         int e = Marshal.GetLastWin32Error();
@@ -561,7 +564,7 @@ namespace Vela
                             if (w == WAIT_OBJECT_0)
                             {
                                 uint got;
-                                if (GetOverlappedResult(_h, _rOv, out got, false)) { n = got; done = true; }
+                                if (GetOverlappedResult(h, _rOv, out got, false)) { n = got; done = true; }
                                 else
                                 {
                                     int e2 = Marshal.GetLastWin32Error();
@@ -573,7 +576,7 @@ namespace Vela
                         }
                         if (!done)
                         {
-                            try { CancelIoEx(_h, _rOv); } catch (Exception) { }
+                            try { CancelIoEx(h, _rOv); } catch (Exception) { }
                             Interlocked.Increment(ref ReadAborts);
                             break;
                         }
@@ -591,7 +594,7 @@ namespace Vela
 
         public bool Write(byte[] frame)
         {
-            if (_h == IntPtr.Zero) return false;
+            if (_h == IntPtr.Zero || _closed) return false;
             LastWriteCanceled = false;
             ResetEvent(_wEv);
             uint w;
@@ -608,7 +611,12 @@ namespace Vela
                 {
                     // 驱动 300ms 还没吃下这一帧：取消这次写，丢帧，绝不让队列被它堵死
                     try { CancelIoEx(_h, _wOv); } catch (Exception) { }
-                    WaitForSingleObject(_wEv, 1000);   // 等取消真正落地，OVERLAPPED 才能复用
+                    if (WaitForSingleObject(_wEv, 1000) != WAIT_OBJECT_0)
+                    {
+                        // 取消都没能落地：这块 OVERLAPPED 仍被驱动引用，换一块新的，
+                        // 旧的那块故意不释放（泄漏 32 字节，好过访问已释放内存导致整进程崩溃）
+                        _wOv = AllocOverlapped(_wEv);
+                    }
                     LastWriteCanceled = true;
                     Interlocked.Increment(ref WriteTimeouts);
                     return false;
@@ -633,16 +641,20 @@ namespace Vela
 
         public void Close()
         {
+            _closed = true;                     // 读写线程看到它就立刻收手
             _run = false;
             var h = _h;
-            _h = IntPtr.Zero;
             try { if (h != IntPtr.Zero) CancelIoEx(h, IntPtr.Zero); } catch (Exception) { }
+
+            // 关键：必须等读线程真正退出，再关句柄；否则它会拿着已关闭的句柄/已释放的内存继续调
+            // GetOverlappedResult，直接访问违例 → 客户端闪退（就是之前"过一会儿自己没了"的根因之一）
+            try { if (_th != null && _th.IsAlive) _th.Join(1500); } catch (Exception) { }
+
+            _h = IntPtr.Zero;
             if (h != IntPtr.Zero) CloseHandle(h);
-            try { if (_rOv != IntPtr.Zero) Marshal.FreeHGlobal(_rOv); } catch (Exception) { }
-            try { if (_wOv != IntPtr.Zero) Marshal.FreeHGlobal(_wOv); } catch (Exception) { }
-            try { if (_rEv != IntPtr.Zero) CloseHandle(_rEv); } catch (Exception) { }
-            try { if (_wEv != IntPtr.Zero) CloseHandle(_wEv); } catch (Exception) { }
-            _rOv = _wOv = _rEv = _wEv = IntPtr.Zero;
+
+            // OVERLAPPED 与事件一律不释放：进程退出时由系统回收，杜绝 use-after-free
+            _rOv = _wOv = IntPtr.Zero;
         }
 
         public void Dispose() { Close(); }
