@@ -192,6 +192,7 @@ namespace Vela
         public Color? BorderColor;
         public Color Back = Color.Empty;   // 圆角外的底色；留空则自动取父容器背景
         public bool Lift;                  // 允许「悬停浮起」的立体反馈
+        public bool ClampBottom;           // 画之前把自己压回父容器的可见范围，避免底部压到外框
         public Color LiftTint = Color.Empty;
 
         float _z;                          // 0 = 平放，1 = 浮起
@@ -287,6 +288,16 @@ namespace Vela
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            // 兜底：不管布局何时跑，只要底部超出父容器，先把自己压回去再画
+            if (ClampBottom && Parent != null)
+            {
+                int max = Parent.ClientSize.Height - Top - 10;
+                if (max > 60 && Height > max)
+                {
+                    Height = max;   // 先收回来，再照常画这一帧，避免出现空白卡片
+                    Invalidate();
+                }
+            }
             base.OnPaint(e);
             if (Title.Length == 0) return;
             using (var f = T.FB(10.5f))
@@ -2341,7 +2352,7 @@ namespace Vela
                 Location = new Point(18, 316)
             });
 
-            var note = new Card { Bounds = new Rectangle(18, 360, 392, 130), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            var note = new Card { Bounds = new Rectangle(18, 360, 392, 130), Title = "速度由三方决定", Hint = "链路物理上限，不是软件限速", Back = T.Card, ClampBottom = true, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _noteCard = note;
             note.Paint += delegate (object s2, PaintEventArgs e2)
             {
