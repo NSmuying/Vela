@@ -76,6 +76,26 @@ curl -fL -O https://github.com/NSmuying/Vela/releases/latest/download/Vela-serve
 curl -fL -O https://github.com/NSmuying/Vela/releases/latest/download/Vela-win64.zip
 ```
 
+## 更新镜像（国内加速）
+
+GitHub 的 release 下载在国内经常超时。Vela 支持把更新包转由你自己的服务器转发：
+
+```bash
+# 在服务器上（与 Vela 服务端同一台机器即可）
+sudo bash /opt/vela/install-mirror.sh 8080
+```
+
+装完开放云安全组 **TCP 8080**，然后客户端在 `vela.prefs` 里加一行：
+
+```
+mirror=http://你的服务器:8080
+```
+
+之后「检查更新」和下载都会走镜像，速度取决于你服务器的出网带宽；镜像只转发 Vela 自己的
+release 文件（白名单校验），SHA-256 仍按官方清单比对，被篡改会被客户端拒绝。
+
+镜像自检：`python3 /opt/vela/mirror.py --selftest`；健康检查：`curl http://127.0.0.1:8080/health`。
+
 ## 部署与使用
 
 两条独立的线：**服务端**只在一台机器上部署一次，**客户端**每个参与者各装一份。两边互不依赖安装顺序，但客户端必须能连到服务端。

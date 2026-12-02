@@ -49,7 +49,7 @@ namespace Vela
 
         public static UpdateInfo Check(string url)
         {
-            string json = GetString(url);
+            string json = GetString(Mirrorize(url));
             var info = new UpdateInfo();
             info.Version = Grab(json, "version");
             info.Url = Grab(json, "url");
@@ -92,6 +92,19 @@ namespace Vela
         }
 
         /// <summary>下载并校验 SHA-256。progress(已下载, 总大小) 可为 null。</summary>
+        /// <summary>若配置了镜像（vela.prefs 的 mirror=...），把官方地址改写成镜像地址。</summary>
+        public static string Mirrorize(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return url;
+            if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return url;
+            string m = ClientPrefs.Get("mirror", "");
+            if (string.IsNullOrEmpty(m)) return url;
+            m = m.TrimEnd('/');
+            if (m.Length == 0) return url;
+            if (url.StartsWith(m, StringComparison.OrdinalIgnoreCase)) return url;
+            return m + "/" + url;
+        }
+
         /// <summary>把网络异常翻译成用户能照着做的提示。</summary>
         public static string FriendlyError(Exception e)
         {
@@ -124,7 +137,7 @@ namespace Vela
                     System.Threading.Thread.Sleep(1200 * (attempt - 1));
                 }
                 string e1;
-                if (TryDownloadOnce(url, dest, sha256, progress, out e1)) return true;
+                if (TryDownloadOnce(Mirrorize(url), dest, sha256, progress, out e1)) return true;
                 lastErr = e1;
                 if (e1 != null && e1.Contains("校验")) break;   // 校验失败说明文件本身有问题，重试无意义
             }

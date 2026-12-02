@@ -62,6 +62,11 @@ cp -f "$SRC/vela_server.py" "$DIR/vela_server.py"
 cp -f "$SRC/manage-groups.py" "$DIR/manage-groups.py" 2>/dev/null || true
 if [ ! -f "$DIR/groups.conf" ]; then
   cp -f "$SRC/groups.conf.example" "$DIR/groups.conf" 2>/dev/null || true
+
+# 更新镜像（可选组件）：装上脚本，用户需要时再 bash /opt/vela/install-mirror.sh 8080
+cp -f "$SRC/mirror.py" "$DIR/mirror.py" 2>/dev/null || true
+cp -f "$SRC/install-mirror.sh" "$DIR/install-mirror.sh" 2>/dev/null || true
+chmod +x "$DIR/install-mirror.sh" 2>/dev/null || true
   if [ ! -f "$DIR/groups.conf" ]; then
     printf 'myteam=改成你的密码\n' > "$DIR/groups.conf"
   fi

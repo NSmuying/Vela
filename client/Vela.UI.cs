@@ -3116,7 +3116,7 @@ namespace Vela
 
                     string dest = Path.Combine(Paths.UpdateDir(), "Vela-" + info.Version + ".exe");
                     string err = null;
-                    bool ok = Updater.Download(UrlForUpdate(info), dest, info.Sha256,
+                    bool ok = Updater.Download(info.Url, dest, info.Sha256,
                         delegate (long got, long total) { prog.SetProgress(got, total); }, out err);
 
                     Safe(delegate { try { prog.Close(); } catch (Exception) { } });
@@ -3151,15 +3151,6 @@ namespace Vela
             });
             t.IsBackground = true;
             t.Start();
-        }
-
-        /// <summary>下载地址；若用户配置了镜像前缀，则拼在原始地址前。</summary>
-        static string UrlForUpdate(UpdateInfo info)
-        {
-            string mirror = ClientPrefs.Get("mirror", "");
-            if (!string.IsNullOrEmpty(mirror) && info.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                return mirror.TrimEnd('/') + "/" + info.Url;
-            return info.Url;
         }
 
         // ============================================================ 配置
