@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.4.3";
+        public const string Ver = "1.4.4";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1818,6 +1818,7 @@ namespace Vela
         {
             if (System.Threading.Interlocked.Exchange(ref _stopped, 1) == 1) return;
             _run = false;
+            SetState("未连接");          // 状态立刻落地（纯内存操作，不碰任何 IO）
             Stopping = true;
             _cleanEvt.Reset();
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { Cleanup(); });
