@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.5.4";
+        public const string Ver = "1.5.5";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1236,8 +1236,21 @@ namespace Vela
             if (h != null) { try { h(); } catch (Exception) { } }
         }
 
+        /// <summary>局域网发现类组播：mDNS(224.0.0.251) / LLMNR(224.0.0.252) / SSDP(239.255.255.250)。</summary>
+        static bool IsDiscoveryMulticast(byte[] mac)
+        {
+            if (mac == null || mac.Length < 6) return false;
+            // 01:00:5e:00:00:fb  mDNS
+            if (mac[0] == 0x01 && mac[1] == 0x00 && mac[2] == 0x5e && mac[3] == 0x00 && mac[4] == 0x00 && mac[5] == 0xfb) return true;
+            // 01:00:5e:00:00:fc  LLMNR
+            if (mac[0] == 0x01 && mac[1] == 0x00 && mac[2] == 0x5e && mac[3] == 0x00 && mac[4] == 0x00 && mac[5] == 0xfc) return true;
+            // 01:00:5e:7f:ff:fa  SSDP / WS-Discovery
+            if (mac[0] == 0x01 && mac[1] == 0x00 && mac[2] == 0x5e && mac[3] == 0x7f && mac[4] == 0xff && mac[5] == 0xfa) return true;
+            return false;
+        }
+
         // ---- 数据面计数（诊断用）：从 TAP 读出 / 发往网络 / 从网络收到 / 写回 TAP
-        long _cTapIn, _cTapOut, _cSent, _cRecv, _cBadTag, _cReplay, _cWriteErr, _cSlowWrite, _cDropMcast;
+        long _cTapIn, _cTapOut, _cSent, _cRecv, _cBadTag, _cReplay, _cWriteErr, _cSlowWrite, _cDropMcast, _cMcastFwd;
         // 写回 TAP 走独立线程：TAP 队列满时 WriteFile 会阻塞，
         // 直接写在收包线程里会把整个收包循环卡住（表现为探测延迟飙到秒级、数据断流）。
         readonly Queue<byte[]> _tapQ = new Queue<byte[]>();
@@ -1270,17 +1283,28 @@ namespace Vela
                         + " tell " + new System.Net.IPAddress(new byte[] { frame[28], frame[29], frame[30], frame[31] }));
             }
 
-            if (!H.IsBcast(dst) && (dst[0] & 1) == 1)
+            bool isBcast = H.IsBcast(dst);
+            if (!isBcast && (dst[0] & 1) == 1)
             {
-                // 组播（33:33 之类的 IPv6 噪声）：对端只认广播与单播，转了也是白扔
-                System.Threading.Interlocked.Increment(ref _cDropMcast);
-                return;
+                if (IsDiscoveryMulticast(dst))
+                {
+                    // 局域网发现类组播（mDNS / LLMNR / SSDP）：游戏"局域网列表"靠它们找房间，
+                    // 直接丢掉会让对端刷不出房间，所以按广播转发出去。
+                    isBcast = true;
+                    System.Threading.Interlocked.Increment(ref _cMcastFwd);
+                }
+                else
+                {
+                    // 其余组播（33:33 的 IPv6 ND 噪声等）：对端只认广播与单播，转了也是白扔
+                    System.Threading.Interlocked.Increment(ref _cDropMcast);
+                    return;
+                }
             }
 
             var targets = new List<Peer>();
             lock (_lk)
             {
-                if (H.IsBcast(dst))
+                if (isBcast)
                 {
                     targets.AddRange(_peers.Values);
                 }
@@ -1425,7 +1449,7 @@ namespace Vela
                         + " · 收到 " + _cRecv + " · 写回 " + _cTapOut
                         + " · 验签失败 " + _cBadTag + " · 重放丢弃 " + _cReplay
                         + " · 写回失败 " + _cWriteErr + " · 写回超时 " + (_tap == null ? 0 : _tap.WriteTimeouts)
-                        + " · 组播丢弃 " + _cDropMcast);
+                        + " · 组播忽略 " + _cDropMcast + " · 发现组播转发 " + _cMcastFwd);
                 }
                 var now = DateTime.UtcNow;
                 lock (_lk)
