@@ -950,7 +950,7 @@ namespace Vela
         Panel[] _pages;
         HelpView _help;
         int _page;
-        Panel _topBar, _statusBar;
+        Panel _topBar, _statusBar, _navBar;
 
         // 状态栏
         Label _lblState, _lblRight;
@@ -1185,6 +1185,7 @@ namespace Vela
                 foreach (var p in _pages) if (p != null) p.Visible = false;
                 if (_topBar != null) _topBar.Visible = false;
                 if (_statusBar != null) _statusBar.Visible = false;
+                if (_navBar != null) _navBar.Visible = false;
                 Invalidate();
             }
             catch (Exception) { _snap = null; _freezing = false; }
@@ -1199,6 +1200,7 @@ namespace Vela
                 for (int k = 0; k < _pages.Length; k++) if (_pages[k] != null) _pages[k].Visible = (k == _page);
             if (_topBar != null) _topBar.Visible = true;
             if (_statusBar != null) _statusBar.Visible = true;
+            if (_navBar != null) _navBar.Visible = true;
             ApplyWindowRegion();
             LayoutAll();
             Invalidate(true);
@@ -1817,6 +1819,7 @@ namespace Vela
         void BuildNav()
         {
             var strip = new Panel { Bounds = new Rectangle(0, BarH, NavW, H - BarH - StatusH), BackColor = T.Nav };
+            _navBar = strip;
             _navStrip = strip;
             Controls.Add(strip);
 
