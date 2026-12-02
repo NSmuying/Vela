@@ -314,6 +314,13 @@ namespace Vela
 
         const int LVM_GETHEADER = 0x101F;
 
+        public static void ScrollBars(ListView lv)
+        {
+            if (lv == null || !lv.IsHandleCreated) return;
+            try { SetWindowTheme(lv.Handle, T.Light ? "Explorer" : "DarkMode_ItemsView", null); }
+            catch (Exception) { }
+        }
+
         public static void Apply(ListView lv)
         {
             if (lv == null || !lv.IsHandleCreated) return;
@@ -501,6 +508,85 @@ namespace Vela
     }
 
     // 列表自己滚动时（拖动横向滚动条 / 滚轮 / 键盘）通知一下，让自绘表头重画
+    /// <summary>深色横向滚动条：盖住 ListView 自带的那条（系统那条在深色下是白底）。</summary>
+    class HBar : Control
+    {
+        public ListView Lv;
+        public Action Changed;
+        int _dragX = -1, _dragOff;
+
+        public HBar()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+        }
+
+        static int Total(ListView lv)
+        {
+            int w = 0;
+            foreach (ColumnHeader c in lv.Columns) w += c.Width;
+            return w;
+        }
+
+        int Max
+        {
+            get { return Lv == null ? 0 : Math.Max(0, Total(Lv) - Lv.ClientSize.Width); }
+        }
+
+        public void Sync()
+        {
+            bool need = Max > 0;
+            if (Visible != need) Visible = need;
+            if (need) Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(T.Card);
+            if (Lv == null || Max <= 0) return;
+
+            int trackX = 2, trackW = Width - 4, trackY = Height / 2;
+            using (var p = new Pen(T.Line, 3f)) g.DrawLine(p, trackX, trackY, trackX + trackW, trackY);
+
+            int view = Math.Max(20, Lv.ClientSize.Width);
+            int thumbW = Math.Max(36, trackW * view / Math.Max(view, Total(Lv)));
+            int maxX = trackW - thumbW;
+            int pos = (int)((long)maxX * PeersHead.HOffset(Lv) / Math.Max(1, Max));
+
+            using (var b = new SolidBrush(T.Sub)) g.FillRectangle(b, trackX + pos, trackY - 2, thumbW, 5);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (Lv == null || Max <= 0) return;
+            _dragX = e.X; _dragOff = PeersHead.HOffset(Lv);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (_dragX < 0 || Lv == null) return;
+            int trackW = Width - 4;
+            int thumbW = Math.Max(36, trackW * Math.Max(20, Lv.ClientSize.Width) / Math.Max(1, Total(Lv)));
+            int maxX = Math.Max(1, trackW - thumbW);
+            int delta = (int)((long)(e.X - _dragX) * Max / maxX);
+            int want = Math.Max(0, Math.Min(Max, _dragOff + delta));
+            int cur = PeersHead.HOffset(Lv);
+            if (want != cur) PInvoke.Scroll(Lv, want - cur, 0);
+            if (Changed != null) Changed();
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) { _dragX = -1; }
+    }
+
+    static class PInvoke
+    {
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+        public static void Scroll(ListView lv, int dx, int dy) { if (lv != null && lv.IsHandleCreated) SendMessage(lv.Handle, 0x1010 /*LVM_SCROLL*/, (IntPtr)dx, (IntPtr)dy); }
+    }
+
     class LvScrollHook : NativeWindow
     {
         public Action Changed;
@@ -955,6 +1041,7 @@ namespace Vela
         Card _noteCard;
         Btn _btnPick, _btnPickDir, _btnOpenDir, _btnTxClear;
         Btn _btnChangeDir;
+        HBar _hBar;
         Label _lblSaveDir;
         readonly ToolTip _tip = new ToolTip { AutoPopDelay = 8000, InitialDelay = 400, ReshowDelay = 200 };
         Btn[] _limBtns = new Btn[4];
@@ -1286,8 +1373,14 @@ namespace Vela
             {
                 int cw = Math.Max(120, _cConnMembers.Width - 28);
                 if (_peersHead != null) _peersHead.Bounds = new Rectangle(14, 44, cw, 26);
-                int lh = Math.Max(40, _cConnMembers.Height - 72 - 30);
+                int lh = Math.Max(40, _cConnMembers.Height - 72 - 26);
                 _lvPeers.Bounds = new Rectangle(14, 72, cw, lh);
+                if (_hBar != null)
+                {
+                    _hBar.Bounds = new Rectangle(14, 72 + Math.Max(0, lh - 14), cw, 14);
+                    _hBar.BringToFront();
+                    _hBar.Sync();
+                }
                 FitLastColumn();
             }
             if (_lblMyAddr != null)
@@ -2042,7 +2135,9 @@ namespace Vela
             _lvPeers.OwnerDraw = false;   // 交给系统画：和 n2n 的服务器列表一样，最稳
             _lvPeers.BackColor = T.Card;
             _lvPeers.ForeColor = T.Text;
-            // 深色下不再调用 SetWindowTheme：个别系统会把隐藏表头的列分隔线画进列表区域
+            _lvPeers.Scrollable = false;   // 原生横条在深色下是白底，盖不住就直接关掉，由 _hBar 顶替
+            _hBar = new HBar { Lv = _lvPeers, Height = 14 };
+            peers.Controls.Add(_hBar);
 
             var peerMenu = new ContextMenuStrip();
             var miPing = new ToolStripMenuItem("刷新延迟（向该成员发一次探测）");
