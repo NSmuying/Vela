@@ -15,8 +15,10 @@ namespace Vela
         {
             string outPath = args.Length > 0 ? args[0] : "home-hover.png";
             Environment.SetEnvironmentVariable("VELA_NO_TRAY", "1");
-            ClientPrefs.Set("theme", "dark");
+            bool light = Array.IndexOf(args, "light") >= 0;
+            ClientPrefs.Set("theme", light ? "light" : "dark");
             Application.EnableVisualStyles();
+            if (light) T.Apply(true);
             Application.SetCompatibleTextRenderingDefault(false);
 
             var f = new MainForm();

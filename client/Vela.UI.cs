@@ -251,12 +251,12 @@ namespace Vela
                 {
                     var rr = Rectangle.Inflate(r, k * 3, k * 3);
                     rr.Offset(0, dy + k * 2);
-                    int alpha = (int)((20 - k * 5) * _z);
+                    int alpha = (int)(((T.Light ? 26 : 20) - k * 5) * _z);
                     if (alpha <= 0) continue;
                     T.Fill(g, rr, Radius + k * 3, Color.FromArgb(alpha, 12, 16, 24));
                 }
                 face = T.Mix(face, Color.White, 0.06f * _z);
-                line = T.Mix(line, LiftTint.IsEmpty ? T.Accent : LiftTint, 0.40f * _z);
+                line = T.Mix(line, LiftTint.IsEmpty ? T.Accent : LiftTint, (T.Light ? 0.62f : 0.40f) * _z);
             }
 
             T.Fill(g, r, Radius, face);
@@ -3142,6 +3142,7 @@ namespace Vela
         /// <summary>刷新「驱动状态」卡片。网卡在连接成功后才会变成 Up，所以要能独立重算。</summary>
         void RefreshDrvCard()
         {
+            if (_lblDrvState == null || _lblDrvDetail == null) return;
             // 驱动
             try
             {
