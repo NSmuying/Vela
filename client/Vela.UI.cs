@@ -292,9 +292,13 @@ namespace Vela
             if (ClampBottom && Parent != null)
             {
                 int max = Parent.ClientSize.Height - Top - 10;
-                if (max > 60 && Height > max)
+                if (max < 112)          // 放不下四行说明就别显示，避免文字被底边裁掉
                 {
-                    Height = max;   // 先收回来，再照常画这一帧，避免出现空白卡片
+                    if (Visible) { Visible = false; }
+                }
+                else if (Height > max)
+                {
+                    Height = max;       // 先收回来，再照常画这一帧
                     Invalidate();
                 }
             }
@@ -1289,7 +1293,7 @@ namespace Vela
                 const int noteTop = 350;
                 const int noteH = 130;
                 int nh = Math.Min(noteH, h - noteTop - 6);
-                _noteCard.Visible = nh >= 108;
+                _noteCard.Visible = nh >= 112;
                 if (_noteCard.Visible) _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
             }
         }
@@ -2363,11 +2367,17 @@ namespace Vela
                     "③ 经中转时：服务端出网带宽（1–5 Mbps）",
                     "直连优先；都在 NAT 后走中转，上限即服务器带宽。"
                 };
+                // 高度不够时自动压缩行距与字号，保证四行都在卡片内，不被底边裁掉
+                bool tight = note.Height < 112;
+                float fs = tight ? 7.4f : 8.3f;
+                float step = tight ? 11.5f : 14f;
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    using (var f = T.F(8.3f))
+                    float y = 50 + i * step;
+                    if (y + fs * 1.6f > note.Height - 4) break;   // 实在放不下就不画这一行
+                    using (var f = T.F(fs))
                     using (var b = new SolidBrush(i == 0 || i == 1 || i == 2 ? T.Sub : T.Dim))
-                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, 52 + i * 14f));
+                        e2.Graphics.DrawString(lines[i], f, b, new PointF(18, y));
                 }
             };
             c.Controls.Add(note);
