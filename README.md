@@ -115,6 +115,65 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\mirror-push.ps1 `
 它会算好 SHA-256、生成 `update.json`，并把 `update.json` 与 `Vela.exe` scp 到服务器。
 没喂过也能工作——此时镜像退化为「代理 GitHub」，服务器访问不了 GitHub 就会 502。
 
+## 服务器迁移与升级（旧版 → 新版）
+
+已经装过旧版时，按下面顺序替换：先停旧服，再装新服。全程保留组配置，参与者不用改客户端参数。
+
+```bash
+# 1) 停掉旧服务（并把开机自启一起关掉，避免重启后又起来）
+systemctl stop vela
+systemctl disable vela
+
+# 2) 记下旧配置（组名与密码），后面要沿用；顺手备份
+cp /opt/vela/groups.conf ~/groups.conf.bak
+cat ~/groups.conf.bak
+
+# 3) 删掉旧程序目录（配置已在备份里，日志不需要可一起删）
+rm -rf /opt/vela
+
+# 4) 删除旧的 systemd 单元，防止指向已被删掉的文件
+rm -f /etc/systemd/system/vela.service
+systemctl daemon-reload
+systemctl reset-failed 2>/dev/null || true
+```
+
+装新版（用最新源码包，两个包内含的管理脚本才一致）：
+
+```bash
+# 5) 下载并解压新版服务端
+cd /home
+rm -f vela-main.tar.gz; rm -rf Vela-main
+curl -fL -o vela-main.tar.gz https://github.com/NSmuying/Vela/archive/refs/heads/main.tar.gz
+tar xzf vela-main.tar.gz
+cd Vela-main/server
+
+# 6) 安装（端口沿用 9528，组名密码按备份填；会自动装依赖、写 systemd、放通防火墙）
+bash deploy.sh --port 9528 --group "Rolinn:你的组密码"
+
+# 7) 把其它组加回来（有几组加几次）
+python3 /opt/vela/manage-groups.py add "GroupB:第二组密码"
+python3 /opt/vela/manage-groups.py list
+systemctl restart vela
+```
+
+验收四条（全绿才算成功）：
+
+```bash
+systemctl is-active vela                      # active
+ss -lunp | grep 9528                          # python3 在监听 *:9528
+tail -n 20 /opt/vela/vela.log                 # groups loaded: … / listening on 0.0.0.0:9528/udp
+python3 /opt/vela/vela_server.py --check --conf /opt/vela/groups.conf
+```
+
+> `--check` 在服务运行时提示「端口已被占用（服务可能正在运行，属正常）」是预期结果。
+
+要连更新镜像时再执行（可选）：
+
+```bash
+bash /opt/vela/install-mirror.sh 8080
+# 云控制台安全组放行 TCP 8080，然后浏览器打开 http://服务器公网IP:8080/health 应返回 {"ok":true,...}
+```
+
 ## 部署与使用
 
 两条独立的线：**服务端**只在一台机器上部署一次，**客户端**每个参与者各装一份。两边互不依赖安装顺序，但客户端必须能连到服务端。
