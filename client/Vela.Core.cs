@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.4.1";
+        public const string Ver = "1.4.2";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -391,9 +391,24 @@ namespace Vela
         static extern bool WriteFile(IntPtr h, byte[] buf, uint n, out uint written, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")]
+        static extern uint GetCurrentThreadId();
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenThread(uint access, bool inherit, uint tid);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CancelSynchronousIo(IntPtr hThread);
+        const int ERROR_OPERATION_ABORTED = 995;
 
         IntPtr _h = IntPtr.Zero;
-        Thread _th;
+        Thread _th, _wg;
+
+        // 写看门狗：TAP 驱动的 WriteFile 偶尔会挂住几十秒（实测对端出现 20–40 秒），
+        // 那会把整个写线程连同队尾一起堵死。这里超过 300ms 就主动取消这一次写、丢帧、计数。
+        public long WriteTimeouts;
+        public volatile bool LastWriteCanceled;
+        volatile bool _wBusy;
+        int _wStart;
+        uint _wtid;
 
         // 媒体状态（"网线插没插"）：置成功网卡才是 connected，否则一直 disconnected
         public bool MediaUp { get; private set; }
@@ -426,7 +441,30 @@ namespace Vela
             MediaUp = ok;
             MediaErr = ec;
             MediaCode = code;
+            _wg = new Thread(WriteWatchdog);
+            _wg.IsBackground = true;
+            _wg.Start();
             return true;
+        }
+
+        // 写线程启动时登记自己的线程号，看门狗据此取消阻塞中的同步写
+        public void NoteWriterThread() { _wtid = GetCurrentThreadId(); }
+
+        void WriteWatchdog()
+        {
+            while (_h != IntPtr.Zero)
+            {
+                Thread.Sleep(100);
+                if (!_wBusy || _wtid == 0) continue;
+                if (unchecked(Environment.TickCount - _wStart) < 300) continue;
+                IntPtr th = OpenThread(0x0001 /*THREAD_TERMINATE*/, false, _wtid);
+                if (th != IntPtr.Zero)
+                {
+                    CancelSynchronousIo(th);      // 让阻塞的 WriteFile 立刻返回 995
+                    CloseHandle(th);
+                }
+                _wBusy = false;
+            }
         }
 
         public string Version()
@@ -471,7 +509,18 @@ namespace Vela
         public bool Write(byte[] frame)
         {
             uint w;
-            return WriteFile(_h, frame, (uint)frame.Length, out w, IntPtr.Zero);
+            LastWriteCanceled = false;
+            _wStart = Environment.TickCount;
+            _wBusy = true;
+            bool ok;
+            try { ok = WriteFile(_h, frame, (uint)frame.Length, out w, IntPtr.Zero); }
+            finally { _wBusy = false; }
+            if (!ok && Marshal.GetLastWin32Error() == ERROR_OPERATION_ABORTED)
+            {
+                LastWriteCanceled = true;
+                System.Threading.Interlocked.Increment(ref WriteTimeouts);
+            }
+            return ok;
         }
 
         public void Close()
@@ -1228,6 +1277,7 @@ namespace Vela
         // 只做「从队列取帧 → 写进虚拟网卡」，与收包/探测完全解耦
         void TapWriteLoop()
         {
+            if (_tap != null) _tap.NoteWriterThread();
             while (_run)
             {
                 byte[] f = null;
@@ -1248,6 +1298,11 @@ namespace Vela
                         if (slow <= 3) Log("WARN", "写回虚拟网卡耗时 " + sw.ElapsedMilliseconds + "ms（TAP 队列可能被堵住）");
                     }
                     if (ok) System.Threading.Interlocked.Increment(ref _cTapOut);
+                    else if (_tap != null && _tap.LastWriteCanceled)
+                    {
+                        long n = System.Threading.Interlocked.Increment(ref _cSlowWrite);
+                        if (n <= 3) Log("WARN", "写回被取消：驱动超过 300ms 没返回，本帧丢弃（累计 " + _tap.WriteTimeouts + " 次）");
+                    }
                     else
                     {
                         long n = System.Threading.Interlocked.Increment(ref _cWriteErr);
@@ -1279,7 +1334,8 @@ namespace Vela
                     Log("INFO", "数据面 10s：TAP读出 " + _cTapIn + " · 发出 " + _cSent
                         + " · 收到 " + _cRecv + " · 写回 " + _cTapOut
                         + " · 验签失败 " + _cBadTag + " · 重放丢弃 " + _cReplay
-                        + " · 写回失败 " + _cWriteErr + " · 组播丢弃 " + _cDropMcast);
+                        + " · 写回失败 " + _cWriteErr + " · 写回超时 " + (_tap == null ? 0 : _tap.WriteTimeouts)
+                        + " · 组播丢弃 " + _cDropMcast);
                 }
                 var now = DateTime.UtcNow;
                 lock (_lk)
