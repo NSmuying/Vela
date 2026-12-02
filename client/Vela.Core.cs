@@ -769,6 +769,7 @@ namespace Vela
                 _tap.StartRead(OnTapFrame, delegate (string m) { Log("WARN", m); });
             _rx = new Thread(RxLoop); _rx.IsBackground = true; _rx.Start();
             _tick = new Thread(TickLoop); _tick.IsBackground = true; _tick.Start();
+            _tapW = new Thread(TapWriteLoop); _tapW.IsBackground = true; _tapW.Start();
             SetState("已连接");
             Step("握手完成", true, "服务器回声 " + EchoOk + "/" + EchoAll + "，RTT " + SrvRtt.ToString("0") + "ms");
             return true;
@@ -1045,8 +1046,16 @@ namespace Vela
             }
             if (_tap != null && pt.Length > 0)
             {
-                _tap.Write(pt);
-                System.Threading.Interlocked.Increment(ref _cTapOut);
+                lock (_tapQlk)
+                {
+                    if (_tapQ.Count >= 512)
+                    {
+                        _tapQ.Dequeue();                     // 队列爆了丢最老的，宁可丢帧也不卡收包
+                        System.Threading.Interlocked.Increment(ref _cWriteErr);
+                    }
+                    _tapQ.Enqueue(pt);
+                    System.Threading.Monitor.PulseAll(_tapQlk);
+                }
             }
         }
 
@@ -1087,7 +1096,12 @@ namespace Vela
         }
 
         // ---- 数据面计数（诊断用）：从 TAP 读出 / 发往网络 / 从网络收到 / 写回 TAP
-        long _cTapIn, _cTapOut, _cSent, _cRecv, _cBadTag, _cReplay;
+        long _cTapIn, _cTapOut, _cSent, _cRecv, _cBadTag, _cReplay, _cWriteErr;
+        // 写回 TAP 走独立线程：TAP 队列满时 WriteFile 会阻塞，
+        // 直接写在收包线程里会把整个收包循环卡住（表现为探测延迟飙到秒级、数据断流）。
+        readonly Queue<byte[]> _tapQ = new Queue<byte[]>();
+        readonly object _tapQlk = new object();
+        Thread _tapW;
         int _cLogIn, _cLogOut;
 
         void OnTapFrame(byte[] frame)
@@ -1189,6 +1203,35 @@ namespace Vela
             }
         }
 
+        // 只做「从队列取帧 → 写进虚拟网卡」，与收包/探测完全解耦
+        void TapWriteLoop()
+        {
+            while (_run)
+            {
+                byte[] f = null;
+                lock (_tapQlk)
+                {
+                    if (_tapQ.Count == 0) System.Threading.Monitor.Wait(_tapQlk, 200);
+                    if (_tapQ.Count > 0) f = _tapQ.Dequeue();
+                }
+                if (f == null) continue;
+                try
+                {
+                    if (_tap != null && _tap.Write(f)) System.Threading.Interlocked.Increment(ref _cTapOut);
+                    else
+                    {
+                        long n = System.Threading.Interlocked.Increment(ref _cWriteErr);
+                        if (n <= 2) Log("WARN", "写回虚拟网卡失败（第 " + n + " 次）len=" + f.Length);
+                    }
+                }
+                catch (Exception e)
+                {
+                    long n = System.Threading.Interlocked.Increment(ref _cWriteErr);
+                    if (n <= 2) Log("WARN", "写回虚拟网卡异常：" + e.Message);
+                }
+            }
+        }
+
         // 低打扰心跳：服务器保活 8 秒一次；对端探测按需，失败后指数退避到 16 秒
         void TickLoop()
         {
@@ -1205,7 +1248,8 @@ namespace Vela
                 {
                     Log("INFO", "数据面 10s：TAP读出 " + _cTapIn + " · 发出 " + _cSent
                         + " · 收到 " + _cRecv + " · 写回 " + _cTapOut
-                        + " · 验签失败 " + _cBadTag + " · 重放丢弃 " + _cReplay);
+                        + " · 验签失败 " + _cBadTag + " · 重放丢弃 " + _cReplay
+                        + " · 写回失败 " + _cWriteErr);
                 }
                 var now = DateTime.UtcNow;
                 lock (_lk)
@@ -1671,6 +1715,7 @@ namespace Vela
             try { if (_sock != null) SendPacket(K.TBye, _myMac ?? new byte[6], new byte[6], new byte[0]); } catch (Exception) { }
             Thread.Sleep(60);
             try { if (_sock != null) _sock.Close(); } catch (Exception) { }
+            try { lock (_tapQlk) { _tapQ.Clear(); System.Threading.Monitor.PulseAll(_tapQlk); } } catch (Exception) { }
             try { if (_tap != null) _tap.Close(); } catch (Exception) { }
             lock (_lk) _peers.Clear();
             SetState("未连接");
