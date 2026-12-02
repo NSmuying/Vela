@@ -950,6 +950,7 @@ namespace Vela
         Panel[] _pages;
         HelpView _help;
         int _page;
+        Panel _topBar, _statusBar;
 
         // 状态栏
         Label _lblState, _lblRight;
@@ -1182,6 +1183,8 @@ namespace Vela
                 DrawToBitmap(_snap, new Rectangle(0, 0, Width, Height));
                 _freezing = true;
                 foreach (var p in _pages) if (p != null) p.Visible = false;
+                if (_topBar != null) _topBar.Visible = false;
+                if (_statusBar != null) _statusBar.Visible = false;
                 Invalidate();
             }
             catch (Exception) { _snap = null; _freezing = false; }
@@ -1194,6 +1197,8 @@ namespace Vela
             if (_snap != null) { _snap.Dispose(); _snap = null; }
             if (_pages != null)
                 for (int k = 0; k < _pages.Length; k++) if (_pages[k] != null) _pages[k].Visible = (k == _page);
+            if (_topBar != null) _topBar.Visible = true;
+            if (_statusBar != null) _statusBar.Visible = true;
             ApplyWindowRegion();
             LayoutAll();
             Invalidate(true);
@@ -1703,6 +1708,7 @@ namespace Vela
         void BuildTitleBar()
         {
             var bar = new Panel { Bounds = new Rectangle(0, 0, W, BarH), BackColor = T.Bg };
+            _topBar = bar;
             // 和系统窗口一致：双击标题栏在「最大化 / 还原」之间切换
             bar.MouseDoubleClick += delegate { ToggleMax(); };
             _bar = bar;
@@ -3025,6 +3031,7 @@ namespace Vela
         void BuildStatusBar()
         {
             var bar = new Panel { Bounds = new Rectangle(0, H - StatusH, W, StatusH), BackColor = T.Bar };
+            _statusBar = bar;
             bar.Paint += delegate (object s0, PaintEventArgs e0)
             {
                 using (var p = new Pen(T.Line)) e0.Graphics.DrawLine(p, 0, 0, bar.Width, 0);
