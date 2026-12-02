@@ -19,7 +19,7 @@ namespace Vela
     /// <summary>检查更新 / 下载 / 自我替换。全部同步执行，调用方放到后台线程里跑。</summary>
     public static class Updater
     {
-        const int TimeoutMs = 15000;
+        const int TimeoutMs = 30000;
 
         static void EnsureTls()
         {
@@ -92,7 +92,47 @@ namespace Vela
         }
 
         /// <summary>下载并校验 SHA-256。progress(已下载, 总大小) 可为 null。</summary>
+        /// <summary>把网络异常翻译成用户能照着做的提示。</summary>
+        public static string FriendlyError(Exception e)
+        {
+            var we = e as System.Net.WebException;
+            if (we != null)
+            {
+                if (we.Status == System.Net.WebExceptionStatus.Timeout)
+                    return "连接 GitHub 超时。国内网络访问 release 下载地址经常很慢，可以稍后重试，或到 Releases 页面手动下载。";
+                if (we.Status == System.Net.WebExceptionStatus.NameResolutionFailure)
+                    return "域名解析失败，请检查本机 DNS 或代理设置。";
+                if (we.Status == System.Net.WebExceptionStatus.ConnectFailure)
+                    return "连接被拒绝或不可达，可能是代理/防火墙拦截。";
+                if (we.Response is System.Net.HttpWebResponse)
+                    return "服务器返回 " + (int)((System.Net.HttpWebResponse)we.Response).StatusCode + "，请稍后重试。";
+            }
+            if (e is TimeoutException) return "下载超时，可以稍后重试。";
+            return e.Message;
+        }
+
+        /// <summary>下载并校验；失败自动重试三次，仍失败返回 false。</summary>
         public static bool Download(string url, string dest, string sha256, Action<long, long> progress, out string err)
+        {
+            err = null;
+            string lastErr = null;
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                if (attempt > 1)
+                {
+                    if (progress != null) progress(0, -1);   // 通知界面重置进度
+                    System.Threading.Thread.Sleep(1200 * (attempt - 1));
+                }
+                string e1;
+                if (TryDownloadOnce(url, dest, sha256, progress, out e1)) return true;
+                lastErr = e1;
+                if (e1 != null && e1.Contains("校验")) break;   // 校验失败说明文件本身有问题，重试无意义
+            }
+            err = lastErr;
+            return false;
+        }
+
+        static bool TryDownloadOnce(string url, string dest, string sha256, Action<long, long> progress, out string err)
         {
             err = null;
             try
@@ -130,7 +170,7 @@ namespace Vela
             }
             catch (Exception e)
             {
-                err = e.Message;
+                err = FriendlyError(e);
                 try { if (File.Exists(dest)) File.Delete(dest); } catch (Exception) { }
                 return false;
             }

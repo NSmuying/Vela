@@ -3107,30 +3107,59 @@ namespace Vela
 
         void DoUpdate(UpdateInfo info)
         {
-            var prog = new DownloadForm(info.Version);
-            prog.Show(this);
             var t = new Thread(delegate ()
             {
-                string dest = Path.Combine(Paths.UpdateDir(), "Vela-" + info.Version + ".exe");
-                string err;
-                bool ok = Updater.Download(info.Url, dest, info.Sha256,
-                    delegate (long got, long total) { prog.SetProgress(got, total); }, out err);
-                Safe(delegate
+                while (true)
                 {
-                    try { prog.Close(); } catch (Exception) { }
-                    if (!ok)
+                    var prog = new DownloadForm(info.Version);
+                    Safe(delegate { prog.Show(this); });
+
+                    string dest = Path.Combine(Paths.UpdateDir(), "Vela-" + info.Version + ".exe");
+                    string err = null;
+                    bool ok = Updater.Download(UrlForUpdate(info), dest, info.Sha256,
+                        delegate (long got, long total) { prog.SetProgress(got, total); }, out err);
+
+                    Safe(delegate { try { prog.Close(); } catch (Exception) { } });
+
+                    if (ok)
                     {
-                        MessageBox.Show(this, "下载失败：" + err, "更新");
+                        SaveCfgFromUi();
+                        Safe(delegate
+                        {
+                            string e2 = null;
+                            if (!Updater.ApplyAndRestart(dest, info.Version, out e2))
+                                MessageBox.Show(this, "更新未完成：" + e2 + "\n程序会继续使用当前版本。", "更新");
+                        });
                         return;
                     }
-                    if (!Updater.ApplyAndRestart(dest, info.Version, out err))
+
+                    int choice = 0;
+                    Safe(delegate
                     {
-                        MessageBox.Show(this, "更新未完成：" + err + "\n程序会继续使用当前版本。", "更新");
-                    }
-                });
+                        choice = (int)MessageBox.Show(this,
+                            "更新包下载失败：" + err +
+                            "\n\n是：重新下载（共试三次，仍失败会再次询问）" +
+                            "\n否：打开下载页面，手动下载后替换 Vela.exe" +
+                            "\n取消：稍后再说",
+                            "更新失败", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+                    });
+                    if (choice == (int)DialogResult.Yes) continue;
+                    if (choice == (int)DialogResult.No)
+                        Safe(delegate { try { Process.Start(Brand.ReleasesUrl); } catch (Exception) { } });
+                    return;
+                }
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+        /// <summary>下载地址；若用户配置了镜像前缀，则拼在原始地址前。</summary>
+        static string UrlForUpdate(UpdateInfo info)
+        {
+            string mirror = ClientPrefs.Get("mirror", "");
+            if (!string.IsNullOrEmpty(mirror) && info.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                return mirror.TrimEnd('/') + "/" + info.Url;
+            return info.Url;
         }
 
         // ============================================================ 配置
