@@ -382,7 +382,7 @@ namespace Vela
 
         /// <summary>由 Link 注入的日志回调（TapDevice 自己不该依赖 Link）。</summary>
         public static Action<string, string> Trace;
-        static void TracePub(string level, string msg)
+        public static void TracePub(string level, string msg)
         {
             var t = Trace;
             if (t != null) { try { t(level, msg); } catch (Exception) { } }
@@ -1166,9 +1166,8 @@ namespace Vela
                         peer = new Peer { Mac = mac, Vip = vip, LastSeen = DateTime.UtcNow };
                         _peers[key] = peer;
                         Log("INFO", "成员上线 " + key + " " + vip);
-                        // 主动给新成员发一条 ARP 询问：让双方协议栈立刻互相学会 MAC，
-                        // 不必等谁先 ping（否则第一次 ping 常常卡在 ARP 解析上）。
-                        TrySendArpProbe(peer);
+                        // 注意：这里不再立刻发免费 ARP。宣告要等连接稳定 2 秒后再发，
+                        // 否则会撞上 Windows 的重复地址检测窗口，把自己的地址判成冲突。
                     }
                     if (!ip.Equals(IPAddress.Any) && port > 0)
                     {
@@ -1200,6 +1199,13 @@ namespace Vela
         /// 对端收到后会直接把这条映射写进 ARP 缓存，不用再发询问，也不依赖对方是否应答。
         /// 两台机器上线时各发一次，双向解析就同时完成了。
         /// </summary>
+        void AnnounceArpToAll()
+        {
+            List<Peer> list;
+            lock (_lk) { list = new List<Peer>(_peers.Values); }
+            foreach (var p in list) TrySendArpProbe(p);
+        }
+
         void TrySendArpProbe(Peer peer)
         {
             try
@@ -1590,6 +1596,9 @@ namespace Vela
                         + " · 组播忽略 " + _cDropMcast + " · 发现组播转发 " + _cMcastFwd);
                 }
                 // 地址体检：地址被系统或别的程序抽走时，界面会显示已连接但实际不通
+                // 连接 2 秒后统一发一次免费 ARP 宣告（已过 DAD 窗口）
+                if (t == 4 && State == "已连接") AnnounceArpToAll();
+
                 if (t % 20 == 10 && State == "已连接" && !string.IsNullOrEmpty(_tapConn))
                 {
                     string other;
@@ -1681,6 +1690,11 @@ namespace Vela
         static bool ConfigureNic(string conn, IPAddress ip, out string err)
         {
             err = null;
+
+            // 先关掉重复地址检测（DAD）：TAP 是点对点链路，DAD 会把我们自己的免费 ARP 宣告
+            // 当成「别人已经占了这个地址」，于是地址被判成 Duplicate —— 看着设上了、实际不可用，
+            // 表现就是「连自己都 ping 不通」。关掉它，地址直接进 Preferred。
+            Run("netsh", "interface ipv4 set interface \"" + conn + "\" dadtransmits=0");
             string o1 = Run("netsh", "interface ipv4 set address name=\"" + conn + "\" static " +
                 ip + " 255.255.255.0");
             Run("netsh", "interface ipv4 set subinterface \"" + conn + "\" mtu=" + K.TapMtu + " store=persistent");
@@ -1693,6 +1707,24 @@ namespace Vela
                 if (NicHasIpOn(conn, ip.ToString(), out otherNic))
                 {
                     FirewallNote = EnsureFirewall(ip);
+
+                    // 「地址在」不等于「地址能用」：Duplicate 状态下 ping 自己也不通。
+                    // 这里用系统 ping 真打一次；失败就删掉重设一遍再试。
+                    if (!PingSelf(ip))
+                    {
+                        TapDevice.TracePub("WARN", "虚拟 IP " + ip + " 设上了但 ping 不通，判定为重复地址，正在重置");
+                        Run("netsh", "interface ipv4 delete address name=\"" + conn + "\" addr=" + ip);
+                        System.Threading.Thread.Sleep(200);
+                        Run("netsh", "interface ipv4 set address name=\"" + conn + "\" static " +
+                            ip + " 255.255.255.0");
+                        System.Threading.Thread.Sleep(600);
+                        if (!PingSelf(ip))
+                        {
+                            TapDevice.TracePub("WARN", "虚拟 IP " + ip + " 仍然 ping 不通（重复地址检测冲突）；"
+                                + "请在服务器上确认没有别的机器占用这个 IP，或换一个虚拟 IP");
+                        }
+                        else TapDevice.TracePub("INFO", "重置后虚拟 IP " + ip + " 已可用");
+                    }
                     return true;
                 }
                 System.Threading.Thread.Sleep(250);
@@ -1746,6 +1778,18 @@ namespace Vela
             // 留着没有副作用——下次连接会直接覆盖它。
             Log("INFO", "断开完成（保留虚拟 IP " + _vip + "，下次连接会直接覆盖）");
             _tapConn = "";
+        }
+
+        /// <summary>用系统 ping 打自己一次，确认地址真的可用（Duplicate 状态会失败）。</summary>
+        static bool PingSelf(IPAddress ip)
+        {
+            try
+            {
+                int code;
+                RunEx("ping", "-n 1 -w 600 " + ip, out code);
+                return code == 0;
+            }
+            catch (Exception) { return true; }   // 拿不到退出码时不误判
         }
 
         /// <summary>上一步防火墙处理结果，供调用方记日志。</summary>
