@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.3.9";
+        public const string Ver = "1.4.0";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1012,13 +1012,34 @@ namespace Vela
                     _rxWins[key] = w;
                 }
             }
-            if (!w.Accept(p.Seq)) { Log("DEBUG", "丢弃重放帧 seq=" + p.Seq); return; }
+            if (!w.Accept(p.Seq))
+            {
+                System.Threading.Interlocked.Increment(ref _cReplay);
+                Log("DEBUG", "丢弃重放帧 seq=" + p.Seq);
+                return;
+            }
+            System.Threading.Interlocked.Increment(ref _cRecv);
             var iv = Slice(p.Payload, 0, 8);
             var ct = Slice(p.Payload, 8, p.Payload.Length - 8 - 16);
             var tag = Slice(p.Payload, p.Payload.Length - 16, 16);
             byte[] pt;
-            if (!Open(p, iv, ct, tag, out pt)) { Log("WARN", "收到无法验证的数据帧（丢弃）"); return; }
-            if (_tap != null && pt.Length > 0) _tap.Write(pt);
+            if (!Open(p, iv, ct, tag, out pt))
+            {
+                System.Threading.Interlocked.Increment(ref _cBadTag);
+                Log("WARN", "收到无法验证的数据帧（丢弃）len=" + p.Payload.Length);
+                return;
+            }
+            if (_cLogIn < 3 && pt.Length >= 14)
+            {
+                _cLogIn++;
+                Log("INFO", "← 收到帧 len=" + pt.Length + " dst=" + H.Mac(Slice(pt, 0, 6))
+                    + " type=0x" + (((pt[12] << 8) | pt[13]).ToString("x4")));
+            }
+            if (_tap != null && pt.Length > 0)
+            {
+                _tap.Write(pt);
+                System.Threading.Interlocked.Increment(ref _cTapOut);
+            }
         }
 
         void OnProbe(Pkt p, IPEndPoint from)
@@ -1057,6 +1078,10 @@ namespace Vela
             if (h != null) { try { h(); } catch (Exception) { } }
         }
 
+        // ---- 数据面计数（诊断用）：从 TAP 读出 / 发往网络 / 从网络收到 / 写回 TAP
+        long _cTapIn, _cTapOut, _cSent, _cRecv, _cBadTag, _cReplay;
+        int _cLogIn, _cLogOut;
+
         void OnTapFrame(byte[] frame)
         {
             if (!_run) return;
@@ -1068,6 +1093,15 @@ namespace Vela
             }
             var dst = new byte[6];
             Buffer.BlockCopy(frame, 0, dst, 0, 6);
+
+            System.Threading.Interlocked.Increment(ref _cTapIn);
+            if (_cLogOut < 3 && dst.Length == 6)
+            {
+                _cLogOut++;
+                int et = frame.Length >= 14 ? ((frame[12] << 8) | frame[13]) : 0;
+                Log("INFO", "TAP→ 读出帧 len=" + frame.Length + " dst=" + H.Mac(dst)
+                    + " type=0x" + et.ToString("x4"));
+            }
 
             var targets = new List<Peer>();
             lock (_lk)
@@ -1104,6 +1138,7 @@ namespace Vela
             try
             {
                 _sock.SendTo(raw, to);
+                System.Threading.Interlocked.Increment(ref _cSent);
                 peer.Sent++;
                 if (peer.Sent >= 10)
                 {
@@ -1157,6 +1192,12 @@ namespace Vela
                 if (t % 16 == 0)   // 每 8 秒保活一次：既刷新 NAT 映射，又不制造流量
                 {
                     SendPacket(K.TEcho, _myMac, _myMac, H.Rand(8));
+                }
+                if (t % 20 == 0 && (_cTapIn + _cSent + _cRecv + _cTapOut) > 0)   // 每 10 秒一行数据面统计
+                {
+                    Log("INFO", "数据面 10s：TAP读出 " + _cTapIn + " · 发出 " + _cSent
+                        + " · 收到 " + _cRecv + " · 写回 " + _cTapOut
+                        + " · 验签失败 " + _cBadTag + " · 重放丢弃 " + _cReplay);
                 }
                 var now = DateTime.UtcNow;
                 lock (_lk)
@@ -1224,14 +1265,23 @@ namespace Vela
 
             // netsh 退出码不可靠（网卡名不对 / 网卡被禁用 / 无权限都可能是 0 或非 0），
             // 真正以「这个地址有没有落到网卡上」为准，最多等 2.5 秒。
+            string otherNic;
             for (int i = 0; i < 10; i++)
             {
-                if (NicHasIp(ip.ToString()))
+                if (NicHasIpOn(conn, ip.ToString(), out otherNic))
                 {
                     FirewallNote = EnsureFirewall(ip);
                     return true;
                 }
                 System.Threading.Thread.Sleep(250);
+            }
+            NicHasIpOn(conn, ip.ToString(), out otherNic);
+            if (otherNic != null)
+            {
+                err = "地址 " + ip + " 落在「" + otherNic + "」上，不是当前用的「" + conn + "」"
+                    + " —— 多半是别的虚拟网卡（加速器 / 旧版残留）还占着这个 IP，"
+                    + "请在「驱动状态」里换一张网卡，或把那张网卡的 IP 改掉";
+                return false;
             }
             err = "网卡「" + conn + "」没有拿到 " + ip
                 + (string.IsNullOrEmpty(NicIpReason) ? "" : "；" + NicIpReason)
@@ -1551,6 +1601,33 @@ namespace Vela
 
         // 上一轮 NicHasIp 只查地址、不查网卡状态，结果「地址写进注册表但网卡没启用」也会判成功
         public static string NicIpReason = "";
+
+        /// <summary>只认「这张网卡」上的地址：避免别的虚拟网卡残留着同一个 IP 时误判成功。</summary>
+        static bool NicHasIpOn(string conn, string ip, out string other)
+        {
+            other = null;
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                    bool has = false;
+                    try
+                    {
+                        foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                            if (ua.Address.ToString() == ip) { has = true; break; }
+                    }
+                    catch (Exception) { continue; }
+                    if (!has) continue;
+                    if (string.Equals(ni.Name, conn, StringComparison.OrdinalIgnoreCase))
+                        return ni.OperationalStatus == OperationalStatus.Up;
+                    if (other == null) other = ni.Name;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
 
         static bool NicHasIp(string ip)
         {
