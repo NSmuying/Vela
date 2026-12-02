@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.5.7";
+        public const string Ver = "1.5.8";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -630,6 +630,7 @@ namespace Vela
         public int ProbeTries;
         public DateTime ProbeAt = DateTime.MinValue;
         public int ProbeGap = 3;
+        public DateTime LastSeen = DateTime.MinValue;   // 最近一次收到它的任何帧（超时剔除用）
 
         public bool Direct { get { return (DateTime.UtcNow - LastDirectAck).TotalSeconds < 10; } }
         public double Loss { get { return Sent < 4 ? 0 : 1.0 - (double)Acked / Sent; } }
@@ -1147,7 +1148,7 @@ namespace Vela
                     Peer peer;
                     if (!_peers.TryGetValue(key, out peer))
                     {
-                        peer = new Peer { Mac = mac, Vip = vip };
+                        peer = new Peer { Mac = mac, Vip = vip, LastSeen = DateTime.UtcNow };
                         _peers[key] = peer;
                         Log("INFO", "成员上线 " + key + " " + vip);
                         // 主动给新成员发一条 ARP 询问：让双方协议栈立刻互相学会 MAC，
@@ -1226,6 +1227,7 @@ namespace Vela
                 return;
             }
             System.Threading.Interlocked.Increment(ref _cRecv);
+            TouchPeer(p.Src);
             var iv = Slice(p.Payload, 0, 8);
             var ct = Slice(p.Payload, 8, p.Payload.Length - 8 - 16);
             var tag = Slice(p.Payload, p.Payload.Length - 16, 16);
@@ -1245,6 +1247,9 @@ namespace Vela
             // 对方在问「谁是 <我的虚拟IP>」时，由我们自己回一条 ARP 应答，
             // 不依赖 Windows 协议栈（它在虚拟网卡上的行为并不可靠）。
             AnswerArpIfAsked(pt);
+
+            var fh = FrameReceived;
+            if (fh != null && pt.Length > 0) { try { fh(pt); } catch (Exception) { } }
 
             if (_tap != null && pt.Length > 0)
             {
@@ -1529,6 +1534,27 @@ namespace Vela
         }
 
         // 低打扰心跳：服务器保活 8 秒一次；对端探测按需，失败后指数退避到 16 秒
+        /// <summary>记下这个 MAC 还活着（任何帧都算），供超时剔除用。</summary>
+        void TouchPeer(byte[] mac)
+        {
+            lock (_lk)
+            {
+                Peer peer;
+                if (_peers.TryGetValue(H.Mac(mac), out peer)) peer.LastSeen = DateTime.UtcNow;
+            }
+        }
+
+        /// <summary>收到一条对端原始以太网帧（已解密）。测试与「传输」页可以订阅。</summary>
+        public event Action<byte[]> FrameReceived;
+
+        /// <summary>把一帧当成「从虚拟网卡读到」注入，走真实发送路径（测试用，需要有连接）。</summary>
+        public bool TestInjectTap(byte[] frame)
+        {
+            if (State != "已连接" || frame == null) return false;
+            OnTapFrame(frame);
+            return true;
+        }
+
         void TickLoop()
         {
             int t = 0;
@@ -1551,6 +1577,27 @@ namespace Vela
                 var now = DateTime.UtcNow;
                 lock (_lk)
                 {
+                    // 对端静默太久就摘掉（n2n 的 PEER_TIMEOUT 思路），避免"人已下线还显示在线"
+                    if (t % 20 == 0)
+                    {
+                        List<string> dead = null;
+                        foreach (var kv in _peers)
+                        {
+                            var ps = kv.Value;
+                            if (ps.LastSeen == DateTime.MinValue) continue;
+                            if ((now - ps.LastSeen).TotalSeconds <= 90) continue;
+                            if (dead == null) dead = new List<string>();
+                            dead.Add(kv.Key);
+                        }
+                        if (dead != null)
+                            foreach (var k in dead)
+                            {
+                                _peers.Remove(k);
+                                _rxWins.Remove(k);
+                                Log("INFO", "成员超时下线 " + k + "（90 秒没有任何帧）");
+                            }
+                    }
+
                     foreach (var peer in _peers.Values)
                     {
                         if (peer.Ep == null) continue;
@@ -1563,7 +1610,8 @@ namespace Vela
                         // 中转期间仍定期试一次直连，打通了就自动升级
                         if (!peer.Direct && peer.Ep != null && _srv != null && (t % 8) == 0)
                             SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
-                        peer.ProbeGap = peer.Direct ? 3 : Math.Min(peer.ProbeGap * 2, 16);
+                        // 探测节奏：还没通过就 3 秒一次（快速定档），通了之后 20 秒一次（安静）
+                        peer.ProbeGap = peer.LastAck == DateTime.MinValue ? 3 : 20;
                         peer.ProbeAt = now.AddSeconds(peer.ProbeGap);
                     }
                 }
