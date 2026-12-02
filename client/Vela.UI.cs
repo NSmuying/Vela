@@ -501,6 +501,22 @@ namespace Vela
     }
 
     // 列表自己滚动时（拖动横向滚动条 / 滚轮 / 键盘）通知一下，让自绘表头重画
+    /// <summary>把拖放区收到的 WM_DROPFILES 转给主窗体处理（提权运行时 OLE 拖放会被 UIPI 挡掉）。</summary>
+    class DropHook : NativeWindow
+    {
+        public Func<IntPtr, bool> Handler;
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0233)
+            {
+                bool ok = false;
+                try { ok = Handler != null && Handler(m.WParam); } catch (Exception) { }
+                if (ok) { m.Result = IntPtr.Zero; return; }
+            }
+            base.WndProc(ref m);
+        }
+    }
+
     class LvScrollHook : NativeWindow
     {
         public Action Changed;
@@ -955,6 +971,7 @@ namespace Vela
         Card _noteCard;
         Btn _btnPick, _btnPickDir, _btnOpenDir, _btnTxClear;
         Btn _btnChangeDir;
+        DropHook _dropHook;
         Label _lblSaveDir;
         readonly ToolTip _tip = new ToolTip { AutoPopDelay = 8000, InitialDelay = 400, ReshowDelay = 200 };
         Btn[] _limBtns = new Btn[4];
@@ -2183,7 +2200,7 @@ namespace Vela
 
             _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14, Back = T.Card };
             _dropZone.BorderColor = Color.Transparent;
-            _dropZone.AllowDrop = false;
+            _dropZone.AllowDrop = true;
             _dropZone.Paint += delegate (object s2, PaintEventArgs e2)
             {
                 var g = e2.Graphics;
@@ -2222,6 +2239,11 @@ namespace Vela
                 HandleDroppedFiles(e2.Data.GetData(DataFormats.FileDrop) as string[]);
             };
             c.Controls.Add(_dropZone);
+            IntPtr zh = _dropZone.Handle;                       // 立刻建句柄，好把拖放钩子挂上
+            ChangeWindowMessageFilterEx(zh, 0x0233u, MSGFLT_ALLOW, IntPtr.Zero);
+            DragAcceptFiles(zh, true);
+            _dropHook = new DropHook { Handler = OnDropFilesMessage };
+            _dropHook.AssignHandle(zh);
 
             _btnPick = new Btn { Text = "选择文件…", Kind = Btn.Style.Primary, Bounds = new Rectangle(18, 244, 112, 32), Font = T.F(8.8f) };
             _btnPick.Click += delegate { PickFile(); };
