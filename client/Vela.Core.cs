@@ -442,7 +442,7 @@ namespace Vela
             catch (Exception) { return "?"; }
         }
 
-        public void StartRead(Action<byte[]> onFrame)
+        public void StartRead(Action<byte[]> onFrame, Action<string> onErr)
         {
             _th = new Thread(() =>
             {
@@ -450,7 +450,14 @@ namespace Vela
                 while (_h != IntPtr.Zero)
                 {
                     uint n;
-                    if (!ReadFile(_h, buf, (uint)buf.Length, out n, IntPtr.Zero)) break;
+                    if (!ReadFile(_h, buf, (uint)buf.Length, out n, IntPtr.Zero))
+                    {
+                        // 读失败会直接跳出循环 —— 以前是静默退出，界面看不出任何异常，
+                        // 表现就是「连上了但没有任何数据」。这里必须报出来。
+                        int e = Marshal.GetLastWin32Error();
+                        if (onErr != null) onErr("虚拟网卡读取中断（Win32 " + e + "），数据将无法收发");
+                        break;
+                    }
                     if (n == 0) continue;
                     var f = new byte[n];
                     Buffer.BlockCopy(buf, 0, f, 0, (int)n);
@@ -758,7 +765,8 @@ namespace Vela
             if (!Verify(out err)) { return false; }
 
             _run = true;
-            if (_tap != null) _tap.StartRead(OnTapFrame);
+            if (_tap != null)
+                _tap.StartRead(OnTapFrame, delegate (string m) { Log("WARN", m); });
             _rx = new Thread(RxLoop); _rx.IsBackground = true; _rx.Start();
             _tick = new Thread(TickLoop); _tick.IsBackground = true; _tick.Start();
             SetState("已连接");
@@ -1193,7 +1201,7 @@ namespace Vela
                 {
                     SendPacket(K.TEcho, _myMac, _myMac, H.Rand(8));
                 }
-                if (t % 20 == 0 && (_cTapIn + _cSent + _cRecv + _cTapOut) > 0)   // 每 10 秒一行数据面统计
+                if (t % 20 == 0)   // 每 10 秒一行数据面统计（全 0 也打，便于确认「一帧都没读到」）
                 {
                     Log("INFO", "数据面 10s：TAP读出 " + _cTapIn + " · 发出 " + _cSent
                         + " · 收到 " + _cRecv + " · 写回 " + _cTapOut
