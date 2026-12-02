@@ -606,7 +606,8 @@ namespace Vela
         bool _edgeFilterAdded;
         bool _colFixing;
 
-        // 让最后一列吃掉剩余宽度，避免列表右侧出现一块白底
+        // 窗口变宽变窄时只让「成员」列吸收差额：变宽就拉长、变窄就缩回，其它列保持用户拖好的宽度
+        const int PeerColMin = 90;
         void FitLastColumn()
         {
             if (_lvPeers == null || _colFixing || _lvPeers.Columns.Count == 0) return;
@@ -616,8 +617,12 @@ namespace Vela
                 int avail = _lvPeers.ClientSize.Width;
                 int total = 0;
                 foreach (ColumnHeader h in _lvPeers.Columns) total += h.Width;
-                if (total < avail)
-                    _lvPeers.Columns[0].Width = _lvPeers.Columns[0].Width + (avail - total);
+                int delta = avail - total;
+                if (delta == 0) return;
+                ColumnHeader first = _lvPeers.Columns[0];
+                int want = first.Width + delta;
+                if (want < PeerColMin) want = PeerColMin;
+                if (want != first.Width) first.Width = want;
             }
             finally { _colFixing = false; }
         }
@@ -1710,42 +1715,13 @@ namespace Vela
             _lvPeers.ColumnWidthChanging += delegate (object s3, ColumnWidthChangingEventArgs e3)
             {
                 if (_colFixing) return;
-                int minW = 56;
-                int used = 0;
-                foreach (ColumnHeader h3 in _lvPeers.Columns)
-                    if (h3.Index != e3.ColumnIndex) used += h3.Width;
-                int maxW = Math.Max(minW, _lvPeers.ClientSize.Width - used - 2);
-                int want = e3.NewWidth;
-                if (want < minW) want = minW;
-                if (want > maxW) want = maxW;
-                if (want != e3.NewWidth) e3.NewWidth = want;
+                int minW = e3.ColumnIndex == 0 ? PeerColMin : 44;
+                if (e3.NewWidth < minW) e3.NewWidth = minW;
             };
             _lvPeers.ColumnWidthChanged += delegate (object s4, ColumnWidthChangedEventArgs e4)
             {
                 if (_colFixing) return;
-                _colFixing = true;
-                try
-                {
-                    int minW = 56;
-                    foreach (ColumnHeader h4 in _lvPeers.Columns)
-                        if (h4.Width < minW) h4.Width = minW;
-
-                    int total = 0;
-                    foreach (ColumnHeader h5 in _lvPeers.Columns) total += h5.Width;
-                    int avail = _lvPeers.ClientSize.Width - 2;
-                    if (total > avail)
-                    {
-                        int over = total - avail;
-                        ColumnHeader t = _lvPeers.Columns[e4.ColumnIndex];
-                        if (t != null) t.Width = Math.Max(minW, t.Width - over);
-                    }
-                    else if (total < avail)
-                    {
-                        // 列宽总和不足时，把差额补到第一列（成员），避免右侧露出空白底
-                        _lvPeers.Columns[0].Width = _lvPeers.Columns[0].Width + (avail - total);
-                    }
-                }
-                finally { _colFixing = false; }
+                FitLastColumn();
             };
             _lvPeers.SizeChanged += delegate { FitLastColumn(); };
             _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
