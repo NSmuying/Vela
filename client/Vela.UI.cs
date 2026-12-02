@@ -333,6 +333,41 @@ namespace Vela
 
         int _dragCol = -1, _drag0X, _drag0W;
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct SCROLLINFO
+        {
+            public uint cbSize, fMask;
+            public int nMin, nMax, nPage, nPos, nTrackPos;
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool GetScrollInfo(IntPtr hWnd, int nBar, ref SCROLLINFO si);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hWnd, string subApp, string subIdList);
+
+        /// 让系统表头跟随深浅色（Win10 1809+ 认 DarkMode_ItemsView）
+        public static void ThemeHeader(ListView lv)
+        {
+            if (lv == null || !lv.IsHandleCreated) return;
+            IntPtr hdr = SendMessage(lv.Handle, 0x101F /*LVM_GETHEADER*/, IntPtr.Zero, IntPtr.Zero);
+            if (hdr == IntPtr.Zero) return;
+            SetWindowTheme(hdr, T.Light ? "Explorer" : "DarkMode_ItemsView", null);
+        }
+
+        // 列表横向滚到哪了（表头要跟着一起动，否则拖滚动条时看起来"没反应"）
+        public static int HOffset(ListView lv)
+        {
+            if (lv == null || !lv.IsHandleCreated) return 0;
+            var si = new SCROLLINFO();
+            si.cbSize = (uint)Marshal.SizeOf(typeof(SCROLLINFO));
+            si.fMask = 0x17;
+            return GetScrollInfo(lv.Handle, 0, ref si) ? si.nPos : 0;
+        }
+
         public PeersHead()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -346,18 +381,21 @@ namespace Vela
             var lv = Source == null ? null : Source();
             using (var b = new SolidBrush(T.Card2)) g.FillRectangle(b, ClientRectangle);
             int bottom = Height - 1;
+            int off = HOffset(lv);
             using (var p = new Pen(T.Line))
             {
                 g.DrawLine(p, 0, bottom, Width, bottom);
                 if (lv == null) return;
-                int x = 0;
+                int x = -off;
                 for (int i = 0; i < lv.Columns.Count; i++)
                 {
                     var col = lv.Columns[i];
                     if (x >= Width) break;
-                    int cw = Math.Min(col.Width, Width - x);
+                    if (x + col.Width <= 0) { x += col.Width; continue; }
+                    int left = Math.Max(0, x);
+                    int cw = Math.Min(col.Width - (left - x), Width - left);
                     using (var f = T.FB(8.4f))
-                        TextRenderer.DrawText(g, col.Text, f, new Rectangle(x + 4, 0, Math.Max(0, cw - 6), bottom),
+                        TextRenderer.DrawText(g, col.Text, f, new Rectangle(left + 4, 0, Math.Max(0, cw - 6), bottom),
                             T.Sub, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
                     x += col.Width;
                     if (i < lv.Columns.Count - 1 && x - 1 > 0 && x - 1 < Width)
@@ -424,6 +462,20 @@ namespace Vela
         {
             base.OnMouseLeave(e);
             if (_dragCol < 0) Cursor = Cursors.Default;
+        }
+    }
+
+    // 列表自己滚动时（拖动横向滚动条 / 滚轮 / 键盘）通知一下，让自绘表头重画
+    class LvScrollHook : NativeWindow
+    {
+        public Action Changed;
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (Changed == null) return;
+            if (m.Msg == 0x0114 || m.Msg == 0x0115 || m.Msg == 0x020A)   // WM_HSCROLL / WM_VSCROLL / WM_MOUSEWHEEL
+                Changed();
         }
     }
 
@@ -827,6 +879,7 @@ namespace Vela
         // 页面主卡片（用于自适应重排）
         Card _cNic, _cAdmin, _cDrv, _cGuide, _cFaq;
         Card _cConnLeft, _cConnSteps, _cConnMembers;
+        LvScrollHook _lvHook;
         Card _cXferLeft, _cXferRight;
         Card _cDiag, _cLog, _cAboutTop, _cAboutBottom;
 
@@ -1198,8 +1251,8 @@ namespace Vela
             {
                 int cw = Math.Max(120, _cConnMembers.Width - 28);
                 if (_peersHead != null) _peersHead.Bounds = new Rectangle(14, 44, cw, 26);
-                int lh = Math.Max(40, _cConnMembers.Height - 72 - 30);
-                _lvPeers.Bounds = new Rectangle(14, 72, cw, lh);
+                int lh = Math.Max(48, _cConnMembers.Height - 44 - 34);
+                _lvPeers.Bounds = new Rectangle(14, 44, cw, lh);
                 FitLastColumn();
             }
             if (_lblMyAddr != null)
@@ -1224,8 +1277,13 @@ namespace Vela
             if (_noteCard != null)
             {
                 const int noteTop = 364;
-                int nh = Math.Max(112, lcH - noteTop - 12);
-                _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
+                bool roomForNote = lcH >= noteTop + 140;   // 窗口太矮就不摆说明卡，免得压到外框
+                _noteCard.Visible = roomForNote;
+                if (roomForNote)
+                {
+                    int nh = Math.Max(120, lcH - noteTop - 10);
+                    _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
+                }
             }
 
             int rx = _cXferLeft.Right + 10;
@@ -1933,11 +1991,16 @@ namespace Vela
                 Bounds = new Rectangle(14, 72, 404, 60),
                 View = View.Details,
                 FullRowSelect = true,
-                HeaderStyle = ColumnHeaderStyle.None,
+                HeaderStyle = ColumnHeaderStyle.Nonclickable,
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Text,
                 Font = T.F(8.6f)
+            };
+            _lvPeers.HandleCreated += delegate
+            {
+                // 原生表头本身会跟着横向滚动走，这里只补一个深色主题，免得深色界面里表头发白
+                try { PeersHead.ThemeHeader(_lvPeers); } catch (Exception) { }
             };
             _lvPeers.Columns.Add("成员", 136);
             _lvPeers.Columns.Add("虚拟 IP", 94);
@@ -1964,7 +2027,8 @@ namespace Vela
             _peersHead = new PeersHead
             {
                 Source = delegate { return _lvPeers; },
-                Bounds = new Rectangle(14, 44, 404, 26)   // 先给个位，等布局再精确定位
+                Bounds = new Rectangle(14, 44, 404, 26),
+                Visible = false          // 用回原生表头：自带拖动、与横向滚动天然同步
             };
             peers.Controls.Add(_peersHead);
             _peersHead.BringToFront();
