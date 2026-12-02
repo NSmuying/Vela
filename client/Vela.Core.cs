@@ -456,6 +456,11 @@ namespace Vela
             return p;
         }
 
+        /// <summary>TAP 驱动返回的真实网卡 MAC（打开后才有）。</summary>
+        public byte[] Mac;
+
+        const uint TAP_IOCTL_GET_MAC = 0x00220004;   // CTL_CODE(0x22, 1, METHOD_BUFFERED, ANY)
+
         public bool Open(string path)
         {
             // share = 0（独占，和 n2n 一致）：避免两个进程同时往同一张卡里写字节
@@ -475,6 +480,20 @@ namespace Vela
 
             byte[] outb = new byte[4];
             uint ret;
+            // 先问驱动要真实 MAC：Windows 发帧时用的就是它，身份必须与之一致，
+            // 否则对端按源 MAC 查成员表会查不到，表现为「地址都对、ARP 也对，就是 ping 不通」。
+            try
+            {
+                var mb = new byte[8];
+                uint got;
+                if (DeviceIoControl(_h, TAP_IOCTL_GET_MAC, null, 0, mb, (uint)mb.Length, out got, IntPtr.Zero) && got >= 6)
+                {
+                    Mac = new byte[6];
+                    Array.Copy(mb, Mac, 6);
+                }
+            }
+            catch (Exception) { }
+
             DeviceIoControl(_h, TAP_IOCTL_GET_VERSION, null, 0, outb, 4, out ret, IntPtr.Zero);
 
             byte[] up = { 1, 0, 0, 0 };
@@ -918,9 +937,18 @@ namespace Vela
             if (_ipv6Note.Length > 0) Log("INFO", _ipv6Note);
             }
 
-            // 4. 身份（用网卡真实 MAC，保证以太网帧能对上）
-            _myMac = (pick != null ? NicMac(pick.Guid) : null) ?? H.DeriveMac(_group, _vip.ToString());
-            Log("INFO", "本机虚拟 MAC = " + H.Mac(_myMac));
+            // 4. 身份：优先用 TAP 驱动返回的真实 MAC（Windows 发帧用它），
+            //    其次注册表里的网卡 MAC，最后才派生。三者不一致会让对端认不出我们。
+            byte[] drvMac = _tap != null ? _tap.Mac : null;
+            _myMac = drvMac
+                  ?? ((pick != null ? NicMac(pick.Guid) : null) ?? H.DeriveMac(_group, _vip.ToString()));
+            Log("INFO", "本机虚拟 MAC = " + H.Mac(_myMac) + (drvMac != null ? "（取自网卡驱动）" : "（派生）"));
+            if (drvMac == null && pick != null)
+            {
+                byte[] reg = NicMac(pick.Guid);
+                if (reg != null && !H.MacEq(reg, _myMac))
+                    Log("WARN", "网卡登记 MAC " + H.Mac(reg) + " 与本次使用的 " + H.Mac(_myMac) + " 不一致，可能出现单向不通");
+            }
 
             // 5. 绑定 socket
             try
