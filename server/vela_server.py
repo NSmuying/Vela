@@ -42,7 +42,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 MAGIC = b"VELA"
 PROTO = 2
 HDR = struct.Struct("<4sBBH6s6sIQH")   # magic ver type flags src dst seq ts plen
@@ -236,21 +236,23 @@ class Server(asyncio.DatagramProtocol):
         elif typ == T_ECHO:
             self.on_echo(addr, payload, src)
         elif typ == T_DATA:
-            self.on_data(addr, src, dst, seq, payload, T_DATA)
+            self.on_data(addr, src, dst, seq, payload, T_DATA, ts)
         elif typ in (T_PROBE, T_PROBE_ACK):
             # probe frames take the same relay path; keep the original type
-            self.on_data(addr, src, dst, seq, payload, typ)
+            self.on_data(addr, src, dst, seq, payload, typ, ts)
         elif typ == T_BYE:
             self.on_bye(addr, src)
         else:
             self.stat["drop"] += 1
 
     # ---------------- 发送 ----------------
-    def _send(self, addr, typ, src, dst, seq, payload, flags=0):
+    def _send(self, addr, typ, src, dst, seq, payload, flags=0, ts=None):
         if payload is None:
             payload = b""
+        if ts is None:
+            ts = int(time.time() * 1000) & 0xFFFFFFFFFFFFFFFF
         pkt = HDR.pack(MAGIC, PROTO, typ, flags, src, dst, seq & 0xFFFFFFFF,
-                       int(time.time() * 1000) & 0xFFFFFFFFFFFFFFFF, len(payload)) + payload
+                       ts, len(payload)) + payload
         self.transport.sendto(pkt, addr)
 
     # ---------------- cookie ----------------
@@ -384,7 +386,7 @@ class Server(asyncio.DatagramProtocol):
         self._send(addr, T_ECHO_ACK, src, src, 0, payload[:16])
 
     # ---------------- 数据中转 ----------------
-    def on_data(self, addr, src, dst, seq, payload, typ=T_DATA):
+    def on_data(self, addr, src, dst, seq, payload, typ=T_DATA, ts=None):
         sess = self.by_addr.get(addr)
         if sess is None:
             self.stat["drop"] += 1
@@ -409,7 +411,7 @@ class Server(asyncio.DatagramProtocol):
             for other in grp.values():
                 if other.mac == src:
                     continue
-                self._send(other.addr, typ, src, dst, seq, payload)
+                self._send(other.addr, typ, src, dst, seq, payload, 0, ts)
                 self.stat["relay"] += 1
                 other.relayed += 1
             return
@@ -419,7 +421,7 @@ class Server(asyncio.DatagramProtocol):
             sess.dropped += 1
             self.stat["drop"] += 1
             return
-        self._send(target.addr, typ, src, dst, seq, payload)
+        self._send(target.addr, typ, src, dst, seq, payload, 0, ts)
         self.stat["relay"] += 1
         sess.relayed += 1
 

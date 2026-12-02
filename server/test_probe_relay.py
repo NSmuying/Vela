@@ -64,6 +64,31 @@ def main():
         b.send(vs.T_PROBE_ACK, b"\x22" * 8, src=b.mac, dst=a.mac)
         back = a.recv(vs.T_PROBE_ACK, 1.5)
         ck(back is not None, "A 收到 T_PROBE_ACK（反向类型保真）")
+
+        # 中转必须逐字节保留头部：客户端 HMAC 覆盖含 ts 的头部，改写任何字段都会验签失败
+        fixed_ts = 0x1122334455667788
+        payload = b"\x33" * 16
+        raw = vs.HDR.pack(vs.MAGIC, vs.PROTO, vs.T_DATA, 0, a.mac, b.mac,
+                          4242, fixed_ts, len(payload)) + payload
+        a.send_raw(raw)
+        got_raw = None
+        import time as _t
+        end = _t.time() + 1.5
+        while _t.time() < end:
+            try:
+                data, _ = b.sock.recvfrom(65535)
+            except Exception:
+                break
+            if len(data) >= vs.HDR.size:
+                m, v, t, f, ss, dd, q, ts, l = vs.HDR.unpack_from(data, 0)
+                if m == vs.MAGIC and t == vs.T_DATA and q == 4242:
+                    got_raw = (ts, f, ss, dd, data[vs.HDR.size:vs.HDR.size + l])
+                    break
+        ck(got_raw is not None, "B 收到中转的数据帧")
+        if got_raw is not None:
+            ck(got_raw[0] == fixed_ts, "中转保留原始时间戳（HMAC 才有效）", "ts=%d" % got_raw[0])
+            ck(got_raw[4] == payload, "中转保留原始载荷")
+            ck(got_raw[2] == a.mac and got_raw[3] == b.mac, "中转保留 src/dst")
     finally:
         srv.terminate()
         try:
