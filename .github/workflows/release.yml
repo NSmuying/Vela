@@ -143,7 +143,11 @@ jobs:
           $pattern = "(?ms)^##\s*" + [regex]::Escape($ver) + ".*?(?=^##\s|\z)"
           $m = [regex]::Match($md, $pattern)
           $body = if ($m.Success) { $m.Value.Trim() } else { "See CHANGELOG.md" }
-          $foot = "Client: download Vela-win64.zip. Server: download Vela-server.zip. See README.md for setup steps. Checksums are in SHA256SUMS.txt.`r`n`r`nWindows builds are code-signed by the SignPath Foundation (https://signpath.org)."
+          $mode = "${{ steps.signplan.outputs.mode }}"
+          $sign = ""
+          if ($mode -eq "signpath") { $sign = "`r`n`r`nWindows builds are code-signed by the SignPath Foundation (https://signpath.org)." }
+          elseif ($mode -eq "pfx") { $sign = "`r`n`r`nWindows builds are code-signed by the project maintainer's certificate." }
+          $foot = "Client: download Vela-win64.zip. Server: download Vela-server.zip. See README.md for setup steps. Checksums are in SHA256SUMS.txt." + $sign
           $body = $body + "`r`n`r`n---`r`n`r`n" + $foot
           [System.IO.File]::WriteAllText("release_notes.md", $body, (New-Object System.Text.UTF8Encoding($false)))
           Write-Host "release notes: $($body.Length) chars"
