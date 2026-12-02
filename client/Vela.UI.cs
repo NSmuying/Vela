@@ -3028,18 +3028,20 @@ namespace Vela
                 "0.8.0   协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫",
                 "0.7.0   首个可用版本：五步连接验证、服务端中转、跨平台服务端"
             };
-            for (int i = 0; i < notes.Length; i++)
+            // 直接画在卡片上（不再用子控件）：自绘卡片里嵌 Label 在这台机器上始终不显示
+            c2.Paint += delegate (object s3, PaintEventArgs e3)
             {
-                c2.Controls.Add(new Label
+                var g3 = e3.Graphics;
+                g3.SmoothingMode = SmoothingMode.AntiAlias;
+                g3.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                int rows = Math.Min(5, notes.Length);           // 卡片就这么高，显示最近 5 条
+                for (int i = 0; i < rows; i++)
                 {
-                    Text = notes[i],
-                    Font = T.F(8.6f),
-                    ForeColor = i == 0 ? T.Text : T.Sub,
-                    BackColor = T.Card,          // 自绘卡片不支持透明子控件，必须给同色底
-                    AutoSize = false,
-                    Bounds = new Rectangle(18, 50 + i * 30, 738, 24)
-                });
-            }
+                    using (var fnt = T.F(8.6f))
+                    using (var br = new SolidBrush(i == 0 ? T.Text : T.Sub))
+                        g3.DrawString(notes[i], fnt, br, new PointF(18, 46 + i * 28));
+                }
+            };
         }
 
         // ============================================================ 状态栏
