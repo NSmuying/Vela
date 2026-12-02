@@ -2778,6 +2778,7 @@ namespace Vela
                 Bounds = new Rectangle(28, 110, 724, 214)
             };
             c.Controls.Add(_lblDiagEmpty);
+            _lblDiagEmpty.BringToFront();
         }
 
         // ============================================================ 日志页
@@ -2893,6 +2894,7 @@ namespace Vela
                 Bounds = new Rectangle(28, 104, 640, 80)
             };
             c.Controls.Add(_lblLogEmpty);
+            _lblLogEmpty.BringToFront();
         }
 
         // ============================================================ 帮助
@@ -3033,7 +3035,7 @@ namespace Vela
                     Text = notes[i],
                     Font = T.F(8.6f),
                     ForeColor = i == 0 ? T.Text : T.Sub,
-                    BackColor = Color.Transparent,
+                    BackColor = T.Card,          // 自绘卡片不支持透明子控件，必须给同色底
                     AutoSize = false,
                     Bounds = new Rectangle(18, 50 + i * 30, 738, 24)
                 });
