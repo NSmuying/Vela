@@ -1624,8 +1624,9 @@ namespace Vela
                         + " · 组播忽略 " + _cDropMcast + " · 发现组播转发 " + _cMcastFwd);
                 }
                 // 地址体检：地址被系统或别的程序抽走时，界面会显示已连接但实际不通
-                // 连接 2 秒后统一发一次免费 ARP 宣告（已过 DAD 窗口）
-                if (t == 4 && State == "已连接") AnnounceArpToAll();
+                // 连接 2 秒后统一发一次免费 ARP 宣告（已过 DAD 窗口）；
+                // 之后每 30 秒补一次，照顾「对方比我晚连上」的情况。
+                if (State == "已连接" && (t == 4 || (t > 4 && t % 60 == 0))) AnnounceArpToAll();
 
                 if (t % 20 == 10 && State == "已连接" && !string.IsNullOrEmpty(_tapConn))
                 {
