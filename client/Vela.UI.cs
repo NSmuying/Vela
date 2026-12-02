@@ -191,6 +191,12 @@ namespace Vela
         public Color? FillColor { get; set; }
         public Color? BorderColor;
         public Color Back = Color.Empty;   // 圆角外的底色；留空则自动取父容器背景
+        public bool Lift;                  // 允许「悬停浮起」的立体反馈
+        public Color LiftTint = Color.Empty;
+
+        float _z;                          // 0 = 平放，1 = 浮起
+        int _target;
+        System.Windows.Forms.Timer _zt;
 
         public Card()
         {
@@ -199,12 +205,71 @@ namespace Vela
             BackColor = T.Bg;
         }
 
+        protected override void OnControlAdded(ControlEventArgs e)
+        {
+            base.OnControlAdded(e);
+            if (!Lift || e.Control == null) return;
+            e.Control.MouseEnter += delegate { RunAnim(1); };
+            e.Control.MouseLeave += delegate { RunAnim(0); };
+            e.Control.Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { RunAnim(1); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { RunAnim(0); base.OnMouseLeave(e); }
+
+        void RunAnim(int target)
+        {
+            if (!Lift) return;
+            _target = target;
+            if (_zt == null)
+            {
+                _zt = new System.Windows.Forms.Timer { Interval = 16 };
+                _zt.Tick += delegate
+                {
+                    float d = _target - _z;
+                    if (Math.Abs(d) < 0.02f) { _z = _target; _zt.Stop(); }
+                    else _z += d * 0.30f;
+                    Invalidate(true);
+                };
+            }
+            if (!_zt.Enabled) _zt.Start();
+        }
+
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            e.Graphics.Clear(Back.IsEmpty ? T.SolidBack(Parent) : Back);
+            var g = e.Graphics;
+            g.Clear(Back.IsEmpty ? T.SolidBack(Parent) : Back);
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            T.Fill(e.Graphics, r, Radius, FillColor.HasValue ? FillColor.Value : T.Card);
-            T.Stroke(e.Graphics, r, Radius, BorderColor.HasValue ? BorderColor.Value : T.Line);
+            Color face = FillColor.HasValue ? FillColor.Value : T.Card;
+            Color line = BorderColor.HasValue ? BorderColor.Value : T.Line;
+
+            if (_z > 0.01f)
+            {
+                // 投影：越浮起，影子越远、越散、越淡
+                int dy = (int)(3 + 6 * _z);
+                for (int k = 2; k >= 0; k--)
+                {
+                    var rr = Rectangle.Inflate(r, k * 3, k * 3);
+                    rr.Offset(0, dy + k * 2);
+                    int alpha = (int)((20 - k * 5) * _z);
+                    if (alpha <= 0) continue;
+                    T.Fill(g, rr, Radius + k * 3, Color.FromArgb(alpha, 12, 16, 24));
+                }
+                face = T.Mix(face, Color.White, 0.06f * _z);
+                line = T.Mix(line, LiftTint.IsEmpty ? T.Accent : LiftTint, 0.40f * _z);
+            }
+
+            T.Fill(g, r, Radius, face);
+            T.Stroke(g, r, Radius, line);
+
+            if (_z > 0.01f)
+            {
+                // 顶面一圈很淡的反光，强化「立起来」的观感
+                var hl = new Rectangle(r.X + 2, r.Y + 1, r.Width - 4, r.Height - 2);
+                using (var path = T.Round(hl, Math.Max(2, Radius - 1)))
+                using (var p = new Pen(Color.FromArgb((int)(52 * _z), 255, 255, 255), 1f))
+                    g.DrawPath(p, path);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -592,6 +657,7 @@ namespace Vela
 
         readonly ConcurrentQueue<string[]> _logQ = new ConcurrentQueue<string[]>();
         System.Windows.Forms.Timer _ui, _logTimer;
+        int _drvTick;
 
         // 标题栏
         Btn _btnMin, _btnMax, _btnClose;
@@ -754,7 +820,13 @@ namespace Vela
 
             _ui = new System.Windows.Forms.Timer();
             _ui.Interval = 1000;
-            _ui.Tick += delegate { RefreshPeers(); RefreshStatus(); };
+            _ui.Tick += delegate
+            {
+                RefreshPeers();
+                RefreshStatus();
+                // 网卡状态会在「连接」时变成 Up，卡片要跟着变，不能只在 Rescan 里算一次
+                if ((++_drvTick % 2) == 0) RefreshDrvCard();
+            };
             _ui.Start();
 
             _link.OnLog += delegate (string lv, string msg) { AppendLog(lv, msg); };
@@ -1500,9 +1572,9 @@ namespace Vela
             var c3 = NewCard(534, 88, 250, 112, "驱动状态", "点此更换虚拟网卡");
             _cNic = c1; _cAdmin = c2; _cDrv = c3;
 
-            // 点「驱动状态」整张卡即可更换虚拟网卡（原来在网卡卡上有个按钮，已移除）
+            // 点「驱动状态」整张卡任意位置都能更换虚拟网卡（含卡片内所有子控件）
+            c3.Lift = true;
             c3.Cursor = Cursors.Hand;
-            c3.Click += delegate { PickNic(); };
 
             _lblNicState = Big(host, c1, 18, 52);
             _lblNicDetail = Small(host, c1, 18, 78, 214);
@@ -1519,6 +1591,7 @@ namespace Vela
 
             _lblDrvState = Big(host, c3, 18, 52);
             _lblDrvDetail = Small(host, c3, 18, 78, 214);
+            ClickThrough(c3, delegate { PickNic(); });
 
             _btnRescan = new Btn { Text = "重新检测", BusyText = "检测中", Kind = Btn.Style.Soft, Bounds = new Rectangle(688, 2, 92, 40), Back = T.Bg };
             _btnRescan.Click += delegate
@@ -1592,6 +1665,14 @@ namespace Vela
             var c = new Card { Bounds = new Rectangle(x, y, w, h), Title = title, Hint = hint };
             _pages[0].Controls.Add(c);
             return c;
+        }
+
+        /// <summary>把点击事件挂到控件本身 + 它的所有子控件，实现「整张卡都能点」。</summary>
+        static void ClickThrough(Control c, EventHandler h)
+        {
+            c.Click += h;
+            c.Cursor = Cursors.Hand;
+            foreach (Control ch in c.Controls) ClickThrough(ch, h);
         }
 
         Label Big(Panel host, Card card, int x, int y)
@@ -3041,6 +3122,26 @@ namespace Vela
                 _btnReAdmin.Visible = true;
             }
 
+            RefreshDrvCard();
+        }
+
+        /// <summary>当前连接真正使用的网卡连接名；没有连接时返回空串。</summary>
+        string LiveTapName()
+        {
+            try
+            {
+                if (_link == null || _link.State != "已连接" || string.IsNullOrEmpty(_link.TapName)) return "";
+                string n = _link.TapName;
+                int cut = n.IndexOf(" (", StringComparison.Ordinal);
+                return cut > 0 ? n.Substring(0, cut) : n;
+            }
+            catch (Exception) { }
+            return "";
+        }
+
+        /// <summary>刷新「驱动状态」卡片。网卡在连接成功后才会变成 Up，所以要能独立重算。</summary>
+        void RefreshDrvCard()
+        {
             // 驱动
             try
             {
@@ -3050,9 +3151,14 @@ namespace Vela
                     _lblDrvState.Text = "TAP-Windows";
                     _lblDrvState.ForeColor = T.Ok;
 
+                    // 已连接时以「真正在用」的那张卡为准，否则按用户指定 / 第一张
+                    string live = LiveTapName();
                     TapInfo use = null;
-                    foreach (var t in taps)
-                        if (!string.IsNullOrEmpty(_cfg.TapConn) && t.ConnName == _cfg.TapConn) { use = t; break; }
+                    if (live.Length > 0)
+                        foreach (var t in taps) if (t.ConnName == live) { use = t; break; }
+                    if (use == null)
+                        foreach (var t in taps)
+                            if (!string.IsNullOrEmpty(_cfg.TapConn) && t.ConnName == _cfg.TapConn) { use = t; break; }
                     bool auto = use == null;
                     if (use == null) use = taps[0];
                     _lblDrvDetail.Text = (auto ? "" : "指定：") + use.ConnName
