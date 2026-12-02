@@ -1272,18 +1272,15 @@ namespace Vela
             if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 244, 112, 32);
             if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 244, 104, 32);
             if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 244, 108, 32);
-            if (_lblSaveDir != null) _lblSaveDir.Bounds = new Rectangle(18, 338, Math.Max(120, inner - 60), 16);
-            if (_btnChangeDir != null) _btnChangeDir.Bounds = new Rectangle(Math.Max(160, inner - 58), 337, 46, 18);
+            if (_lblSaveDir != null) _lblSaveDir.Bounds = new Rectangle(18, 330, Math.Max(120, inner - 60), 16);
+            if (_btnChangeDir != null) _btnChangeDir.Bounds = new Rectangle(Math.Max(160, inner - 58), 328, 46, 18);
             if (_noteCard != null)
             {
-                const int noteTop = 364;
-                bool roomForNote = lcH >= noteTop + 140;   // 窗口太矮就不摆说明卡，免得压到外框
-                _noteCard.Visible = roomForNote;
-                if (roomForNote)
-                {
-                    int nh = Math.Max(120, lcH - noteTop - 10);
-                    _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
-                }
+                const int noteTop = 350;
+                const int noteH = 130;                      // 五条说明正好放下，不再被底边裁掉
+                int nh = Math.Min(noteH, lcH - noteTop - 6);    // 高度不够就压一点
+                _noteCard.Visible = nh >= 108;                  // 再矮就不摆，免得压到外框底部
+                if (_noteCard.Visible) _noteCard.Bounds = new Rectangle(18, noteTop, inner, nh);
             }
 
             int rx = _cXferLeft.Right + 10;
