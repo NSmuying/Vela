@@ -36,9 +36,17 @@ import socketserver
 import urllib.error
 import urllib.parse
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+try:
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+except ImportError:  # Python 3.6（CentOS 7 默认）没有 ThreadingHTTPServer
+    import socketserver
+    from http.server import BaseHTTPRequestHandler, HTTPServer
 
-VERSION = "1.0.0"
+    class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+VERSION = "1.0.1"
 
 REPO = "NSmuying/Vela"
 GITHUB_HOST = "github.com"
