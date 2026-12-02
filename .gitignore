@@ -34,6 +34,9 @@ vela.prefs
 *.old
 *.new
 
+# 构建时生成的编译期常量（含镜像地址，不入库）
+client/build/
+
 # 调试输出
 _out*.txt
 _err*.txt

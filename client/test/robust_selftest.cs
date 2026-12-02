@@ -119,6 +119,22 @@ namespace Vela
             Check("偏好不同版本不命中", !ClientPrefs.IsSkipped("9.9.8"), "不应命中");
             ClientPrefs.Unskip();
             Check("偏好可清除", !ClientPrefs.IsSkipped("9.9.9"), "应已清除");
+            // ---- 更新镜像地址推导 ----
+            string oldMirror = ClientPrefs.Get("mirror", "");
+            ClientPrefs.Set("mirror", "");
+            Check("无镜像时检查更新用官方地址",
+                  Vela.Updater.Mirrorize("https://github.com/a/b") == "https://github.com/a/b",
+                  "期望原样返回");
+            ClientPrefs.Set("mirror", "http://m:8080/");
+            Check("配置镜像后前置镜像前缀",
+                  Vela.Updater.Mirrorize("https://github.com/a/b") == "http://m:8080/https://github.com/a/b",
+                  "期望前缀 + 原地址");
+            Check("已是镜像地址不重复拼接",
+                  Vela.Updater.Mirrorize("http://m:8080/dl/v1.2.2/Vela.exe") == "http://m:8080/dl/v1.2.2/Vela.exe",
+                  "期望不拼接");
+            Check("非 http 地址不改写", Vela.Updater.Mirrorize("ftp://x/y") == "ftp://x/y", "期望原样返回");
+            ClientPrefs.Set("mirror", oldMirror);
+
 
             Console.WriteLine();
             Console.WriteLine("结果: " + pass + " 通过 / " + fail + " 失败");

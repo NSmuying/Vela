@@ -85,10 +85,16 @@ GitHub 的 release 下载在国内经常超时。Vela 支持把更新包转由�
 sudo bash /opt/vela/install-mirror.sh 8080
 ```
 
-装完开放云安全组 **TCP 8080**，然后客户端在 `vela.prefs` 里加一行：
+装完开放云安全组 **TCP 8080**。**发布版客户端会自动走镜像**——镜像地址在构建时注入，不进仓库：
+
+- CI：仓库 Settings → Secrets and variables → Actions → **Variables** 新增 `VELA_MIRROR = http://你的服务器:8080`
+- 本地打包：`$env:VELA_MIRROR='http://你的服务器:8080'; powershell -File tools\package.ps1`
+
+客户端行为：检查更新与下载**先试镜像，失败自动回退官方 GitHub**；镜像拉不到不会卡住。
+也可以让单个用户覆盖默认镜像，在 `vela.prefs` 里写：
 
 ```
-mirror=http://你的服务器:8080
+mirror=http://别的镜像:8080
 ```
 
 之后「检查更新」和下载都会走镜像，速度取决于你服务器的出网带宽；镜像只转发 Vela 自己的

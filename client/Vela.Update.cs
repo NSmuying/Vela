@@ -49,7 +49,14 @@ namespace Vela
 
         public static UpdateInfo Check(string url)
         {
-            string json = GetString(Mirrorize(url));
+            string json = null;
+            Exception last = null;
+            foreach (string u in Candidates(url))
+            {
+                try { json = GetString(u); break; }
+                catch (Exception e) { last = e; }
+            }
+            if (json == null) throw (last ?? new Exception("无法获取更新信息"));
             var info = new UpdateInfo();
             info.Version = Grab(json, "version");
             info.Url = Grab(json, "url");
@@ -92,17 +99,34 @@ namespace Vela
         }
 
         /// <summary>下载并校验 SHA-256。progress(已下载, 总大小) 可为 null。</summary>
-        /// <summary>若配置了镜像（vela.prefs 的 mirror=...），把官方地址改写成镜像地址。</summary>
+        /// <summary>镜像地址：用户在 vela.prefs 里填的优先，否则用构建时注入的默认镜像。</summary>
+        public static string EffectiveMirror()
+        {
+            string m = ClientPrefs.Get("mirror", "");
+            if (string.IsNullOrEmpty(m)) m = Brand.DefaultMirror;
+            if (m == null) return "";
+            return m.Trim().TrimEnd('/');
+        }
+
+        /// <summary>把官方地址改写成镜像地址；没配镜像或已经是镜像地址则原样返回。</summary>
         public static string Mirrorize(string url)
         {
             if (string.IsNullOrEmpty(url)) return url;
             if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return url;
-            string m = ClientPrefs.Get("mirror", "");
-            if (string.IsNullOrEmpty(m)) return url;
-            m = m.TrimEnd('/');
+            string m = EffectiveMirror();
             if (m.Length == 0) return url;
             if (url.StartsWith(m, StringComparison.OrdinalIgnoreCase)) return url;
             return m + "/" + url;
+        }
+
+        /// <summary>候选地址：镜像优先，官方兜底；两者相同则只留一个。</summary>
+        static System.Collections.Generic.List<string> Candidates(string url)
+        {
+            var list = new System.Collections.Generic.List<string>();
+            string m = Mirrorize(url);
+            if (!string.IsNullOrEmpty(m) && m != url) list.Add(m);
+            if (!string.IsNullOrEmpty(url)) list.Add(url);
+            return list;
         }
 
         /// <summary>把网络异常翻译成用户能照着做的提示。</summary>
@@ -129,17 +153,21 @@ namespace Vela
         {
             err = null;
             string lastErr = null;
-            for (int attempt = 1; attempt <= 3; attempt++)
+            foreach (string u in Candidates(url))
             {
-                if (attempt > 1)
+                for (int attempt = 1; attempt <= 2; attempt++)
                 {
-                    if (progress != null) progress(0, -1);   // 通知界面重置进度
-                    System.Threading.Thread.Sleep(1200 * (attempt - 1));
+                    if (attempt > 1)
+                    {
+                        if (progress != null) progress(0, -1);   // 通知界面重置进度
+                        System.Threading.Thread.Sleep(1000);
+                    }
+                    string e1;
+                    if (TryDownloadOnce(u, dest, sha256, progress, out e1)) return true;
+                    lastErr = e1;
+                    if (e1 != null && e1.Contains("校验")) { err = e1; return false; }  // 校验失败说明文件本身有问题
                 }
-                string e1;
-                if (TryDownloadOnce(Mirrorize(url), dest, sha256, progress, out e1)) return true;
-                lastErr = e1;
-                if (e1 != null && e1.Contains("校验")) break;   // 校验失败说明文件本身有问题，重试无意义
+                if (progress != null) progress(0, -1);
             }
             err = lastErr;
             return false;

@@ -38,6 +38,8 @@ jobs:
 
       - name: Build client
         shell: pwsh
+        env:
+          VELA_MIRROR: ${{ vars.VELA_MIRROR }}
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File client/build.ps1
           if (-not (Test-Path client/Vela.exe)) { throw "Vela.exe not produced" }
