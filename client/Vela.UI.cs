@@ -3028,20 +3028,23 @@ namespace Vela
                 "0.8.0   协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫",
                 "0.7.0   首个可用版本：五步连接验证、服务端中转、跨平台服务端"
             };
-            // 直接画在卡片上（不再用子控件）：自绘卡片里嵌 Label 在这台机器上始终不显示
-            c2.Paint += delegate (object s3, PaintEventArgs e3)
+            // 用 RichTextBox 承载（和诊断/日志页同一种控件，那两页显示正常）；
+            // 自绘卡片上既不能放透明 Label、Paint 也被卡片自身覆盖，这条最稳。
+            var notesBox = new RichTextBox
             {
-                var g3 = e3.Graphics;
-                g3.SmoothingMode = SmoothingMode.AntiAlias;
-                g3.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-                int rows = Math.Min(5, notes.Length);           // 卡片就这么高，显示最近 5 条
-                for (int i = 0; i < rows; i++)
-                {
-                    using (var fnt = T.F(8.6f))
-                    using (var br = new SolidBrush(i == 0 ? T.Text : T.Sub))
-                        g3.DrawString(notes[i], fnt, br, new PointF(18, 46 + i * 28));
-                }
+                Bounds = new Rectangle(18, 46, 738, 146),
+                BorderStyle = BorderStyle.None,
+                BackColor = T.Card,
+                ForeColor = T.Sub,
+                Font = T.F(8.6f),
+                ReadOnly = true,
+                DetectUrls = false,
+                WordWrap = false,
+                ScrollBars = RichTextBoxScrollBars.Vertical,
+                Text = string.Join("\n", notes)
             };
+            c2.Controls.Add(notesBox);
+            notesBox.BringToFront();
         }
 
         // ============================================================ 状态栏
