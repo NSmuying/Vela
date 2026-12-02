@@ -4,6 +4,16 @@
 
 ---
 
+## 1.2.3
+
+**新增**
+- 发布版客户端**内置更新镜像**：检查更新与下载先走镜像、失败自动回退 GitHub（镜像地址在构建时注入，仓库源码不留地址）
+- 镜像服务端支持本地发布目录（`/opt/vela-mirror/local`）：`update.json` 与 `Vela.exe` 放进去即优先于上游，服务器访问不了 GitHub 也能更新
+- 新增 `tools/mirror-push.ps1`：一条命令计算 SHA-256、生成 `update.json` 并上传到镜像
+
+**修复**
+- 镜像服务兼容 CentOS 7 自带的 Python 3.6（没有 `ThreadingHTTPServer` 时回退 `ThreadingMixIn + HTTPServer`）
+
 ## 1.2.2
 
 **修复**
