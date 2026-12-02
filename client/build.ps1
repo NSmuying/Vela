@@ -50,6 +50,7 @@ Write-Host '--- building Vela.exe ---'
 $iconArg = @()
 if (Test-Path (Join-Path $PWD 'app.ico')) { $iconArg = @('/win32icon:app.ico') }
 
+foreach ($f in $src) { if (-not (Test-Path $f)) { throw "缺少源文件: $f" } }
 Write-Host ("  源文件: " + ($src -join ', '))
 & $csc /nologo /target:winexe /optimize+ /codepage:65001 /platform:anycpu /win32manifest:app.manifest "/out:Vela.exe" $iconArg $ref $src
 if ($LASTEXITCODE -ne 0) {

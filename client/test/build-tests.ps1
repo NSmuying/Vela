@@ -29,9 +29,12 @@ $src = @(
     (Join-Path $client "Vela.Transfer.cs"),
     (Join-Path $client "Vela.Servers.cs"),
     (Join-Path $client "Vela.ServersDialog.cs"),
-(Join-Path $client "Vela.TapPicker.cs", "Vela.Help.cs"),
+(Join-Path $client "Vela.TapPicker.cs"),
+    (Join-Path $client "Vela.Help.cs"),
     (Join-Path $client "Vela.UI.cs")
 )
+foreach ($f in $src) { if (-not (Test-Path $f)) { throw "缺少源文件: $f" } }
+
 $ref = "/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll"
 
 Write-Host "--- building robust_selftest ---"
