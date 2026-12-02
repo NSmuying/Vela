@@ -53,21 +53,28 @@ namespace Vela
 
         public static UpdateInfo Check(string url)
         {
-            UpdateInfo info = null;
-            Exception last = null;
+            // 先问 API（小、不吃缓存、最快），再补清单（拿到 sha256）；任一成功即可返回
+            UpdateInfo api = null, man = null;
+            Exception e1 = null, e2 = null;
             var tried = new System.Collections.Generic.List<string>();
-            try { info = TryManifest(url, tried, ref last); }
-            catch (Exception) { }
+            try { api = TryApiLatest(); } catch (Exception e) { e1 = e; }
 
-            // 备源：GitHub API 的 latest 接口。它不吃 CDN 缓存，权威且体积很小。
-            UpdateInfo api = null;
-            try { api = TryApiLatest(); }
-            catch (Exception) { }
+            try { man = TryManifest(url, tried, ref e2); } catch (Exception e) { e2 = e; }
 
-            if (api != null && (info == null || Newer(api.Version, info.Version))) return api;
-            if (info != null) return info;
+            UpdateInfo pick = null;
+            if (api != null && man != null) pick = Newer(api.Version, man.Version) ? api : man;
+            else if (api != null) pick = api;
+            else if (man != null) pick = man;
 
-            throw new Exception("已尝试 " + tried.Count + " 个更新地址均失败（" + string.Join("、", tried.ToArray()) + "）：" + FriendlyError(last));
+            if (pick != null)
+            {
+                // 版本一致时把清单里的 sha256 补上，下载后仍可校验
+                if (man != null && pick.Version == man.Version) pick.Sha256 = man.Sha256;
+                return pick;
+            }
+
+            var last = e2 != null ? e2 : e1;
+            throw new Exception("已尝试 " + (tried.Count + 1) + " 个更新地址均失败（" + string.Join("、", tried.ToArray()) + "、GitHub API）：" + FriendlyError(last));
         }
 
         /// <summary>取 update.json（带时间戳避开 CDN 缓存）。</summary>
