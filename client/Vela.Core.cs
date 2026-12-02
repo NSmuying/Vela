@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.3.1";
+        public const string Ver = "1.3.2";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -265,6 +265,7 @@ namespace Vela
     class TapInfo
     {
         public string Guid, ConnName, Desc, DevicePath;
+        public int Score;   // 越大越优先：干净的 TAP-Windows 高于被第三方软件改名的 TAP
     }
 
     static class Tap
@@ -299,13 +300,32 @@ namespace Vela
                             t.Desc = desc ?? "TAP";
                             t.ConnName = ConnNameOf(t.Guid);
                             t.DevicePath = @"\\.\Global\{" + t.Guid + @"}.tap";
+                            t.Score = ScoreOf(t);
                             list.Add(t);
                         }
                     }
                 }
             }
             catch (Exception) { }
+            list.Sort(delegate (TapInfo a, TapInfo b) { return b.Score.CompareTo(a.Score); });
             return list;
+        }
+
+        // 第三方加速器（迅游 / 网易UU / OpenVPN 等）用的是同一个 tap0901 驱动，
+        // 描述里同样带 TAP-Windows，会跟我们的网卡抢。这里按「描述是否原厂 + 连接名是否被改过」打分。
+        static int ScoreOf(TapInfo t)
+        {
+            int sc = 0;
+            string desc = t.Desc ?? "";
+            string conn = t.ConnName ?? "";
+            if (desc.IndexOf("TAP-Windows Adapter V9", StringComparison.OrdinalIgnoreCase) >= 0) sc += 50;
+            if (desc.IndexOf("TAP-Win32", StringComparison.OrdinalIgnoreCase) >= 0) sc += 40;
+            if (conn == "本地连接") sc += 20;
+            if (conn.StartsWith("以太网")) sc -= 40;                       // 被改名的多半是加速器
+            if (desc.IndexOf("VeryKuai", StringComparison.OrdinalIgnoreCase) >= 0) sc -= 60;
+            if (desc.IndexOf("UU", StringComparison.OrdinalIgnoreCase) >= 0) sc -= 60;
+            if (desc.IndexOf("OpenVPN", StringComparison.OrdinalIgnoreCase) >= 0) sc -= 60;
+            return sc;
         }
 
         static string ConnNameOf(string guid)
@@ -636,8 +656,7 @@ namespace Vela
                 var taps = Tap.List();
                 if (taps.Count == 0) { err = "没找到 TAP-Windows 虚拟网卡，请先安装驱动"; Step("查找虚拟网卡", false, "未找到"); return false; }
                 foreach (var t in taps) if (!string.IsNullOrEmpty(cfg.TapConn) && t.ConnName == cfg.TapConn) { pick = t; break; }
-                if (pick == null) foreach (var t in taps) if (t.Desc.IndexOf("TAP-Windows Adapter V9", StringComparison.OrdinalIgnoreCase) >= 0) { pick = t; break; }
-                if (pick == null) pick = taps[0];
+                if (pick == null) pick = taps[0];   // List() 已按 Score 降序，第一个就是最干净的
                 TapName = pick.ConnName + " (" + pick.Desc + ")";
                 Step("查找虚拟网卡", true, TapName);
             }
@@ -658,7 +677,13 @@ namespace Vela
                 return false;
             }
 
-            ConfigureNic(pick.ConnName, _vip);
+            string nicErr;
+            if (!ConfigureNic(pick.ConnName, _vip, out nicErr))
+            {
+                Step("配置虚拟 IP", false, nicErr);
+                err = "虚拟网卡配置 IP 失败：" + nicErr;
+                return false;
+            }
             Step("配置虚拟 IP", true, _vip + " / MTU " + K.TapMtu);
             }
 
@@ -1145,14 +1170,25 @@ namespace Vela
         }
 
         // ---------------------------------------------------------- 网卡配置
-        static void ConfigureNic(string conn, IPAddress ip)
+        static bool ConfigureNic(string conn, IPAddress ip, out string err)
         {
-            Run("netsh", "interface ipv4 set address name=\"" + conn + "\" static " +
+            err = null;
+            string o1 = Run("netsh", "interface ipv4 set address name=\"" + conn + "\" static " +
                 ip + " 255.255.255.0");
             Run("netsh", "interface ipv4 set subinterface \"" + conn + "\" mtu=" + K.TapMtu + " store=persistent");
+
+            // netsh 退出码不可靠（网卡名不对 / 网卡被禁用 / 无权限都可能是 0 或非 0），
+            // 真正以「这个地址有没有落到网卡上」为准，最多等 2.5 秒。
+            for (int i = 0; i < 10; i++)
+            {
+                if (NicHasIp(ip.ToString())) return true;
+                System.Threading.Thread.Sleep(250);
+            }
+            err = "网卡「" + conn + "」没有拿到 " + ip + (string.IsNullOrEmpty(o1) ? "" : "（netsh: " + o1.Trim() + "）");
+            return false;
         }
 
-        static void Run(string exe, string args)
+        static string Run(string exe, string args)
         {
             try
             {
@@ -1163,12 +1199,14 @@ namespace Vela
                 psi.RedirectStandardError = true;
                 using (var p = System.Diagnostics.Process.Start(psi))
                 {
-                    p.StandardOutput.ReadToEnd();
-                    p.StandardError.ReadToEnd();
+                    string o = p.StandardOutput.ReadToEnd();
+                    string e = p.StandardError.ReadToEnd();
                     p.WaitForExit(4000);
+                    string txt = ((o ?? "") + (e ?? "")).Trim();
+                    return txt;
                 }
             }
-            catch (Exception) { }
+            catch (Exception ex) { return ex.Message; }
         }
 
         static byte[] NicMac(string guid)
