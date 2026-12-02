@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.6.1";
+        public const string Ver = "1.6.2";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
