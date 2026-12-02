@@ -102,6 +102,19 @@ release 文件（白名单校验），SHA-256 仍按官方清单比对，被篡�
 
 镜像自检：`python3 /opt/vela/mirror.py --selftest`；健康检查：`curl http://127.0.0.1:8080/health`。
 
+### 每次发版后把发布物喂给镜像
+
+服务器不一定能直连 GitHub（国内常见），所以镜像优先读本地发布目录
+`/opt/vela-mirror/local/`。每次发布后在本机跑一次：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\mirror-push.ps1 `
+    -Host root@你的服务器 -PublicUrl http://你的服务器:8080 -Run
+```
+
+它会算好 SHA-256、生成 `update.json`，并把 `update.json` 与 `Vela.exe` scp 到服务器。
+没喂过也能工作——此时镜像退化为「代理 GitHub」，服务器访问不了 GitHub 就会 502。
+
 ## 部署与使用
 
 两条独立的线：**服务端**只在一台机器上部署一次，**客户端**每个参与者各装一份。两边互不依赖安装顺序，但客户端必须能连到服务端。

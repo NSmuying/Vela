@@ -46,7 +46,7 @@ except ImportError:  # Python 3.6（CentOS 7 默认）没有 ThreadingHTTPServer
         daemon_threads = True
         allow_reuse_address = True
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 
 REPO = "NSmuying/Vela"
 GITHUB_HOST = "github.com"
@@ -222,6 +222,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     cache_dir = "/opt/vela-mirror/cache"
+    local_dir = "/opt/vela-mirror/local"
     verbose = False
 
     # ---- 工具 ----
@@ -271,6 +272,13 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- 具体接口 ----
     def _update_json(self):
+        local = os.path.join(Handler.local_dir, "update.json")
+        if os.path.isfile(local):
+            with open(local, "rb") as f:
+                data = f.read()
+            if data.strip():
+                body = rewrite_update_json(data, self._base())
+                return self._send(200, body)
         upstream = "https://%s%s" % (GITHUB_HOST, LATEST_JSON)
         ck = os.path.join(self.cache_dir, cache_key(upstream) + ".json")
         data = cache_get(ck, TTL_JSON)
@@ -284,6 +292,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dl(self, path):
         rest = path[len("/dl/"):]
+        if rest.startswith("latest/"):
+            name = rest[len("latest/"):]
+            if not allowed_asset_name(name):
+                return self._json(403, {"error": "不允许的文件"})
+            local = os.path.join(Handler.local_dir, name)
+            if os.path.isfile(local):
+                return self._serve_file(local)
+            return self._json(404, {"error": "本地还没有这个文件", "hint": "把 " + name + " 放到 " + Handler.local_dir})
+
         parts = [x for x in rest.split("/") if x]
         if len(parts) != 2:
             return self._json(400, {"error": "格式应为 /dl/<版本>/<文件名>"})
@@ -292,6 +309,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "不允许的文件"})
         upstream = "https://%s%s%s/%s" % (GITHUB_HOST, ASSET_PATH_PREFIX, ver, name)
         self._passthrough(upstream)
+
+    def _serve_file(self, path):
+        try:
+            size = os.path.getsize(path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            with open(path, "rb") as f:
+                while True:
+                    chunk = f.read(64 * 1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _passthrough(self, upstream):
         ver, name = parse_asset_url(upstream)
@@ -389,6 +422,8 @@ def main():
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--cache-dir", default="/opt/vela-mirror/cache")
+    ap.add_argument("--local-dir", default="/opt/vela-mirror/local",
+                    help="本地发布目录：放 update.json 与 Vela.exe，优先于上游")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--version", action="store_true")
@@ -401,11 +436,14 @@ def main():
         return selftest()
 
     Handler.cache_dir = a.cache_dir
+    Handler.local_dir = a.local_dir
     Handler.verbose = a.verbose
     os.makedirs(a.cache_dir, exist_ok=True)
+    os.makedirs(a.local_dir, exist_ok=True)
     srv = MirrorServer((a.host, a.port), Handler)
     sys.stderr.write("vela-mirror %s listening on %s:%d  cache=%s\n"
                      % (VERSION, a.host, a.port, a.cache_dir))
+    logging.info("local dir: %s", a.local_dir)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
