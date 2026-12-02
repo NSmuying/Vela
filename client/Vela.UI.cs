@@ -230,6 +230,8 @@ namespace Vela
                     if (Math.Abs(d) < 0.02f) { _z = _target; _zt.Stop(); }
                     else _z += d * 0.30f;
                     Invalidate(true);
+                    if (Parent != null)
+                        Parent.Invalidate(new Rectangle(Left - 4, Math.Max(0, Top + Height - 2), Width + 8, 18));
                 };
             }
             if (!_zt.Enabled) _zt.Start();
@@ -245,17 +247,8 @@ namespace Vela
 
             if (_z > 0.01f)
             {
-                // 投影：越浮起，影子越远、越散、越淡
-                int dy = (int)(3 + 6 * _z);
-                for (int k = 2; k >= 0; k--)
-                {
-                    var rr = Rectangle.Inflate(r, k * 3, k * 3);
-                    rr.Offset(0, dy + k * 2);
-                    int alpha = (int)(((T.Light ? 26 : 20) - k * 5) * _z);
-                    if (alpha <= 0) continue;
-                    T.Fill(g, rr, Radius + k * 3, Color.FromArgb(alpha, 12, 16, 24));
-                }
-                face = T.Mix(face, Color.White, 0.06f * _z);
+                // 投影交给父容器画（自己画会被控件边界裁成一条灰带）
+                face = T.Mix(face, Color.White, (T.Light ? 0.04f : 0.09f) * _z);
                 line = T.Mix(line, LiftTint.IsEmpty ? T.Accent : LiftTint, (T.Light ? 0.62f : 0.40f) * _z);
             }
 
@@ -272,6 +265,26 @@ namespace Vela
             }
         }
 
+        /// <summary>0 = 平放，1 = 完全浮起。</summary>
+        public float LiftAmount { get { return _z; } }
+
+        /// <summary>由父容器调用，把投影画在卡片外面（父级坐标系）。</summary>
+        public void PaintShadow(Graphics g)
+        {
+            float a = _z;
+            if (a < 0.01f) return;
+            int dy = (int)(1 + 5 * a);
+            Color ink = T.Light ? Color.FromArgb(60, 72, 96) : Color.Black;
+            int baseAlpha = T.Light ? 28 : 92;
+            for (int k = 1; k >= 0; k--)
+            {
+                int alpha = (int)((baseAlpha - k * 26) * a);
+                if (alpha <= 0) continue;
+                var rr = new Rectangle(Left - (k + 1) * 2, Top + dy + k, Width + (k + 1) * 4, Height + k * 2);
+                T.Fill(g, rr, Radius + k * 2, Color.FromArgb(alpha, ink));
+            }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -283,6 +296,30 @@ namespace Vela
                 using (var f = T.F(8.5f))
                 using (var b = new SolidBrush(T.Dim))
                     e.Graphics.DrawString(Hint, f, b, 18, 36);
+        }
+    }
+
+    /// <summary>页面容器：负责给「浮起」的卡片画投影（卡片自己画会被边界裁掉）。</summary>
+    class PagePanel : Panel
+    {
+        public PagePanel()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = T.Bg;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            // 先画投影，子控件随后覆盖在上层；放在 OnPaint 里，DrawToBitmap/WM_PRINT 也能取到
+            foreach (Control c in Controls)
+            {
+                var card = c as Card;
+                if (card == null || !card.Visible) continue;
+                if (card.LiftAmount < 0.01f) continue;
+                card.PaintShadow(e.Graphics);
+            }
+            base.OnPaint(e);
         }
     }
 
@@ -680,15 +717,29 @@ namespace Vela
             _colFixing = true;
             try
             {
-                int avail = _lvPeers.ClientSize.Width;
-                int total = 0;
-                foreach (ColumnHeader h in _lvPeers.Columns) total += h.Width;
-                int delta = avail - total;
-                if (delta == 0) return;
-                ColumnHeader first = _lvPeers.Columns[0];
-                int want = first.Width + delta;
-                if (want < PeerColMin) want = PeerColMin;
-                if (want != first.Width) first.Width = want;
+                int avail = _lvPeers.ClientSize.Width - 1;   // 留 1px，别卡在滚动条阈值上
+                if (avail <= 0) return;
+                int others = 0;
+                for (int i = 1; i < _lvPeers.Columns.Count; i++) others += _lvPeers.Columns[i].Width;
+                int want = avail - others;
+                if (want < PeerColMin)
+                {
+                    // 后几列加起来就放不下了：按比例压窄，保证不出现横向滚动条
+                    int budget = avail - PeerColMin;
+                    if (budget > 0 && others > 0)
+                    {
+                        int used = 0;
+                        for (int i = 1; i < _lvPeers.Columns.Count; i++)
+                        {
+                            var col = _lvPeers.Columns[i];
+                            int nw = Math.Max(34, (int)Math.Round(col.Width * (double)budget / others));
+                            used += nw;
+                            col.Width = nw;
+                        }
+                        want = Math.Max(PeerColMin, avail - used);
+                    }
+                }
+                if (_lvPeers.Columns[0].Width != want) _lvPeers.Columns[0].Width = want;
             }
             finally { _colFixing = false; }
         }
@@ -1510,7 +1561,7 @@ namespace Vela
             _pages = new Panel[7];
             for (int i = 0; i < 7; i++)
             {
-                var p = new Panel
+                var p = new PagePanel
                 {
                     Bounds = new Rectangle(NavW + 8, BarH + 6, W - NavW - 16, H - BarH - StatusH - 12),
                     BackColor = T.Bg
@@ -1825,6 +1876,12 @@ namespace Vela
                 FitLastColumn();
             };
             _lvPeers.SizeChanged += delegate { FitLastColumn(); };
+            // 竖向滚动条出现/消失会让可视宽度变化，必须重算，否则会冒出横向滚动条
+            _lvPeers.ClientSizeChanged += delegate
+            {
+                if (!_lvPeers.IsHandleCreated) return;
+                _lvPeers.BeginInvoke((MethodInvoker)delegate { FitLastColumn(); });
+            };
             _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
             {
                 using (var b = new SolidBrush(T.Card2)) e2.Graphics.FillRectangle(b, e2.Bounds);
