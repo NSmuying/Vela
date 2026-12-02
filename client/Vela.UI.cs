@@ -1319,7 +1319,9 @@ namespace Vela
             LayTransfer(contentW, contentH);
             Fill(_cDiag, contentW, contentH);
             Fill(_cLog, contentW, contentH);
-            Fill(_cAboutTop, contentW, contentH);
+            // 关于页上半部分固定高度，别铺满整页 —— 否则会把下面的「更新记录」整块盖住
+            if (_cAboutTop != null)
+                _cAboutTop.Bounds = new Rectangle(10, 6, Math.Max(240, contentW - 20), 276);
             if (_cAboutBottom != null)
                 _cAboutBottom.Bounds = new Rectangle(10, 290, Math.Max(240, contentW - 20), Math.Max(90, contentH - 296));
             if (_help != null) _help.Layout(contentW, contentH);
