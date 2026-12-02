@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.5.6";
+        public const string Ver = "1.5.7";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1179,25 +1179,31 @@ namespace Vela
             if (h != null) { try { h(); } catch (Exception) { } }
         }
 
-        /// <summary>给成员发一条 ARP 请求（who-has 对方 IP），顺便当作数据面探测。</summary>
+        /// <summary>
+        /// 向成员广播一条「免费 ARP」（gratuitous ARP）：<我的虚拟IP> 在 <我的虚拟MAC>。
+        /// 对端收到后会直接把这条映射写进 ARP 缓存，不用再发询问，也不依赖对方是否应答。
+        /// 两台机器上线时各发一次，双向解析就同时完成了。
+        /// </summary>
         void TrySendArpProbe(Peer peer)
         {
             try
             {
-                if (peer == null || _myMac == null || _vip == null || peer.Vip == null) return;
+                if (peer == null || _myMac == null || _vip == null) return;
                 var f = new byte[42];
                 for (int i = 0; i < 6; i++) { f[i] = 0xFF; f[6 + i] = _myMac[i]; }
                 f[12] = 0x08; f[13] = 0x06;                 // ARP
                 f[14] = 0x00; f[15] = 0x01; f[16] = 0x08; f[17] = 0x00;
-                f[18] = 6; f[19] = 4; f[20] = 0x00; f[21] = 0x01;   // request
+                f[18] = 6; f[19] = 4; f[20] = 0x00; f[21] = 0x02;   // reply = 免费 ARP 宣告
                 Buffer.BlockCopy(_myMac, 0, f, 22, 6);      // sha
-                Buffer.BlockCopy(_vip.GetAddressBytes(), 0, f, 28, 4);   // spa
-                Buffer.BlockCopy(peer.Vip.GetAddressBytes(), 0, f, 38, 4); // tpa
+                Buffer.BlockCopy(_vip.GetAddressBytes(), 0, f, 28, 4);   // spa = 我的虚拟 IP
+                Buffer.BlockCopy(peer.Vip.GetAddressBytes(), 0, f, 38, 4); // tpa = 对方虚拟 IP
                 var bcast = new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
                 SendRaw(peer, BuildData(bcast, f));
-                Log("INFO", "已向 " + H.Mac(peer.Mac) + " 发 ARP 询问 who-has " + peer.Vip);
+                // 同时塞进本机 TAP，让自己的协议栈也更新这条映射
+                try { if (_tap != null) _tap.Write(f); } catch (Exception) { }
+                Log("INFO", "已向 " + H.Mac(peer.Mac) + " 广播 ARP 宣告：" + _vip + " 在 " + H.Mac(_myMac));
             }
-            catch (Exception ex) { Log("WARN", "发 ARP 询问失败：" + ex.Message); }
+            catch (Exception ex) { Log("WARN", "发 ARP 宣告失败：" + ex.Message); }
         }
 
         void OnData(Pkt p)
@@ -1236,6 +1242,10 @@ namespace Vela
                 Log("INFO", "← 收到帧 len=" + pt.Length + " dst=" + H.Mac(Slice(pt, 0, 6))
                     + " type=0x" + (((pt[12] << 8) | pt[13]).ToString("x4")));
             }
+            // 对方在问「谁是 <我的虚拟IP>」时，由我们自己回一条 ARP 应答，
+            // 不依赖 Windows 协议栈（它在虚拟网卡上的行为并不可靠）。
+            AnswerArpIfAsked(pt);
+
             if (_tap != null && pt.Length > 0)
             {
                 lock (_tapQlk)
@@ -1300,6 +1310,40 @@ namespace Vela
             // 01:00:5e:7f:ff:fa  SSDP / WS-Discovery
             if (mac[0] == 0x01 && mac[1] == 0x00 && mac[2] == 0x5e && mac[3] == 0x7f && mac[4] == 0xff && mac[5] == 0xfa) return true;
             return false;
+        }
+
+        /// <summary>收到 ARP 请求且问的是我的虚拟 IP 时，直接替他回一条应答（同时喂给自己的协议栈）。</summary>
+        void AnswerArpIfAsked(byte[] f)
+        {
+            try
+            {
+                if (f == null || f.Length < 42 || _myMac == null || _vip == null) return;
+                if ((f[12] != 0x08) || (f[13] != 0x06)) return;      // 不是 ARP
+                if (f[20] != 0 || f[21] != 1) return;                // 不是 request
+                var mine = _vip.GetAddressBytes();
+                if (f[38] != mine[0] || f[39] != mine[1] || f[40] != mine[2] || f[41] != mine[3]) return;   // 问的不是我
+
+                var r = new byte[42];
+                Buffer.BlockCopy(f, 22, r, 0, 6);                    // 目的 = 请求方 MAC
+                for (int i = 0; i < 6; i++) r[6 + i] = _myMac[i];
+                r[12] = 0x08; r[13] = 0x06;
+                r[14] = 0x00; r[15] = 0x01; r[16] = 0x08; r[17] = 0x00;
+                r[18] = 6; r[19] = 4; r[20] = 0x00; r[21] = 0x02;
+                Buffer.BlockCopy(_myMac, 0, r, 22, 6);
+                Buffer.BlockCopy(_vip.GetAddressBytes(), 0, r, 28, 4);
+                Buffer.BlockCopy(f, 22, r, 32, 6);                   // tha = 请求方 MAC
+                Buffer.BlockCopy(f, 28, r, 38, 4);                   // tpa = 请求方 IP
+
+                Peer peer = null;
+                lock (_lk)
+                {
+                    foreach (var v in _peers.Values) if (H.MacEq(v.Mac, Slice(r, 0, 6))) { peer = v; break; }
+                }
+                if (peer != null) SendRaw(peer, BuildData(Slice(r, 0, 6), r));
+                try { if (_tap != null) _tap.Write(r); } catch (Exception) { }
+                Log("INFO", "回答 ARP 询问：" + _vip + " 在 " + H.Mac(_myMac));
+            }
+            catch (Exception) { }
         }
 
         // ---- 数据面计数（诊断用）：从 TAP 读出 / 发往网络 / 从网络收到 / 写回 TAP
