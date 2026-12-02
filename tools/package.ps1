@@ -126,7 +126,24 @@ Vela 客户端 $Version — 快速部署说明
 
 $zipClient = Join-Path $dist 'Vela-win64.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($work, $zipClient, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+Add-Type -AssemblyName System.IO.Compression
+
+# 用正斜杠写 zip 条目名，避免在 Linux 上解压出 “docs\xxx.md” 这种带反斜杠的文件名
+function New-ZipForward([string]$srcDir, [string]$outFile)
+{
+    if (Test-Path $outFile) { Remove-Item $outFile -Force }
+    $zip = [System.IO.Compression.ZipFile]::Open($outFile, 'Create')
+    try
+    {
+        Get-ChildItem -Path $srcDir -Recurse -File | ForEach-Object {
+            $rel = $_.FullName.Substring($srcDir.Length + 1).Replace('\', '/')
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    }
+    finally { $zip.Dispose() }
+}
+New-ZipForward $work $zipClient
 
 # ---------- 3. 生成服务端包 ----------
 $workSrv = Join-Path $dist 'work-server'
@@ -182,7 +199,7 @@ Vela 服务端 $srvVer — 部署说明
 [System.IO.File]::WriteAllText((Join-Path $workSrv 'README.txt'), $srvReadme, (New-Object System.Text.UTF8Encoding($true)))
 
 $zipServer = Join-Path $dist 'Vela-server.zip'
-[System.IO.Compression.ZipFile]::CreateFromDirectory($workSrv, $zipServer, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+New-ZipForward $workSrv $zipServer
 
 # ---------- 4. SHA256 ----------
 $lines = @()
