@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.3.5";
+        public const string Ver = "1.3.6";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -395,6 +395,11 @@ namespace Vela
         IntPtr _h = IntPtr.Zero;
         Thread _th;
 
+        // 媒体状态（"网线插没插"）：置成功网卡才是 connected，否则一直 disconnected
+        public bool MediaUp { get; private set; }
+        public int MediaErr { get; private set; }
+        public uint MediaCode { get; private set; }
+
         public bool Open(string path)
         {
             _h = CreateFileW(path, 0x80000000 | 0x40000000, 0x1 | 0x2, IntPtr.Zero, 3, 0, IntPtr.Zero);
@@ -406,8 +411,21 @@ namespace Vela
             byte[] outb = new byte[4];
             uint ret;
             DeviceIoControl(_h, TAP_IOCTL_GET_VERSION, null, 0, outb, 4, out ret, IntPtr.Zero);
+            // 0x00220018 是 tap-windows / tap-windows6 的标准取值（CTL_CODE func=6），
+            // 0x0022010C 是部分老封装里用的取值；两个都试，成功的那个记下来便于排错。
             byte[] up = { 1, 0, 0, 0 };
-            DeviceIoControl(_h, TAP_IOCTL_SET_MEDIA_STATUS, up, 4, up, 4, out ret, IntPtr.Zero);
+            uint code = 0x00220018;
+            bool ok = DeviceIoControl(_h, code, up, 4, up, 4, out ret, IntPtr.Zero);
+            int ec = Marshal.GetLastWin32Error();
+            if (!ok)
+            {
+                code = TAP_IOCTL_SET_MEDIA_STATUS;
+                ok = DeviceIoControl(_h, code, up, 4, up, 4, out ret, IntPtr.Zero);
+                ec = Marshal.GetLastWin32Error();
+            }
+            MediaUp = ok;
+            MediaErr = ec;
+            MediaCode = code;
             return true;
         }
 
@@ -689,6 +707,11 @@ namespace Vela
                 _tap = new TapDevice();
                 _tap.Open(pick.DevicePath);
                 Step("打开虚拟网卡", true, "驱动版本 " + _tap.Version());
+                Log(_tap.MediaUp ? "INFO" : "WARN",
+                    _tap.MediaUp
+                        ? ("虚拟网卡已置为「已连接」状态（ioctl 0x" + _tap.MediaCode.ToString("X8") + "）")
+                        : ("虚拟网卡无法置为「已连接」（win32 " + _tap.MediaErr
+                           + "），这张网卡会一直显示「已断开」，数据发不出去"));
             }
             catch (Exception e)
             {
@@ -1205,7 +1228,9 @@ namespace Vela
                 if (NicHasIp(ip.ToString())) return true;
                 System.Threading.Thread.Sleep(250);
             }
-            err = "网卡「" + conn + "」没有拿到 " + ip + (string.IsNullOrEmpty(o1) ? "" : "（netsh: " + o1.Trim() + "）");
+            err = "网卡「" + conn + "」没有拿到 " + ip
+                + (string.IsNullOrEmpty(NicIpReason) ? "" : "；" + NicIpReason)
+                + (string.IsNullOrEmpty(o1) ? "" : "（netsh: " + o1.Trim() + "）");
             return false;
         }
 
@@ -1470,8 +1495,12 @@ namespace Vela
             return sb.ToString();
         }
 
+        // 上一轮 NicHasIp 只查地址、不查网卡状态，结果「地址写进注册表但网卡没启用」也会判成功
+        public static string NicIpReason = "";
+
         static bool NicHasIp(string ip)
         {
+            NicIpReason = "";
             try
             {
                 foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
@@ -1480,8 +1509,14 @@ namespace Vela
                     if (ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
                     try
                     {
+                        bool has = false;
                         foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-                            if (ua.Address.ToString() == ip) return true;
+                            if (ua.Address.ToString() == ip) { has = true; break; }
+                        if (!has) continue;
+                        if (ni.OperationalStatus == OperationalStatus.Up) return true;
+                        NicIpReason = "地址已写入「" + ni.Name + "」，但网卡状态是「" + ni.OperationalStatus
+                                    + "」，这个状态收发不了报文";
+                        return false;
                     }
                     catch (Exception) { }
                 }
