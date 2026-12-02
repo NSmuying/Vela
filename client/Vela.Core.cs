@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.3.8";
+        public const string Ver = "1.3.9";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -728,6 +728,7 @@ namespace Vela
                 return false;
             }
             Step("配置虚拟 IP", true, _vip + " / MTU " + K.TapMtu);
+            if (!string.IsNullOrEmpty(FirewallNote)) Log("INFO", FirewallNote);
             Log("INFO", "已把 " + _vip + " 配置到网卡「" + pick.ConnName + "」，校验通过");
             }
 
@@ -1225,13 +1226,66 @@ namespace Vela
             // 真正以「这个地址有没有落到网卡上」为准，最多等 2.5 秒。
             for (int i = 0; i < 10; i++)
             {
-                if (NicHasIp(ip.ToString())) return true;
+                if (NicHasIp(ip.ToString()))
+                {
+                    FirewallNote = EnsureFirewall(ip);
+                    return true;
+                }
                 System.Threading.Thread.Sleep(250);
             }
             err = "网卡「" + conn + "」没有拿到 " + ip
                 + (string.IsNullOrEmpty(NicIpReason) ? "" : "；" + NicIpReason)
                 + (string.IsNullOrEmpty(o1) ? "" : "（netsh: " + o1.Trim() + "）");
             return false;
+        }
+
+        /// <summary>上一步防火墙处理结果，供调用方记日志。</summary>
+        public static string FirewallNote = "";
+
+        /// <summary>
+        /// 放行虚拟网段：新建的 TAP 网卡通常被 Windows 归到「公用网络」，
+        /// 默认策略会丢掉别人发来的所有入站包（ping、游戏、文件传输都算）。
+        /// 这里按网段加一条入站放行，带 ICMP 允许。
+        /// </summary>
+        static string EnsureFirewall(IPAddress vip)
+        {
+            var b = vip.GetAddressBytes();
+            string subnet = b[0] + "." + b[1] + "." + b[2] + ".0/24";
+            const string name = "Vela 虚拟网放行";
+            int code;
+            RunEx("netsh", "advfirewall firewall show rule name=\"" + name + "\"", out code);
+            if (code == 0) return "防火墙已有放行规则（" + subnet + "）";
+
+            string o1 = RunEx("netsh", "advfirewall firewall add rule name=\"" + name +
+                "\" dir=in action=allow protocol=any remoteip=" + subnet + " profile=any", out code);
+            if (code != 0)
+                return "未能添加防火墙放行规则：" + (string.IsNullOrEmpty(o1) ? "netsh 返回 " + code : o1.Trim());
+
+            RunEx("netsh", "advfirewall firewall add rule name=\"" + name + " ICMP\" dir=in action=allow " +
+                "protocol=icmpv4:8,any remoteip=" + subnet + " profile=any", out code);
+            return "已放行虚拟网段 " + subnet + "（入站全协议 + ICMP）";
+        }
+
+        static string RunEx(string exe, string args, out int code)
+        {
+            code = -1;
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(exe, args);
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    string o = p.StandardOutput.ReadToEnd();
+                    string e = p.StandardError.ReadToEnd();
+                    p.WaitForExit(6000);
+                    code = p.ExitCode;
+                    return ((o ?? "") + (e ?? "")).Trim();
+                }
+            }
+            catch (Exception ex) { return ex.Message; }
         }
 
         static string Run(string exe, string args)

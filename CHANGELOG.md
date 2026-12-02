@@ -4,6 +4,15 @@
 
 ---
 
+## 1.3.9
+
+**修复**
+
+- 连上却 ping 不通：Windows 把新建的 TAP 网卡判为「公用网络」，默认策略丢弃所有入站包（ICMP、游戏、文件传输都受影响）。现在配置虚拟 IP 后自动添加两条入站放行规则（网段全协议 + ICMPv4 Echo），并在日志里记一行结果。
+  - 手动补放行（管理员 cmd，两边都要）：
+    `netsh advfirewall firewall add rule name="Vela 虚拟网放行" dir=in action=allow protocol=any remoteip=192.168.4.0/24 profile=any`
+    `netsh advfirewall firewall add rule name="Vela 虚拟网放行 ICMP" dir=in action=allow protocol=icmpv4:8,any remoteip=192.168.4.0/24 profile=any`
+
 ## 1.3.8
 
 **修复**
