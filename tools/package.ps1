@@ -131,7 +131,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # ---------- 3. 生成服务端包 ----------
 $workSrv = Join-Path $dist 'work-server'
 New-Item -ItemType Directory -Force $workSrv | Out-Null
-foreach ($f in @('vela_server.py', 'selftest.py', 'mirror.py', 'install-mirror.sh', 'manage-groups.py', 'deploy.sh', 'get-server.sh', 'install-windows.ps1', 'groups.conf.example')) {
+foreach ($f in @('vela_server.py', 'selftest.py', 'test_probe_relay.py', 'mirror.py', 'install-mirror.sh', 'manage-groups.py', 'deploy.sh', 'get-server.sh', 'install-windows.ps1', 'groups.conf.example')) {
     Copy-Item (Join-Path $server $f) (Join-Path $workSrv $f) -Force
 }
 New-Item -ItemType Directory -Force (Join-Path $workSrv 'docs') | Out-Null

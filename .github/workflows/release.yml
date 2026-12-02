@@ -35,6 +35,7 @@ jobs:
           python server/vela_server.py --check
           python server/vela_server.py --selftest
           python server/selftest.py
+          python server/test_probe_relay.py
 
       - name: Build client
         shell: pwsh

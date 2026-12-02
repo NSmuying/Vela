@@ -42,7 +42,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.2.9"
+VERSION = "1.3.0"
 MAGIC = b"VELA"
 PROTO = 2
 HDR = struct.Struct("<4sBBH6s6sIQH")   # magic ver type flags src dst seq ts plen
@@ -236,10 +236,10 @@ class Server(asyncio.DatagramProtocol):
         elif typ == T_ECHO:
             self.on_echo(addr, payload, src)
         elif typ == T_DATA:
-            self.on_data(addr, src, dst, seq, payload)
+            self.on_data(addr, src, dst, seq, payload, T_DATA)
         elif typ in (T_PROBE, T_PROBE_ACK):
-            # 对端探测帧与数据帧走同一条转发路径：中转时客户端靠它测整程延迟
-            self.on_data(addr, src, dst, seq, payload)
+            # probe frames take the same relay path; keep the original type
+            self.on_data(addr, src, dst, seq, payload, typ)
         elif typ == T_BYE:
             self.on_bye(addr, src)
         else:
@@ -384,7 +384,7 @@ class Server(asyncio.DatagramProtocol):
         self._send(addr, T_ECHO_ACK, src, src, 0, payload[:16])
 
     # ---------------- 数据中转 ----------------
-    def on_data(self, addr, src, dst, seq, payload):
+    def on_data(self, addr, src, dst, seq, payload, typ=T_DATA):
         sess = self.by_addr.get(addr)
         if sess is None:
             self.stat["drop"] += 1
@@ -409,7 +409,7 @@ class Server(asyncio.DatagramProtocol):
             for other in grp.values():
                 if other.mac == src:
                     continue
-                self._send(other.addr, T_DATA, src, dst, seq, payload)
+                self._send(other.addr, typ, src, dst, seq, payload)
                 self.stat["relay"] += 1
                 other.relayed += 1
             return
@@ -419,7 +419,7 @@ class Server(asyncio.DatagramProtocol):
             sess.dropped += 1
             self.stat["drop"] += 1
             return
-        self._send(target.addr, T_DATA, src, dst, seq, payload)
+        self._send(target.addr, typ, src, dst, seq, payload)
         self.stat["relay"] += 1
         sess.relayed += 1
 
