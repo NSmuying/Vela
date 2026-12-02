@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.2.8";
+        public const string Ver = "1.2.9";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1096,8 +1096,13 @@ namespace Vela
                         if (peer.Ep == null) continue;
                         if (now < peer.ProbeAt) continue;              // 退避期内，不打扰
                         peer.ProbeSentAt = now;
-                if (peer.ProbeTries < 1000) peer.ProbeTries++;
-                        SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
+                        if (peer.ProbeTries < 1000) peer.ProbeTries++;
+                        // 直连：直接打对端公网地址；中转：打服务器，让服务器转发给对端
+                        IPEndPoint probeTo = (peer.Direct || _srv == null) ? peer.Ep : _srv;
+                        SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), probeTo);
+                        // 中转期间仍定期试一次直连，打通了就自动升级
+                        if (!peer.Direct && peer.Ep != null && _srv != null && (t % 8) == 0)
+                            SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
                         peer.ProbeGap = peer.Direct ? 3 : Math.Min(peer.ProbeGap * 2, 16);
                         peer.ProbeAt = now.AddSeconds(peer.ProbeGap);
                     }
@@ -1412,9 +1417,14 @@ namespace Vela
             {
                 foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
-                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
-                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-                        if (ua.Address.ToString() == ip) return true;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                    try
+                    {
+                        foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                            if (ua.Address.ToString() == ip) return true;
+                    }
+                    catch (Exception) { }
                 }
             }
             catch (Exception) { }
