@@ -1989,7 +1989,7 @@ namespace Vela
             _tbGroup = Field(left, 18, 160, 294, "组名", "大家约定的名字，区分大小写");
             _tbPass = Field(left, 18, 236, 294, "密码", "和服务端配置文件里的一致");
             _tbPass.UseSystemPasswordChar = true;
-            _tbVip = Field(left, 18, 312, 140, "我的虚拟 IP", "192.168.12.2");
+            _tbVip = Field(left, 18, 312, 140, "我的虚拟 IP", "192.168.4.7 或 10.99.7.7/24");
             _tbPort = Field(left, 172, 312, 140, "本地端口", "留 0 自动选");
 
             _cbRelay = new CheckBox

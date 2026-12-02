@@ -825,6 +825,7 @@ namespace Vela
         string _ipv6Note = "";
         string _group, _pass;
         IPAddress _vip;
+        int _prefix = 24;   // 虚拟网段位数，默认 /24，可写 10.99.7.7/24
         public string State = "未连接";
         public double SrvRtt = -1;
         public string PublicAddr = "";
@@ -875,8 +876,7 @@ namespace Vela
             {
                 if (string.IsNullOrEmpty(cfg.Group)) { err = "组名不能为空"; return false; }
                 if (string.IsNullOrEmpty(cfg.Password)) { err = "密码不能为空"; return false; }
-                _vip = IPAddress.Parse(cfg.Vip);
-                if (_vip.AddressFamily != AddressFamily.InterNetwork) { err = "虚拟 IP 必须是 IPv4"; return false; }
+                if (!ParseVip(cfg.Vip, out _vip, out _prefix, out err)) return false;
             }
             catch (Exception) { err = "虚拟 IP 格式不对（例 192.168.7.2）"; return false; }
 
@@ -935,13 +935,13 @@ namespace Vela
             }
 
             string nicErr;
-            if (!ConfigureNic(pick.ConnName, _vip, out nicErr))
+            if (!ConfigureNic(pick.ConnName, _vip, _prefix, out nicErr))
             {
                 Step("配置虚拟 IP", false, nicErr);
                 err = "虚拟网卡配置 IP 失败：" + nicErr;
                 return false;
             }
-            Step("配置虚拟 IP", true, _vip + " / MTU " + K.TapMtu);
+            Step("配置虚拟 IP", true, _vip + "/" + _prefix + " （掩码 " + MaskFromPrefix(_prefix) + "） / MTU " + K.TapMtu);
             if (!string.IsNullOrEmpty(FirewallNote)) Log("INFO", FirewallNote);
             Log("INFO", "已把 " + _vip + " 配置到网卡「" + pick.ConnName + "」，校验通过");
             _tapConn = pick.ConnName;
@@ -1728,7 +1728,38 @@ namespace Vela
         }
 
         // ---------------------------------------------------------- 网卡配置
-        static bool ConfigureNic(string conn, IPAddress ip, out string err)
+        /// <summary>解析虚拟 IP，允许写成 "192.168.4.7" 或 "10.99.7.7/24"（默认 /24）。</summary>
+        public static bool ParseVip(string s, out IPAddress ip, out int prefix, out string err)
+        {
+            ip = null; prefix = 24; err = null;
+            if (string.IsNullOrWhiteSpace(s)) { err = "虚拟 IP 不能为空"; return false; }
+            s = s.Trim();
+            var parts = s.Split('/');
+            if (parts.Length > 2) { err = "格式应为 192.168.4.7 或 192.168.4.7/24"; return false; }
+            IPAddress a;
+            if (!IPAddress.TryParse(parts[0].Trim(), out a) || a.AddressFamily != AddressFamily.InterNetwork)
+            { err = "虚拟 IP 必须是 IPv4 地址，例如 192.168.4.7"; return false; }
+            if (parts.Length == 2)
+            {
+                int bits;
+                if (!int.TryParse(parts[1].Trim(), out bits) || bits < 8 || bits > 30)
+                { err = "网段位数应在 8–30 之间（默认 24，例如 /24）"; return false; }
+                prefix = bits;
+            }
+            ip = a;
+            return true;
+        }
+
+        /// <summary>把 /n 转成点分掩码，例如 24 → 255.255.255.0。</summary>
+        public static string MaskFromPrefix(int bits)
+        {
+            if (bits >= 32) return "255.255.255.255";
+            if (bits <= 0) return "0.0.0.0";
+            uint m = 0xFFFFFFFFu << (32 - bits);
+            return ((m >> 24) & 255) + "." + ((m >> 16) & 255) + "." + ((m >> 8) & 255) + "." + (m & 255);
+        }
+
+        static bool ConfigureNic(string conn, IPAddress ip, int prefix, out string err)
         {
             err = null;
 
@@ -1737,7 +1768,7 @@ namespace Vela
             // 表现就是「连自己都 ping 不通」。关掉它，地址直接进 Preferred。
             Run("netsh", "interface ipv4 set interface \"" + conn + "\" dadtransmits=0");
             string o1 = Run("netsh", "interface ipv4 set address name=\"" + conn + "\" static " +
-                ip + " 255.255.255.0");
+                ip + " " + MaskFromPrefix(prefix));
             Run("netsh", "interface ipv4 set subinterface \"" + conn + "\" mtu=" + K.TapMtu + " store=persistent");
 
             // netsh 退出码不可靠（网卡名不对 / 网卡被禁用 / 无权限都可能是 0 或非 0），
@@ -1757,7 +1788,7 @@ namespace Vela
                         Run("netsh", "interface ipv4 delete address name=\"" + conn + "\" addr=" + ip);
                         System.Threading.Thread.Sleep(200);
                         Run("netsh", "interface ipv4 set address name=\"" + conn + "\" static " +
-                            ip + " 255.255.255.0");
+                            ip + " " + MaskFromPrefix(prefix));
                         System.Threading.Thread.Sleep(600);
                         if (!PingSelf(ip))
                         {
