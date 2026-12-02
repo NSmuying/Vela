@@ -1859,6 +1859,13 @@ namespace Vela
             _page = i;
             for (int k = 0; k < _navs.Length; k++) { _navs[k].Selected = (k == i); _navs[k].Invalidate(); }
             for (int k = 0; k < _pages.Length; k++) _pages[k].Visible = (k == i);
+            // 关键：页面刚由隐藏变可见时，子控件不会自动重画（启动阶段被 SetRedraw(false) 压过的那批尤其如此），
+            // 这里强制整页重绘一次，否则会出现“进页面是空白、点一下才出字”的现象。
+            if (_pages[i] != null)
+            {
+                _pages[i].Invalidate(true);
+                _pages[i].Update();
+            }
             if (i == 2) SyncXferChildren();   // 进入传输页时按当前尺寸重排一次，避免沿用旧状态
         }
 
