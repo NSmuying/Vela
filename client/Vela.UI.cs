@@ -2767,7 +2767,7 @@ namespace Vela
                     {
                         SetState("连接失败");
                         _lblConnHint.Text = string.IsNullOrEmpty(err) ? "没连上，去「诊断」页跑一次自检。" : err;
-                        _logQ.Enqueue(new[] { "ERROR", "连接失败：" + err });
+                        AppendLog("ERROR", "连接失败：" + err);
                     }
                     else
                     {
@@ -2851,9 +2851,29 @@ namespace Vela
         }
 
         // ============================================================ 日志刷新（批量）
+        static readonly object _logFileLock = new object();
+
+        // 同时落一份到 exe 同目录的 vela-client.log，方便用户直接把文件发过来排查
+        static void WriteLogFile(string level, string msg)
+        {
+            try
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vela-client.log");
+                var fi = new FileInfo(path);
+                if (fi.Exists && fi.Length > 2 * 1024 * 1024)
+                    File.Move(path, path + ".1");     // 只保留一份历史，超过 2MB 滚动
+                lock (_logFileLock)
+                    File.AppendAllText(path,
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "\t" + level + "\t" + msg + "\r\n",
+                        new UTF8Encoding(false));
+            }
+            catch (Exception) { }
+        }
+
         void AppendLog(string level, string msg)
         {
             _logQ.Enqueue(new[] { level, msg });
+            WriteLogFile(level, msg);
         }
 
         void FlushLog()
