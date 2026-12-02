@@ -1058,6 +1058,20 @@ namespace Vela
             }
         }
 
+        // 手动触发一次探测（成员列表右键「刷新延迟」用）
+        public void PingPeers(byte[] mac)
+        {
+            lock (_lk)
+            {
+                foreach (var p in _peers.Values)
+                {
+                    if (mac != null && mac.Length == 6 && !H.MacEq(p.Mac, mac)) continue;
+                    p.ProbeAt = DateTime.MinValue;
+                    p.ProbeGap = 3;
+                }
+            }
+        }
+
         // 低打扰心跳：服务器保活 8 秒一次；对端探测按需，失败后指数退避到 16 秒
         void TickLoop()
         {

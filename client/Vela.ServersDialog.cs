@@ -71,8 +71,8 @@ namespace Vela
             Body.Controls.Add(_lblEmpty);
             _lblEmpty.BringToFront();
 
-            _tbName = NewInput(18, 366, 138, _nameHint);
-            _tbAddr = NewInput(166, 366, 260, _addrHint);
+            _tbName = NewInput(18, 366, 150, _nameHint);
+            _tbAddr = NewInput(176, 366, 242, _addrHint);
 
             _btnProbe = new Btn { Text = "测速", Kind = Btn.Style.Soft, Bounds = new Rectangle(18, 312, 72, 32), Font = T.F(8.8f) };
             _btnProbe.Click += delegate { ProbeAll(); };
@@ -104,7 +104,14 @@ namespace Vela
 
         TextBox NewInput(int x, int y, int w, string hint)
         {
-            var box = new Card { Bounds = new Rectangle(x, y, w, 34), Radius = 8, Back = T.Bg, FillColor = T.Card2, BorderColor = T.Line };
+            var box = new Card
+            {
+                Bounds = new Rectangle(x, y, w, 34),
+                Radius = 10,
+                Back = Surface,
+                FillColor = T.Card2,
+                BorderColor = T.Mix(T.Line, T.Text, 0.28f)
+            };
             var tb = new TextBox
             {
                 Bounds = new Rectangle(12, 9, w - 24, 20),

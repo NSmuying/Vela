@@ -652,6 +652,7 @@ namespace Vela
         readonly Dictionary<string, Label[]> _stepMap = new Dictionary<string, Label[]>();
         ListView _lvPeers;
         Label _lblConnHint, _lblMyAddr;
+        Btn _btnAboutUpd;
 
         // 传输页
         TransferHub _hub;
@@ -736,6 +737,7 @@ namespace Vela
                 
                 if (_btnRescan != null && _btnRescan.Busy) _btnRescan.Invalidate();
                 if (_btnDiag != null && _btnDiag.Busy) _btnDiag.Invalidate();
+                if (_btnAboutUpd != null && _btnAboutUpd.Busy) _btnAboutUpd.Invalidate();
             };
             _spin.Start();
 
@@ -1685,6 +1687,20 @@ namespace Vela
             _lvPeers.Columns.Add("延迟", 56);
             _lvPeers.Columns.Add("丢包", 44);
             _lvPeers.OwnerDraw = true;
+
+            var peerMenu = new ContextMenuStrip();
+            var miPing = new ToolStripMenuItem("刷新延迟（向该成员发一次探测）");
+            miPing.Click += delegate
+            {
+                if (_link == null) return;
+                byte[] mac = null;
+                if (_lvPeers.SelectedItems.Count > 0)
+                    mac = _lvPeers.SelectedItems[0].Tag as byte[];
+                _link.PingPeers(mac);
+                AppendLog("INFO", mac == null ? "已向全部成员发起延迟探测" : "已向选中的成员发起延迟探测");
+            };
+            peerMenu.Items.Add(miPing);
+            _lvPeers.ContextMenuStrip = peerMenu;
             _lvPeers.ColumnWidthChanging += delegate (object s3, ColumnWidthChangingEventArgs e3)
             {
                 if (_colFixing) return;
@@ -2440,9 +2456,9 @@ namespace Vela
             btnDocs.Click += delegate { Navigate(5); };
             c.Controls.Add(btnDocs);
 
-            var btnUpd = new Btn { Text = "检查更新", Kind = Btn.Style.Primary, Bounds = new Rectangle(438, 150, 96, 32), Font = T.F(8.6f) };
-            btnUpd.Click += delegate { CheckUpdate(true); };
-            c.Controls.Add(btnUpd);
+            _btnAboutUpd = new Btn { Text = "检查更新", BusyText = "检查中", Kind = Btn.Style.Primary, Bounds = new Rectangle(438, 150, 96, 32), Font = T.F(8.6f) };
+            _btnAboutUpd.Click += delegate { CheckUpdate(true); };
+            c.Controls.Add(_btnAboutUpd);
 
             c.Controls.Add(new Label
             {
@@ -2607,6 +2623,7 @@ namespace Vela
                 foreach (var p in peers)
                 {
                     var it = new ListViewItem(ShortMac(p.Mac));
+                    it.Tag = p.Mac;
                     it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
                     it.SubItems.Add(p.Direct ? "直连" : "中转");
                     it.SubItems.Add(p.Direct ? (p.Rtt < 0 ? "测量中" : p.Rtt.ToString("0") + " ms") : "经服务器");
@@ -2735,7 +2752,7 @@ namespace Vela
                 catch (Exception ex) { err = ex.Message; }
                 Safe(delegate
                 {
-                    _busy = false;
+                    SetUpdBusy(false);_busy = false;
                     _btnConn.Text = "连接";
                     if (!ok)
                     {
@@ -3070,9 +3087,17 @@ namespace Vela
             t.Start();
         }
 
+        void SetUpdBusy(bool busy)
+        {
+            if (_btnAboutUpd == null) return;
+            _btnAboutUpd.Busy = busy;
+            _btnAboutUpd.Text = busy ? "检查中" : "检查更新";
+            _btnAboutUpd.Invalidate();
+        }
+
         void CheckUpdate(bool manual)
         {
-            
+            SetUpdBusy(true);
             var t = new Thread(delegate ()
             {
                 UpdateInfo info = null;
