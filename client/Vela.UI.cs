@@ -1167,9 +1167,51 @@ namespace Vela
         // 既跟手又不会把主线程塞满。这就是系统窗口的常规做法：消息照收，重活合并做。
         readonly System.Windows.Forms.Timer _layTimer = new System.Windows.Forms.Timer { Interval = 25 };
 
+        // 拖动窗口边缘时先把界面拍成一张图，拖动期间只拉伸这张图（系统窗口的“快照拖动”思路），
+        // 松手后再恢复真实控件并整体排一次 —— 拖拽过程零布局、零重绘，所以不会卡。
+        Bitmap _snap;
+        bool _freezing;
+
+        void BeginFreeze()
+        {
+            if (_freezing) return;
+            try
+            {
+                _snap = new Bitmap(Math.Max(1, Width), Math.Max(1, Height));
+                DrawToBitmap(_snap, new Rectangle(0, 0, Width, Height));
+                _freezing = true;
+                foreach (var p in _pages) if (p != null) p.Visible = false;
+                Invalidate();
+            }
+            catch (Exception) { _snap = null; _freezing = false; }
+        }
+
+        void EndFreeze()
+        {
+            if (!_freezing) return;
+            _freezing = false;
+            if (_snap != null) { _snap.Dispose(); _snap = null; }
+            if (_pages != null)
+                for (int k = 0; k < _pages.Length; k++) if (_pages[k] != null) _pages[k].Visible = (k == _page);
+            LayoutAll();
+            Invalidate(true);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (_freezing && _snap != null)
+            {
+                e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Low;
+                e.Graphics.DrawImage(_snap, ClientRectangle);
+                return;
+            }
+            base.OnPaintBackground(e);
+        }
+
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            if (_freezing) return;          // 快照期间不做任何布局
             _layTimer.Stop();
             _layTimer.Start();
         }
@@ -1536,6 +1578,9 @@ namespace Vela
             {
                 if (OnDropFilesMessage(m.WParam)) { m.Result = IntPtr.Zero; return; }
             }
+
+            if (m.Msg == 0x0231) BeginFreeze();      // WM_ENTERSIZEMOVE
+            else if (m.Msg == 0x0232) EndFreeze();   // WM_EXITSIZEMOVE
 
             if (m.Msg != 0x0084) return;
             int hit = HitTestScreen(ScreenPoint(m.LParam));
