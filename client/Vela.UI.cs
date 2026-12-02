@@ -3007,7 +3007,7 @@ namespace Vela
             var parts = new List<string>();
             if (_link.State == "已连接")
             {
-                parts.Add("服务器延迟 " + _link.SrvRtt.ToString("0") + " ms");
+                parts.Add("服务器延迟 " + _link.SrvRtt.ToString("0") + " ms" + (_link.SrvJitter >= 1 ? "（±" + _link.SrvJitter.ToString("0") + "）" : ""));
                 parts.Add("成员 " + _link.Peers().Count + " 人");
             }
             parts.Add("v" + Brand.Version);

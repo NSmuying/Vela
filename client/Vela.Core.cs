@@ -828,6 +828,8 @@ namespace Vela
         int _prefix = 24;   // 虚拟网段位数，默认 /24，可写 10.99.7.7/24
         public string State = "未连接";
         public double SrvRtt = -1;
+        public double SrvJitter = -1;   // 服务器往返抖动（指数平滑），<0 表示还没测过
+        readonly Queue<DateTime> _echoPend = new Queue<DateTime>();   // 保活 ECHO 的发出时刻
         public string PublicAddr = "";
         public int EchoOk, EchoAll;
 
@@ -1162,11 +1164,28 @@ namespace Vela
             return null;
         }
 
+        /// <summary>用保活 ECHO 的往返时间刷新服务器延迟（握手时只测过一次）。</summary>
+        void NoteEchoAck()
+        {
+            DateTime sent;
+            lock (_lk)
+            {
+                if (_echoPend.Count == 0) return;      // 不是我们发的（例如握手段的 Echo）
+                sent = _echoPend.Dequeue();
+            }
+            double ms = (DateTime.UtcNow - sent).TotalMilliseconds;
+            if (ms <= 0 || ms > 5000) return;
+            if (SrvRtt <= 0) { SrvRtt = ms; SrvJitter = 0; return; }
+            double diff = Math.Abs(ms - SrvRtt);
+            SrvJitter = SrvJitter < 0 ? diff : SrvJitter * 0.7 + diff * 0.3;
+            SrvRtt = SrvRtt * 0.7 + ms * 0.3;          // 指数平滑，避免单次抖动跳变
+        }
+
         void Dispatch(Pkt p, IPEndPoint from)
         {
             switch (p.Type)
             {
-                case K.TEchoAck: break;
+                case K.TEchoAck: NoteEchoAck(); break;
                 case K.TMembers: OnMembers(p); break;
                 case K.TAuthFail:
                     {
@@ -1625,6 +1644,7 @@ namespace Vela
                 t++;
                 if (t % 16 == 0)   // 每 8 秒保活一次：既刷新 NAT 映射，又不制造流量
                 {
+                    lock (_lk) { if (_echoPend.Count < 6) _echoPend.Enqueue(DateTime.UtcNow); }
                     SendPacket(K.TEcho, _myMac, _myMac, H.Rand(8));
                 }
                 if (t % 20 == 0)   // 每 10 秒一行数据面统计（全 0 也打，便于确认「一帧都没读到」）
