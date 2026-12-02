@@ -711,9 +711,13 @@ namespace Vela
 
         // 窗口变宽变窄时只让「成员」列吸收差额：变宽就拉长、变窄就缩回，其它列保持用户拖好的宽度
         const int PeerColMin = 90;
+        DateTime _fitAt;
         void FitLastColumn()
         {
             if (_lvPeers == null || _colFixing || _lvPeers.Columns.Count == 0) return;
+            // 同一轮布局里被反复调用时直接跳过，避免「改宽度 → 触发重算 → 再改宽度」的循环
+            if ((DateTime.UtcNow - _fitAt).TotalMilliseconds < 120) return;
+            _fitAt = DateTime.UtcNow;
             _colFixing = true;
             try
             {
@@ -873,10 +877,18 @@ namespace Vela
             _ui.Interval = 1000;
             _ui.Tick += delegate
             {
-                RefreshPeers();
-                RefreshStatus();
-                // 网卡状态会在「连接」时变成 Up，卡片要跟着变，不能只在 Rescan 里算一次
-                if ((++_drvTick % 2) == 0) RefreshDrvCard();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    RefreshPeers();
+                    RefreshStatus();
+                    // 网卡状态会在「连接」时变成 Up，卡片要跟着变，不能只在 Rescan 里算一次
+                    if ((++_drvTick % 2) == 0) RefreshDrvCard();
+                }
+                catch (Exception ex) { AppendLog("ERROR", "界面刷新异常：" + ex.Message); }
+                sw.Stop();
+                if (sw.ElapsedMilliseconds > 1500)
+                    AppendLog("WARN", "界面线程单次刷新耗时 " + sw.ElapsedMilliseconds + " ms（可能有阻塞）");
             };
             _ui.Start();
 
@@ -1870,18 +1882,12 @@ namespace Vela
                 int minW = e3.ColumnIndex == 0 ? PeerColMin : 44;
                 if (e3.NewWidth < minW) e3.NewWidth = minW;
             };
-            _lvPeers.ColumnWidthChanged += delegate (object s4, ColumnWidthChangedEventArgs e4)
-            {
-                if (_colFixing) return;
-                FitLastColumn();
-            };
+            // 注意：这里**不能**再调 FitLastColumn —— 用户正在拖动列宽时若回写宽度，
+            // 会和鼠标拖动互相抢，表现就是「拉长拉短时界面乱跳」。
+
+            // 只在「控件尺寸」变化（窗口缩放/布局）时重算；滚动条出现只会改变 ClientSize，
+            // 若也在那里重算，会和滚动条出现互相触发，形成死循环并把界面卡死。
             _lvPeers.SizeChanged += delegate { FitLastColumn(); };
-            // 竖向滚动条出现/消失会让可视宽度变化，必须重算，否则会冒出横向滚动条
-            _lvPeers.ClientSizeChanged += delegate
-            {
-                if (!_lvPeers.IsHandleCreated) return;
-                _lvPeers.BeginInvoke((MethodInvoker)delegate { FitLastColumn(); });
-            };
             _lvPeers.DrawColumnHeader += delegate (object s2, DrawListViewColumnHeaderEventArgs e2)
             {
                 using (var b = new SolidBrush(T.Card2)) e2.Graphics.FillRectangle(b, e2.Bounds);
@@ -2779,6 +2785,8 @@ namespace Vela
                     _lvPeers.Items.Add(it);
                 }
                 _lvPeers.EndUpdate();
+                // 行数变化会让竖向滚动条出现/消失、可视宽度随之变化，这里补一次列宽自适应
+                FitLastColumn();
             }
             else
             {
