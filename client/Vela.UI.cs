@@ -1070,6 +1070,7 @@ namespace Vela
 
             _ui = new System.Windows.Forms.Timer();
             _ui.Interval = 1000;
+            _layTimer.Tick += LayTimer_Tick;
             _ui.Tick += delegate
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1162,9 +1163,20 @@ namespace Vela
         }
 
         // ------------------------------------------------------------ 自适应布局
+        // 拖边缘时 Windows 会连发 WM_SIZE；这里把布局合并成每 25ms 一次，
+        // 既跟手又不会把主线程塞满。这就是系统窗口的常规做法：消息照收，重活合并做。
+        readonly System.Windows.Forms.Timer _layTimer = new System.Windows.Forms.Timer { Interval = 25 };
+
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            _layTimer.Stop();
+            _layTimer.Start();
+        }
+
+        void LayTimer_Tick(object sender, EventArgs e)
+        {
+            _layTimer.Stop();
             LayoutAll();
         }
 
@@ -1639,6 +1651,8 @@ namespace Vela
         void BuildTitleBar()
         {
             var bar = new Panel { Bounds = new Rectangle(0, 0, W, BarH), BackColor = T.Bg };
+            // 和系统窗口一致：双击标题栏在「最大化 / 还原」之间切换
+            bar.MouseDoubleClick += delegate { ToggleMax(); };
             _bar = bar;
             bar.Paint += delegate (object s0, PaintEventArgs e0)
             {
