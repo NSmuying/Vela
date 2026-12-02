@@ -2646,6 +2646,13 @@ namespace Vela
             _btnAboutUpd.Click += delegate { CheckUpdate(true); };
             c.Controls.Add(_btnAboutUpd);
 
+            var btnMirror = new Btn { Text = "更新源", Kind = Btn.Style.Ghost, Bounds = new Rectangle(542, 150, 80, 32), Font = T.F(8.6f) };
+            btnMirror.Click += delegate
+            {
+                using (var f = new MirrorForm()) f.ShowDialog(this);
+            };
+            c.Controls.Add(btnMirror);
+
             c.Controls.Add(new Label
             {
                 Text = "开源声明：本项目以 MIT 许可开源，全部代码公开可审；不收集任何信息、不上传日志、不内置统计，仅连接用户自行配置的服务端。\r\n" +
@@ -2667,15 +2674,18 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 1.2.0" };
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 " + Brand.Version };
             _cAboutBottom = c2;
             host.Controls.Add(c2);
 
             var notes = new[]
             {
-                "1.2.0   新增「帮助」页：内置离线文档，可按关键字搜索，替代跳到文件夹看说明",
-                "1.1.1   修复窗口上 / 下 / 左边缘与四角无法拖动缩放的问题",
-                "1.1.0   深浅色主题、按钮按下反馈与弹性、加载转圈、Windows 风格标题栏、圆角贴合背景",
+                "1.5.1   更新源多路兜底：自有镜像 → 国内公共加速 → GitHub；关于页可自填镜像并当场测试",
+                "1.5.0   虚拟网卡改用重叠 IO（对齐 n2n），写超时取消，彻底解决写回卡住与断开卡死",
+                "1.4.0   数据面遥测（TAP 读出 / 发出 / 收到 / 写回）、写回独立线程、按网卡校验虚拟 IP",
+                "1.3.6   修正虚拟网卡「媒体状态」的 IOCTL 取值，网卡能真正变为已连接",
+                "1.3.0   探测帧类型透传、服务端不再重写时间戳（修复中转下延迟测不到）",
+                "1.2.0   新增「帮助」页：内置离线文档，可按关键字搜索",
                     "1.0.2   界面按区块自适应，支持拖动边框调整大小、最大化，修复高缩放比例下文字重叠",
                     "1.0.1   更新弹窗（稍后提醒 / 本版本不再提醒）、历史版本留存与一键回退、长时间运行稳健性修复",
                 "1.0.0   首个正式版：虚拟网局域网组网、文件互传（队列/续传/限速）、自检、上报、自动更新",

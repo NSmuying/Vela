@@ -38,6 +38,8 @@ namespace Vela
             req.ReadWriteTimeout = timeoutMs;
             req.AllowAutoRedirect = true;
             req.UserAgent = "Vela/" + Brand.Version;
+            // 直连：不走系统代理。国内源都是直连可达的，挂着一个坏代理反而会全部超时。
+            try { req.Proxy = null; } catch (Exception) { }
             return req;
         }
 
@@ -177,13 +179,47 @@ namespace Vela
             return m + "/" + url;
         }
 
-        /// <summary>候选地址：镜像优先，官方兜底；两者相同则只留一个。</summary>
+        /// <summary>公共加速前缀。国内直连 GitHub 经常超时，这些不依赖用户的系统代理设置。</summary>
+        static readonly string[] Proxies = new string[]
+        {
+            "https://ghfast.top/",
+            "https://gh-proxy.com/",
+            "https://ghproxy.net/"
+        };
+
+        /// <summary>用户配置的更新源（留空 = 自动：公共加速 → 官方）。</summary>
+        public static string MirrorPref
+        {
+            get { return ClientPrefs.Get("mirror", ""); }
+            set
+            {
+                string v = (value ?? "").Trim().TrimEnd('/');
+                ClientPrefs.Set("mirror", v);
+            }
+        }
+
+        /// <summary>候选地址：自有镜像 → 公共加速 → 官方，逐个尝试。</summary>
         static System.Collections.Generic.List<string> Candidates(string url)
         {
             var list = new System.Collections.Generic.List<string>();
+            if (string.IsNullOrEmpty(url)) return list;
+
             string m = Mirrorize(url);
             if (!string.IsNullOrEmpty(m) && m != url) list.Add(m);
-            if (!string.IsNullOrEmpty(url)) list.Add(url);
+
+            bool gh = url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) ||
+                      url.StartsWith("https://raw.githubusercontent.com/", StringComparison.OrdinalIgnoreCase) ||
+                      url.StartsWith("https://objects.githubusercontent.com/", StringComparison.OrdinalIgnoreCase);
+            if (gh)
+            {
+                foreach (string p in Proxies)
+                {
+                    string u = p + url;
+                    if (list.IndexOf(u) < 0) list.Add(u);
+                }
+            }
+
+            if (list.IndexOf(url) < 0) list.Add(url);
             return list;
         }
 

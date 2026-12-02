@@ -1,4 +1,4 @@
-# Vela
+﻿# Vela
 
 **自建服务器的虚拟局域网与组内文件传输工具**
 
@@ -90,8 +90,9 @@ sudo bash /opt/vela/install-mirror.sh 8080
 - CI：仓库 Settings → Secrets and variables → Actions → **Variables** 新增 `VELA_MIRROR = http://你的服务器:8080`
 - 本地打包：`$env:VELA_MIRROR='http://你的服务器:8080'; powershell -File tools\package.ps1`
 
-客户端行为：检查更新与下载**先试镜像，失败自动回退官方 GitHub**；镜像拉不到不会卡住。
-也可以让单个用户覆盖默认镜像，在 `vela.prefs` 里写：
+客户端行为：检查更新与下载按 **自有镜像 → 国内公共加速（`ghfast.top` / `gh-proxy.com` / `ghproxy.net`）→ 官方 GitHub**
+依次尝试，每个源单独超时，一个卡住就换下一个；全部是直连 HTTP(S)，**不受系统代理/梯子影响**。
+也可以在客户端「关于 → 更新源」里填镜像（有「测试」按钮可当场验证连通性），等价于在 `vela.prefs` 里写：
 
 ```
 mirror=http://别的镜像:8080
