@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.4.2";
+        public const string Ver = "1.4.3";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -408,7 +408,7 @@ namespace Vela
         public volatile bool LastWriteCanceled;
         volatile bool _wBusy;
         int _wStart;
-        uint _wtid;
+        uint _wtid, _rtid;
 
         // 媒体状态（"网线插没插"）：置成功网卡才是 connected，否则一直 disconnected
         public bool MediaUp { get; private set; }
@@ -484,6 +484,7 @@ namespace Vela
         {
             _th = new Thread(() =>
             {
+                _rtid = GetCurrentThreadId();
                 var buf = new byte[4096];
                 while (_h != IntPtr.Zero)
                 {
@@ -521,6 +522,13 @@ namespace Vela
                 System.Threading.Interlocked.Increment(ref WriteTimeouts);
             }
             return ok;
+        }
+
+        // 取消该设备上正在阻塞的同步读/写，避免 CloseHandle 卡在等待 IRP 完成上
+        public void AbortPendingIo()
+        {
+            try { if (_wtid != 0) { var t = OpenThread(0x0001, false, _wtid); if (t != IntPtr.Zero) { CancelSynchronousIo(t); CloseHandle(t); } } } catch (Exception) { }
+            try { if (_rtid != 0) { var t = OpenThread(0x0001, false, _rtid); if (t != IntPtr.Zero) { CancelSynchronousIo(t); CloseHandle(t); } } } catch (Exception) { }
         }
 
         public void Close()
@@ -663,6 +671,10 @@ namespace Vela
         TapDevice _tap;
         Thread _rx, _tick;
         volatile bool _run;
+        int _stopped;                                   // 0=运行中 1=已请求停止（幂等）
+        readonly System.Threading.ManualResetEvent _cleanEvt =
+            new System.Threading.ManualResetEvent(true);
+        public volatile bool Stopping;
         uint _seq;
         byte[] _master, _kEnc, _kMac;
         byte[] _myMac;
@@ -714,6 +726,10 @@ namespace Vela
         {
             err = null;
             Cfg = cfg;
+
+            // 上一次断开还在后台收尾时，等它做完再连（最多 3 秒），避免两个会话抢同一张网卡
+            if (Stopping) _cleanEvt.WaitOne(3000);
+            System.Threading.Interlocked.Exchange(ref _stopped, 0);
             try
             {
                 if (string.IsNullOrEmpty(cfg.Group)) { err = "组名不能为空"; return false; }
@@ -1795,16 +1811,44 @@ namespace Vela
         }
 
         // ---------------------------------------------------------- 停止
+        // 断开：UI 线程只做“发信号”，真正的收尾（关 socket、关 TAP 句柄）放后台。
+        // 原因：TAP 驱动卡住时 CloseHandle 会阻塞十几秒，之前的实现直接在 UI 线程里调，
+        // 点「断开」和点「关闭」都会整窗无响应。
         public void Stop()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _stopped, 1) == 1) return;
+            _run = false;
+            Stopping = true;
+            _cleanEvt.Reset();
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { Cleanup(); });
+        }
+
+        // 退出程序时用：只发个 BYE 就走，不关句柄、不等清理（进程退出时系统会收）
+        public void StopForExit()
         {
             _run = false;
             try { if (_sock != null) SendPacket(K.TBye, _myMac ?? new byte[6], new byte[6], new byte[0]); } catch (Exception) { }
+        }
+
+        void Cleanup()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { if (_sock != null) SendPacket(K.TBye, _myMac ?? new byte[6], new byte[6], new byte[0]); } catch (Exception) { }
             Thread.Sleep(60);
+            try
+            {
+                if (_tap != null) _tap.AbortPendingIo();     // 先把卡住的读写取消掉，CloseHandle 才快
+            }
+            catch (Exception) { }
             try { if (_sock != null) _sock.Close(); } catch (Exception) { }
             try { lock (_tapQlk) { _tapQ.Clear(); System.Threading.Monitor.PulseAll(_tapQlk); } } catch (Exception) { }
             try { if (_tap != null) _tap.Close(); } catch (Exception) { }
             lock (_lk) _peers.Clear();
-            SetState("未连接");
+            sw.Stop();
+            if (sw.ElapsedMilliseconds > 2000)
+                Log("WARN", "断开清理耗时 " + sw.ElapsedMilliseconds + "ms（TAP 驱动响应慢）");
+            Stopping = false;
+            _cleanEvt.Set();
         }
     }
 }

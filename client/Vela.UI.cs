@@ -1289,7 +1289,7 @@ namespace Vela
             bool automated = Environment.GetEnvironmentVariable("VELA_NO_TRAY") == "1";
             if (_reallyExit || automated || e.CloseReason != CloseReason.UserClosing)
             {
-                try { _link.Stop(); } catch (Exception) { }
+                try { _link.StopForExit(); } catch (Exception) { }
                 if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
                 return;
             }
@@ -2958,9 +2958,10 @@ namespace Vela
 
         void DoDisconnect()
         {
-            try { _link.Stop(); } catch (Exception) { }
+            // 立刻把界面切成“未连接”，收尾放到后台做 —— 否则 TAP 驱动卡住时整窗会冻十几秒
             SetState("未连接");
             _lblConnHint.Text = "已断开。";
+            try { _link.Stop(); } catch (Exception) { }
         }
 
         void DoDiagnose()
