@@ -30,6 +30,7 @@ $src = @(
     (Join-Path $client "Vela.Servers.cs"),
     (Join-Path $client "Vela.ServersDialog.cs"),
 (Join-Path $client "Vela.TapPicker.cs"),
+    (Join-Path $client "Vela.Mirror.cs"),
     (Join-Path $client "Vela.Help.cs"),
     (Join-Path $client "Vela.UI.cs")
 )
