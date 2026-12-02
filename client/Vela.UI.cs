@@ -1687,11 +1687,11 @@ namespace Vela
                 ForeColor = T.Text,
                 Font = T.F(8.6f)
             };
-            _lvPeers.Columns.Add("成员", 140);
-            _lvPeers.Columns.Add("虚拟 IP", 108);
-            _lvPeers.Columns.Add("方式", 56);
-            _lvPeers.Columns.Add("延迟", 56);
-            _lvPeers.Columns.Add("丢包", 44);
+            _lvPeers.Columns.Add("成员", 136);
+            _lvPeers.Columns.Add("虚拟 IP", 94);
+            _lvPeers.Columns.Add("方式", 54);
+            _lvPeers.Columns.Add("延迟", 66);
+            _lvPeers.Columns.Add("丢包", 40);
             _lvPeers.OwnerDraw = true;
 
             var peerMenu = new ContextMenuStrip();
@@ -2662,15 +2662,15 @@ namespace Vela
             }
 
             _lblMyAddr.Text = "我的虚拟 IP " + (_cfg.Vip.Length > 0 ? _cfg.Vip : "-") +
-                              "   ·   服务器观察到的我 " + (_link.PublicAddr.Length > 0 ? _link.PublicAddr : "-") +
-                              "   ·   直连 " + direct + "/" + total +
-                              (total > 0 && direct == 0 ? "（双方在 NAT 后，经服务器中转）" : "");
+                              "    直连 " + direct + "/" + total +
+                              (total > 0 && direct == 0 ? "    全部经服务器中转（双方在 NAT 后）" : "");
         }
 
         static string ShortMac(byte[] mac)
         {
             if (mac == null || mac.Length < 6) return "-";
-            return mac[4].ToString("x2") + ":" + mac[5].ToString("x2");
+            return mac[0].ToString("x2") + ":" + mac[1].ToString("x2") + ":" + mac[2].ToString("x2") + ":" +
+                   mac[3].ToString("x2") + ":" + mac[4].ToString("x2") + ":" + mac[5].ToString("x2");
         }
 
         // ============================================================ 连接步骤
