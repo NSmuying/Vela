@@ -1876,14 +1876,14 @@ namespace Vela
             };
             peerMenu.Items.Add(miPing);
             _lvPeers.ContextMenuStrip = peerMenu;
+            // 列宽一律由布局托管：禁止手工拖动。
+            // 允许拖动的后果是列可以被拖到几乎为 0、几列挤在左边叠在一起，
+            // 或者拖宽后把总宽顶出可视区又冒出一条横向滚动条 —— 都是没法收敛的状态。
             _lvPeers.ColumnWidthChanging += delegate (object s3, ColumnWidthChangingEventArgs e3)
             {
                 if (_colFixing) return;
-                int minW = e3.ColumnIndex == 0 ? PeerColMin : 44;
-                if (e3.NewWidth < minW) e3.NewWidth = minW;
+                e3.Cancel = true;
             };
-            // 注意：这里**不能**再调 FitLastColumn —— 用户正在拖动列宽时若回写宽度，
-            // 会和鼠标拖动互相抢，表现就是「拉长拉短时界面乱跳」。
 
             // 只在「控件尺寸」变化（窗口缩放/布局）时重算；滚动条出现只会改变 ClientSize，
             // 若也在那里重算，会和滚动条出现互相触发，形成死循环并把界面卡死。
