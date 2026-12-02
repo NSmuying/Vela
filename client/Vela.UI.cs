@@ -645,7 +645,7 @@ namespace Vela
 
         // 首页
         Label _lblNicState, _lblNicDetail, _lblAdminState, _lblAdminDetail, _lblDrvState, _lblDrvDetail;
-        Btn _btnReAdmin, _btnTapHelp, _btnRescan, _btnNicPick;
+        Btn _btnReAdmin, _btnTapHelp, _btnRescan;
         Label _lblUpdateBanner;
 
         // 连接页
@@ -1497,18 +1497,19 @@ namespace Vela
             // 三张环境卡
             var c1 = NewCard(10, 88, 250, 112, "虚拟网卡", "点击一次即可完成配置");
             var c2 = NewCard(272, 88, 250, 112, "运行权限", "配置网卡需管理员权限");
-            var c3 = NewCard(534, 88, 250, 112, "驱动状态", "TAP-Windows 版本");
+            var c3 = NewCard(534, 88, 250, 112, "驱动状态", "点此更换虚拟网卡");
             _cNic = c1; _cAdmin = c2; _cDrv = c3;
+
+            // 点「驱动状态」整张卡即可更换虚拟网卡（原来在网卡卡上有个按钮，已移除）
+            c3.Cursor = Cursors.Hand;
+            c3.Click += delegate { PickNic(); };
 
             _lblNicState = Big(host, c1, 18, 52);
             _lblNicDetail = Small(host, c1, 18, 78, 214);
-            _btnTapHelp = new Btn { Text = "怎么装？", Kind = Btn.Style.Ghost, Bounds = new Rectangle(176, 46, 64, 26), Font = T.F(8.5f) };
+            _btnTapHelp = new Btn { Text = "怎么装？", Kind = Btn.Style.Ghost, Bounds = new Rectangle(160, 46, 72, 26), Font = T.F(8.5f) };
             _btnTapHelp.Click += delegate { ShowTapHelp(); };
             c1.Controls.Add(_btnTapHelp);
 
-            _btnNicPick = new Btn { Text = "更换", Kind = Btn.Style.Soft, Bounds = new Rectangle(104, 46, 64, 26), Font = T.F(8.5f), Back = T.Card };
-            _btnNicPick.Click += delegate { PickNic(); };
-            c1.Controls.Add(_btnNicPick);
 
             _lblAdminState = Big(host, c2, 18, 52);
             _lblAdminDetail = Small(host, c2, 18, 78, 214);
@@ -2986,11 +2987,7 @@ namespace Vela
                     foreach (var x in taps) if (x.Desc.IndexOf("TAP-Windows Adapter V9", StringComparison.OrdinalIgnoreCase) >= 0) { t = x; break; }
                     _lblNicState.Text = "已就绪";
                     _lblNicState.ForeColor = T.Ok;
-                    TapInfo use = t;
-                    bool auto = string.IsNullOrEmpty(_cfg.TapConn);
-                    if (!auto) foreach (var x in taps) if (x.ConnName == _cfg.TapConn) { use = x; break; }
-                    _lblNicDetail.Text = (auto ? "自动：" : "指定：") + use.ConnName
-                        + "（" + Tap.StatusOf(use) + "）" + (taps.Count > 1 ? "  共 " + taps.Count + " 张" : "");
+                    _lblNicDetail.Text = t.Desc;
                     _btnTapHelp.Visible = false;
                 }
                 else
@@ -3032,7 +3029,14 @@ namespace Vela
                 {
                     _lblDrvState.Text = "TAP-Windows";
                     _lblDrvState.ForeColor = T.Ok;
-                    _lblDrvDetail.Text = "驱动就绪；连接时会自动配 IP";
+
+                    TapInfo use = null;
+                    foreach (var t in taps)
+                        if (!string.IsNullOrEmpty(_cfg.TapConn) && t.ConnName == _cfg.TapConn) { use = t; break; }
+                    bool auto = use == null;
+                    if (use == null) use = taps[0];
+                    _lblDrvDetail.Text = (auto ? "" : "指定：") + use.ConnName
+                        + "（" + Tap.StatusOf(use) + "）· 点此更换";
                 }
                 else
                 {
