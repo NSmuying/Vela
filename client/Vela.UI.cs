@@ -1251,8 +1251,8 @@ namespace Vela
             {
                 int cw = Math.Max(120, _cConnMembers.Width - 28);
                 if (_peersHead != null) _peersHead.Bounds = new Rectangle(14, 44, cw, 26);
-                int lh = Math.Max(48, _cConnMembers.Height - 44 - 34);
-                _lvPeers.Bounds = new Rectangle(14, 44, cw, lh);
+                int lh = Math.Max(40, _cConnMembers.Height - 72 - 30);
+                _lvPeers.Bounds = new Rectangle(14, 72, cw, lh);
                 FitLastColumn();
             }
             if (_lblMyAddr != null)
@@ -1988,7 +1988,7 @@ namespace Vela
                 Bounds = new Rectangle(14, 72, 404, 60),
                 View = View.Details,
                 FullRowSelect = true,
-                HeaderStyle = ColumnHeaderStyle.Nonclickable,
+                HeaderStyle = ColumnHeaderStyle.None,
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Text,
@@ -1997,7 +1997,7 @@ namespace Vela
             _lvPeers.HandleCreated += delegate
             {
                 // 原生表头本身会跟着横向滚动走，这里只补一个深色主题，免得深色界面里表头发白
-                try { PeersHead.ThemeHeader(_lvPeers); } catch (Exception) { }
+                // 自绘表头：无需系统主题
             };
             _lvPeers.Columns.Add("成员", 136);
             _lvPeers.Columns.Add("虚拟 IP", 94);
@@ -2025,7 +2025,7 @@ namespace Vela
             {
                 Source = delegate { return _lvPeers; },
                 Bounds = new Rectangle(14, 44, 404, 26),
-                Visible = false          // 用回原生表头：自带拖动、与横向滚动天然同步
+                Visible = true
             };
             peers.Controls.Add(_peersHead);
             _peersHead.BringToFront();
