@@ -3075,7 +3075,14 @@ namespace Vela
                     
                     if (info == null)
                     {
-                        if (manual) MessageBox.Show(this, "检查更新失败：\n" + err + "\n\n（可能是网络不通，或更新地址还没配置）", "检查更新");
+                        if (manual)
+                        {
+                            var r = MessageBox.Show(this,
+                                "检查更新失败：\n" + err +
+                                "\n\n可以打开下载页手动下载最新版，覆盖旧的 Vela.exe 即可（配置与虚拟网卡都不用重装）。",
+                                "检查更新", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
+                            if (r == DialogResult.OK) OpenUrl(Brand.ReleasesUrl);
+                        }
                         return;
                     }
                     if (!Updater.Newer(info.Version, Brand.Version))

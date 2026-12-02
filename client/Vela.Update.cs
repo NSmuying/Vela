@@ -28,20 +28,24 @@ namespace Vela
             try { ServicePointManager.Expect100Continue = false; } catch (Exception) { }
         }
 
-        static HttpWebRequest Request(string url)
+        static HttpWebRequest Request(string url) { return Request(url, TimeoutMs); }
+
+        static HttpWebRequest Request(string url, int timeoutMs)
         {
             EnsureTls();
             var req = (HttpWebRequest)WebRequest.Create(url);
-            req.Timeout = TimeoutMs;                 // 连不上不会无限等
-            req.ReadWriteTimeout = TimeoutMs;
+            req.Timeout = timeoutMs;                 // 连不上不会无限等
+            req.ReadWriteTimeout = timeoutMs;
             req.AllowAutoRedirect = true;
             req.UserAgent = "Vela/" + Brand.Version;
             return req;
         }
 
-        static string GetString(string url)
+        static string GetString(string url) { return GetString(url, TimeoutMs); }
+
+        static string GetString(string url, int timeoutMs)
         {
-            var req = Request(url);
+            var req = Request(url, timeoutMs);
             using (var resp = (HttpWebResponse)req.GetResponse())
             using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                 return sr.ReadToEnd();
@@ -51,12 +55,15 @@ namespace Vela
         {
             string json = null;
             Exception last = null;
+            var tried = new System.Collections.Generic.List<string>();
             foreach (string u in Candidates(url))
             {
-                try { json = GetString(u); break; }
+                tried.Add(u);
+                try { json = GetString(u, 6000); break; }      // 只是取一个小 json，6 秒足够
                 catch (Exception e) { last = e; }
             }
-            if (json == null) throw (last ?? new Exception("无法获取更新信息"));
+            if (json == null)
+                throw new Exception("已尝试 " + tried.Count + " 个更新地址均失败（" + string.Join("、", tried.ToArray()) + "）：" + FriendlyError(last));
             var info = new UpdateInfo();
             info.Version = Grab(json, "version");
             info.Url = Grab(json, "url");
