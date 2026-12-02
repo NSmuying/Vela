@@ -120,11 +120,13 @@ namespace Vela
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
+            g.Clear(BackColor);                       // 先铺底色，避免残影
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var box = new Rectangle(0, 2, 15, 15);
+            Color boxFill = _on ? T.Accent : (T.Light ? Color.FromArgb(233, 237, 246) : T.Card2);
             using (var path = T.Round(box, 4))
             {
-                using (var b = new SolidBrush(_on ? T.Accent : T.Card2)) g.FillPath(b, path);
+                using (var b = new SolidBrush(boxFill)) g.FillPath(b, path);
                 using (var p = new Pen(_on ? T.Accent : T.Line)) g.DrawPath(p, path);
             }
             if (_on)
@@ -181,7 +183,7 @@ namespace Vela
 
             _chk = new Tick();
             _chk.Text = "本版本不再提醒";
-            _chk.BackColor = T.Bg;
+            _chk.BackColor = T.Card;   // 跟弹窗主体同色，别再出现一条深色带
             _chk.Bounds = new Rectangle(22, 297, 200, 20);
             Body.Controls.Add(_chk);
 
