@@ -569,7 +569,7 @@ flowchart TB
 
 ## 代码签名与隐私
 
-- **代码签名**：Windows 版本的 `Vela.exe` 由 [SignPath Foundation](https://signpath.org) 提供免费代码签名（开源项目计划），签名主体为 `SignPath Foundation`。这可以消除「未知发布者」提示；SmartScreen 仍需要一段时间的下载量来积累声誉。
+- **代码签名**：项目已提交 [SignPath Foundation](https://signpath.org) 的开源免费签名计划；审核通过后，Windows 版本的 `Vela.exe` 会以 `SignPath Foundation` 为主体签名，可消除「未知发布者」提示（SmartScreen 仍需下载量积累声誉）。**当前版本尚未签名**，右键「属性 → 数字签名」为空即表示未签名。
 - **隐私**：客户端与服务端都不收集、不上传任何数据，没有遥测与统计。详见 [PRIVACY.md](PRIVACY.md)。
 
 ## 文档
