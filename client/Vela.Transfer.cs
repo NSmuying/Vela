@@ -130,8 +130,35 @@ namespace Vela
 
         public TransferHub()
         {
-            SaveDir = System.IO.Path.Combine(
+            SaveDir = ResolveSaveDir();
+        }
+
+        /// <summary>默认接收目录：我的文档\Vela\收到的文件。</summary>
+        public static string DefaultSaveDir()
+        {
+            return System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vela", "收到的文件");
+        }
+
+        /// <summary>读配置里的自定义目录；没配、或配的路径不可用，就回落到默认目录。</summary>
+        public static string ResolveSaveDir()
+        {
+            string custom = "";
+            try { custom = ClientPrefs.Get("recvdir", ""); } catch (Exception) { }
+            custom = (custom ?? "").Trim().Trim('"');
+            if (custom.Length > 0)
+            {
+                try
+                {
+                    if (!Directory.Exists(custom)) Directory.CreateDirectory(custom);
+                    return custom;
+                }
+                catch (Exception)
+                {
+                    // 目录建不出来（盘符没了 / 没权限）→ 回落，别让收文件直接失败
+                }
+            }
+            return DefaultSaveDir();
         }
 
         void Log(string level, string msg)

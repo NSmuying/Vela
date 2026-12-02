@@ -834,6 +834,9 @@ namespace Vela
         Card _dropZone;
         Card _noteCard;
         Btn _btnPick, _btnPickDir, _btnOpenDir, _btnTxClear;
+        Btn _btnChangeDir;
+        Label _lblSaveDir;
+        readonly ToolTip _tip = new ToolTip { AutoPopDelay = 8000, InitialDelay = 400, ReshowDelay = 200 };
         Btn[] _limBtns = new Btn[4];
         Label _lblTxSelf;
 
@@ -1184,6 +1187,8 @@ namespace Vela
             if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 252, 112, 32);
             if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 252, 104, 32);
             if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 252, 108, 32);
+            if (_lblSaveDir != null) _lblSaveDir.Bounds = new Rectangle(18, 286, Math.Max(120, inner - 70), 18);
+            if (_btnChangeDir != null) _btnChangeDir.Bounds = new Rectangle(Math.Max(160, inner - 62), 284, 58, 20);
             if (_noteCard != null)
             {
                 const int noteTop = 348;
@@ -2100,6 +2105,25 @@ namespace Vela
             _btnOpenDir.Click += delegate { OpenSaveDir(); };
             c.Controls.Add(_btnOpenDir);
 
+            _btnChangeDir = new Btn { Text = "更改", Kind = Btn.Style.Ghost, Bounds = new Rectangle(302, 284, 58, 20), Font = T.F(7.6f) };
+            _btnChangeDir.Click += delegate { ChangeSaveDir(); };
+            c.Controls.Add(_btnChangeDir);
+
+            _lblSaveDir = new Label
+            {
+                Font = T.F(8f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                AutoEllipsis = true,
+                Bounds = new Rectangle(18, 286, 360, 18),
+                Text = "保存到：" + _hub.SaveDir
+            };
+            _lblSaveDir.Click += delegate { ChangeSaveDir(); };
+            _lblSaveDir.Cursor = Cursors.Hand;
+            c.Controls.Add(_lblSaveDir);
+            _tip.SetToolTip(_lblSaveDir, _hub.SaveDir + "（点这里可以换）");
+
             // ---- 限速 ----
             c.Controls.Add(new Label
             {
@@ -2360,6 +2384,41 @@ namespace Vela
                 if (_txList != null) _txList.Invalidate();
             }
             catch (Exception ex) { MessageBox.Show(this, "发送失败：" + ex.Message, "传输"); }
+        }
+
+        void ChangeSaveDir()
+        {
+            using (var d = new FolderBrowserDialog())
+            {
+                d.Description = "选择接收到的文件保存到哪里";
+                d.ShowNewFolderButton = true;
+                try
+                {
+                    if (Directory.Exists(_hub.SaveDir)) d.SelectedPath = _hub.SaveDir;
+                }
+                catch (Exception) { }
+
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                string p = (d.SelectedPath ?? "").Trim();
+                if (p.Length == 0) return;
+
+                try
+                {
+                    Directory.CreateDirectory(p);
+                    _hub.SaveDir = p;
+                    ClientPrefs.Set("recvdir", p);
+                    if (_lblSaveDir != null)
+                    {
+                        _lblSaveDir.Text = "保存到：" + p;
+                        _tip.SetToolTip(_lblSaveDir, p + "（点这里可以换）");
+                    }
+                    AppendLog("INFO", "接收目录改为：" + p);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "这个位置不能用：" + ex.Message + "\n\n换一个文件夹试试。", "接收目录");
+                }
+            }
         }
 
         void OpenSaveDir()
