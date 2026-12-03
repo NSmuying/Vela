@@ -41,8 +41,9 @@ namespace Vela
             _close = new Button();
             _close.FlatStyle = FlatStyle.Flat;
             _close.FlatAppearance.BorderSize = 0;
-            _close.BackColor = pink ? Color.FromArgb(38, 44, 58) : Surface;
-            _close.ForeColor = pink ? Color.FromArgb(228, 232, 240) : T.Sub;
+            bool pinkLight = pink && T.Light;
+            _close.BackColor = pink ? (pinkLight ? Color.FromArgb(243, 208, 222) : Color.FromArgb(38, 44, 58)) : Surface;
+            _close.ForeColor = pink ? (pinkLight ? Color.FromArgb(122, 62, 84) : Color.FromArgb(228, 232, 240)) : T.Sub;
             _close.Font = new Font(T.IconFont, 9f);
             _close.Text = "\uE711";
             _close.Bounds = new Rectangle(w - 42, 10, 30, 26);
@@ -91,18 +92,31 @@ namespace Vela
                 // 顶部条：深色「半透明的玻璃感」——不可能真透明到桌面，
                 // 所以用暗色渐变 + 顶部高光 + 底缘细线，做出玻璃面板的观感。
                 var head = new Rectangle(0, 0, Width, 44);
-                using (var lg = new LinearGradientBrush(head,
-                           Color.FromArgb(30, 35, 47), Color.FromArgb(44, 51, 68), 90f))
-                    g.FillRectangle(lg, head);
-                // 顶部一道高光，模拟玻璃上沿
-                using (var hl = new SolidBrush(Color.FromArgb(46, 255, 255, 255)))
-                    g.FillRectangle(hl, 0, 0, Width, 1);
-                // 底缘一道淡淡的亮线，把「玻璃条」和粉色正文分开
-                using (var line = new Pen(Color.FromArgb(60, 255, 255, 255)))
-                    g.DrawLine(line, 0, 43, Width, 43);
-
-                using (var b = new SolidBrush(Color.FromArgb(240, 244, 250)))
-                    g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
+                if (T.Light)
+                {
+                    // 浅色：比正文的浅粉再深一档的玫瑰粉，作为「有色头带」而不是深灰条
+                    using (var lg = new LinearGradientBrush(head,
+                               Color.FromArgb(246, 219, 231), Color.FromArgb(236, 197, 214), 90f))
+                        g.FillRectangle(lg, head);
+                    using (var hl = new SolidBrush(Color.FromArgb(120, 255, 255, 255)))
+                        g.FillRectangle(hl, 0, 0, Width, 1);
+                    using (var line = new Pen(Color.FromArgb(150, 214, 168, 189)))
+                        g.DrawLine(line, 0, 43, Width, 43);
+                    using (var b = new SolidBrush(Color.FromArgb(112, 54, 76)))
+                        g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
+                }
+                else
+                {
+                    using (var lg = new LinearGradientBrush(head,
+                               Color.FromArgb(30, 35, 47), Color.FromArgb(44, 51, 68), 90f))
+                        g.FillRectangle(lg, head);
+                    using (var hl = new SolidBrush(Color.FromArgb(46, 255, 255, 255)))
+                        g.FillRectangle(hl, 0, 0, Width, 1);
+                    using (var line = new Pen(Color.FromArgb(60, 255, 255, 255)))
+                        g.DrawLine(line, 0, 43, Width, 43);
+                    using (var b = new SolidBrush(Color.FromArgb(240, 244, 250)))
+                        g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
+                }
                 using (var b = new SolidBrush(T.Accent2)) g.FillRectangle(b, 8, 15, 3, 14);
             }
             else
