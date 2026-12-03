@@ -111,17 +111,66 @@ namespace Vela
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.Clear(Color.Transparent);
-                    using (var br = new LinearGradientBrush(new Rectangle(0, 0, 64, 64), Accent, Accent2, 45f))
-                        g.FillEllipse(br, 1, 1, 62, 62);
-                    using (var f = new Font("Segoe UI", 30f, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                    using (var wb = new SolidBrush(Color.White))
-                        g.DrawString("V", f, wb, new RectangleF(0, 0, 64, 64), sf);
+                    var lg = AppLogo(64);
+                    if (lg != null) g.DrawImageUnscaled(lg, 0, 0);
+                    else
+                    {
+                        using (var br = new LinearGradientBrush(new Rectangle(0, 0, 64, 64), Accent, Accent2, 45f))
+                            g.FillEllipse(br, 1, 1, 62, 62);
+                    }
                 }
                 IntPtr h = bmp.GetHicon();
                 try { return (Icon)Icon.FromHandle(h).Clone(); }
                 finally { DestroyIcon(h); }
             }
+        }
+
+        static Icon _appIco;
+
+        // 应用图标：从 exe 内嵌资源里按目标尺寸取，避免小图放大糊掉
+        // 按内容裁掉透明留白再铺满目标尺寸（关于页那种大图标用）
+        public static Bitmap AppLogoFit(int size)
+        {
+            try
+            {
+                using (var big = AppLogo(128))
+                {
+                    int x0 = 128, y0 = 128, x1 = -1, y1 = -1;
+                    for (int y = 0; y < 128; y++)
+                        for (int x = 0; x < 128; x++)
+                            if (big.GetPixel(x, y).A > 8)
+                            {
+                                if (x < x0) x0 = x; if (y < y0) y0 = y;
+                                if (x > x1) x1 = x; if (y > y1) y1 = y;
+                            }
+                    if (x1 < 0) return AppLogo(size);
+                    var src = new Rectangle(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+                    float k = Math.Min((float)size / src.Width, (float)size / src.Height);
+                    int w = (int)(src.Width * k), h = (int)(src.Height * k);
+                    var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.Clear(Color.Transparent);
+                        g.DrawImage(big, new Rectangle((size - w) / 2, (size - h) / 2, w, h), src, GraphicsUnit.Pixel);
+                    }
+                    return bmp;
+                }
+            }
+            catch (Exception) { return AppLogo(size); }
+        }
+
+        public static Bitmap AppLogo(int size)
+        {
+            try
+            {
+                if (_appIco == null)
+                    _appIco = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                using (var scaled = new Icon(_appIco, size, size))
+                    return scaled.ToBitmap();
+            }
+            catch (Exception) { return null; }
         }
 
         public static GraphicsPath Round(Rectangle r, int rad)
@@ -1595,14 +1644,8 @@ namespace Vela
                 using (var g = Graphics.FromImage(bmp))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var br = new LinearGradientBrush(new Rectangle(0, 0, 32, 32), T.Accent, T.Accent2, 45f))
-                        g.FillEllipse(br, 1, 1, 30, 30);
-                    using (var f = new Font("Segoe UI", 15f, FontStyle.Bold))
-                    using (var b = new SolidBrush(Color.White))
-                    {
-                        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                        g.DrawString("V", f, b, new RectangleF(0, 0, 32, 32), sf);
-                    }
+                    var tb = T.AppLogo(32);
+                    if (tb != null) g.DrawImageUnscaled(tb, 0, 0);
                 }
 
                 var menu = new ContextMenuStrip();
@@ -1863,15 +1906,11 @@ namespace Vela
             bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
             Controls.Add(bar);
 
-            var logo = new Card { Bounds = new Rectangle(18, 10, 26, 26), Radius = 8, FillColor = T.Accent, BorderColor = T.Accent };
+            var logo = new Card { Bounds = new Rectangle(18, 10, 26, 26), Radius = 8, FillColor = T.Nav, BorderColor = T.Nav };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                using (var f = T.FB(13f))
-                using (var b = new SolidBrush(Color.White))
-                {
-                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    e.Graphics.DrawString("V", f, b, new RectangleF(0, 0, 26, 26), sf);
-                }
+                var ib = T.AppLogo(26);
+                if (ib != null) e.Graphics.DrawImageUnscaled(ib, 0, 0);
             };
             bar.Controls.Add(logo);
 
@@ -3111,15 +3150,11 @@ namespace Vela
             _cAboutTop = c;
             host.Controls.Add(c);
 
-            var logo = new Card { Bounds = new Rectangle(24, 24, 56, 56), Radius = 16, FillColor = T.Accent, BorderColor = T.Accent };
+            var logo = new Card { Bounds = new Rectangle(24, 24, 56, 56), Radius = 16, FillColor = T.Card, BorderColor = T.Card };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                using (var f = T.FB(26f))
-                using (var b = new SolidBrush(Color.White))
-                {
-                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    e.Graphics.DrawString("V", f, b, new RectangleF(0, 0, 56, 56), sf);
-                }
+                var ib = T.AppLogoFit(52);
+                if (ib != null) e.Graphics.DrawImageUnscaled(ib, 0, 0);
             };
             c.Controls.Add(logo);
 
