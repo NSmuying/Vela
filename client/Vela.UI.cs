@@ -3263,7 +3263,7 @@ namespace Vela
                 if (ib != null)
                 {
                     e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    int w = ib.Width, h = ib.Height;
+                    int w = (int)(ib.Width * 1.75f), h = (int)(ib.Height * 1.75f);
                     e.Graphics.DrawImage(ib, new Rectangle((84 - w) / 2, (84 - h) / 2, w, h));
                 }
             };
