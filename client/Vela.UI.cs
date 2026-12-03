@@ -145,7 +145,7 @@ namespace Vela
                             }
                     if (x1 < 0) return AppLogo(size);
                     var src = new Rectangle(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-                    float k = Math.Min((float)size / src.Width, (float)size / src.Height) * 1.45f;   // 放大 45%，让团子更贴近方框
+                    float k = (float)size / Math.Max(1, src.Height);   // 宽图优先铺满高度，两侧裁切，视觉最满   // 放大 45%，让团子更贴近方框
                     int w = (int)(src.Width * k), h = (int)(src.Height * k);
                     var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                     using (var g = Graphics.FromImage(bmp))
