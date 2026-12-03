@@ -111,7 +111,7 @@ namespace Vela
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.Clear(Color.Transparent);
-                    var lg = AppLogo(64);
+                    var lg = AppLogoFit(64);
                     if (lg != null) g.DrawImageUnscaled(lg, 0, 0);
                     else
                     {
@@ -145,7 +145,7 @@ namespace Vela
                             }
                     if (x1 < 0) return AppLogo(size);
                     var src = new Rectangle(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-                    float k = Math.Min((float)size / src.Width, (float)size / src.Height);
+                    float k = Math.Min((float)size / src.Width, (float)size / src.Height) * 1.45f;   // 放大 45%，让团子更贴近方框
                     int w = (int)(src.Width * k), h = (int)(src.Height * k);
                     var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                     using (var g = Graphics.FromImage(bmp))
@@ -1731,7 +1731,7 @@ namespace Vela
                 using (var g = Graphics.FromImage(bmp))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    var tb = T.AppLogo(40);
+                    var tb = T.AppLogoFit(40);
                     if (tb != null) g.DrawImageUnscaled(tb, 0, 0);
                 }
 
