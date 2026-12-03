@@ -1301,7 +1301,7 @@ namespace Vela
 
         public MainForm()
         {
-            T.Apply(ClientPrefs.Get("theme", "dark") == "light");
+            T.Apply(ClientPrefs.Get("theme", "light") == "light");
             Text = Brand.Name;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -2020,21 +2020,22 @@ namespace Vela
             bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
             Controls.Add(bar);
 
-            var logo = new Card { Bounds = new Rectangle(12, 5, 38, 38), Radius = 10, FillColor = T.Nav, BorderColor = T.Nav };
+            var logo = new Card { Bounds = new Rectangle(12, 5, 38, 38), Radius = 10, FillColor = T.Bg, BorderColor = T.Bg };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                var ib = T.AppLogoFit(36);
+                var ib = T.AppLogoFit(38);
                 if (ib != null)
                 {
                     var g0 = e.Graphics;
                     g0.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    g0.DrawImage(ib, new Rectangle(1, 1, 36, 36));
+                    g0.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    g0.DrawImage(ib, new Rectangle(0, 0, 38, 38));   // 铺满方框，视觉上居中且更大
                 }
             };
             bar.Controls.Add(logo);
 
             // 「Vela」双色：Ve 粉、la 淡蓝，对应图标里两只团子的配色
-            var title = new T.BrandTitle { TitleF = T.HupoFont(21f), Location = new Point(58, 4) };
+            var title = new T.BrandTitle { TitleF = T.HupoFont(21f), Location = new Point(58, 8) };
             title.OnDrag = delegate (MouseEventArgs e) { Drag(e); };
             title.OnDbl = delegate { ToggleMax(); };
             bar.Controls.Add(title);
