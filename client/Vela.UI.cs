@@ -220,13 +220,28 @@ namespace Vela
             }
         }
 
+        static System.Drawing.Text.PrivateFontCollection _pfc;
+
         public static Font TitleFont(float size)
         {
+            // 直接加载 simyou.ttf，避免 GDI 把 "YouYuan" 悄悄回退成宋体
             try
             {
-                var f = new Font("YouYuan", size, FontStyle.Bold);
-                if (f.Name.IndexOf("You", StringComparison.OrdinalIgnoreCase) >= 0) return f;
-                f.Dispose();
+                if (_pfc == null)
+                {
+                    var dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+                    foreach (var n in new[] { "simyou.ttf", "SIMYOU.TTF" })
+                    {
+                        var p = System.IO.Path.Combine(dir, n);
+                        if (!System.IO.File.Exists(p)) continue;
+                        _pfc = new System.Drawing.Text.PrivateFontCollection();
+                        _pfc.AddFontFile(p);
+                        if (_pfc.Families.Length == 0) { _pfc.Dispose(); _pfc = null; }
+                        break;
+                    }
+                }
+                if (_pfc != null && _pfc.Families.Length > 0)
+                    return new Font(_pfc.Families[0], size, FontStyle.Bold);
             }
             catch (Exception) { }
             try { return new Font("微软雅黑", size, FontStyle.Bold); } catch (Exception) { }
@@ -1716,7 +1731,7 @@ namespace Vela
                 using (var g = Graphics.FromImage(bmp))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    var tb = T.AppLogo(32);
+                    var tb = T.AppLogo(40);
                     if (tb != null) g.DrawImageUnscaled(tb, 0, 0);
                 }
 
@@ -1978,21 +1993,21 @@ namespace Vela
             bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
             Controls.Add(bar);
 
-            var logo = new Card { Bounds = new Rectangle(14, 8, 32, 32), Radius = 9, FillColor = T.Nav, BorderColor = T.Nav };
+            var logo = new Card { Bounds = new Rectangle(12, 5, 38, 38), Radius = 10, FillColor = T.Nav, BorderColor = T.Nav };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                var ib = T.AppLogoFit(30);
+                var ib = T.AppLogoFit(36);
                 if (ib != null)
                 {
                     var g0 = e.Graphics;
                     g0.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    g0.DrawImage(ib, new Rectangle(1, 1, 30, 30));
+                    g0.DrawImage(ib, new Rectangle(1, 1, 36, 36));
                 }
             };
             bar.Controls.Add(logo);
 
             // 「Vela」双色：Ve 粉、la 淡蓝，对应图标里两只团子的配色
-            var title = new T.BrandTitle { TitleF = T.TitleFont(14f), Location = new Point(52, 9) };
+            var title = new T.BrandTitle { TitleF = T.TitleFont(17f), Location = new Point(58, 7) };
             title.OnDrag = delegate (MouseEventArgs e) { Drag(e); };
             title.OnDbl = delegate { ToggleMax(); };
             bar.Controls.Add(title);
@@ -2005,7 +2020,7 @@ namespace Vela
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(title.Right + 8, 17)
+                Location = new Point(title.Right + 8, 18)
             };
             bar.Controls.Add(ver);
 
@@ -3222,11 +3237,11 @@ namespace Vela
             _cAboutTop = c;
             host.Controls.Add(c);
 
-            var logo = new Card { Bounds = new Rectangle(24, 24, 56, 56), Radius = 16, FillColor = T.Card, BorderColor = T.Card };
+            var logo = new Card { Bounds = new Rectangle(22, 20, 72, 72), Radius = 16, FillColor = T.Card, BorderColor = T.Card };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                var ib = T.AppLogoFit(52);
-                if (ib != null) e.Graphics.DrawImageUnscaled(ib, 0, 0);
+                var ib = T.AppLogoFit(68);
+                if (ib != null) e.Graphics.DrawImageUnscaled(ib, 2, 2);
             };
             c.Controls.Add(logo);
 
