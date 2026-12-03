@@ -3347,7 +3347,10 @@ namespace Vela
                 Bounds = new Rectangle(24, 244, 726, 18)
             });
 
-            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, 206), Title = "更新记录", Hint = "当前是 " + Brand.Version };
+            // 关于页可视高度不固定：下半卡按剩余空间撑满，避免卡片底边被页面裁掉导致最后几行看不见
+            int pageH = host.Height;
+            int c2H = Math.Max(150, pageH - 296);
+            var c2 = new Card { Bounds = new Rectangle(10, 290, 774, c2H), Title = "更新记录", Hint = "当前是 " + Brand.Version };
             _cAboutBottom = c2;
             host.Controls.Add(c2);
 
@@ -3372,7 +3375,7 @@ namespace Vela
             // 自绘卡片上既不能放透明 Label、Paint 也被卡片自身覆盖，这条最稳。
             var notesBox = new RichTextBox
             {
-                Bounds = new Rectangle(18, 56, 738, 138),   // 让开卡片自己画的「当前是 x.y.z」那一行
+                Bounds = new Rectangle(18, 56, 738, Math.Max(60, c2H - 72)),   // 高度按卡片算，底部留 16px 给分隔线
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Sub,
@@ -3385,6 +3388,13 @@ namespace Vela
             };
             c2.Controls.Add(notesBox);
             notesBox.BringToFront();
+
+            // 正文框底部补一条细线：既收住内容，也告诉用户「这里可以往下滚」
+            c2.Paint += delegate (object s0, PaintEventArgs e0)
+            {
+                using (var p = new Pen(T.Line))
+                    e0.Graphics.DrawLine(p, 18, c2H - 14, 756, c2H - 14);
+            };
         }
 
         // ============================================================ 状态栏
