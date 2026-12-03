@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.6.5";
+        public const string Ver = "1.6.6";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -540,9 +540,9 @@ namespace Vela
         static extern bool DeviceIoControl(IntPtr h, uint code, byte[] inb, uint inl,
                                            byte[] outb, uint outl, out uint ret, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true)]
-        static extern bool ReadFile(IntPtr h, byte[] buf, uint n, out uint read, IntPtr ov);
+        static extern bool ReadFile(IntPtr h, IntPtr buf, uint n, out uint read, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true)]
-        static extern bool WriteFile(IntPtr h, byte[] buf, uint n, out uint written, IntPtr ov);
+        static extern bool WriteFile(IntPtr h, IntPtr buf, uint n, out uint written, IntPtr ov);
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool GetOverlappedResult(IntPtr h, IntPtr ov, out uint transferred, bool wait);
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -666,14 +666,19 @@ namespace Vela
         {
             _th = new Thread(() =>
             {
-                var buf = new byte[4096];
+                // 必须用非托管缓冲区：异步读在 ReadFile 返回后由驱动异步写入，
+                // 托管数组此时可能已被解除固定/移动，写入就会破坏托管堆（表现为 CLR 0xc0000005 崩溃）
+                IntPtr buf = Marshal.AllocHGlobal(4096);
+                bool bufLeaked = false;
+                try
+                {
                 while (_run && !_closed)
                 {
                     var h = _h;
                     if (h == IntPtr.Zero) break;
                     ResetEvent(_rEv);
                     uint n;
-                    bool ok = ReadFile(h, buf, (uint)buf.Length, out n, _rOv);
+                    bool ok = ReadFile(h, buf, 4096u, out n, _rOv);
                     if (!ok)
                     {
                         int e = Marshal.GetLastWin32Error();
@@ -710,8 +715,16 @@ namespace Vela
                     }
                     if (n == 0) continue;
                     var f = new byte[n];
-                    Buffer.BlockCopy(buf, 0, f, 0, (int)n);
+                    Marshal.Copy(buf, f, 0, (int)n);
                     try { onFrame(f); } catch (Exception) { }
+                }
+                }
+                finally
+                {
+                    // 退出前确保没有未完成的读还指着这块内存
+                    try { if (_h != IntPtr.Zero) CancelIoEx(_h, _rOv); } catch (Exception) { }
+                    if (WaitForSingleObject(_rEv, 1000) != WAIT_OBJECT_0) bufLeaked = true;
+                    if (!bufLeaked) { try { Marshal.FreeHGlobal(buf); } catch (Exception) { } }
                 }
             });
             _th.IsBackground = true;
@@ -724,40 +737,56 @@ namespace Vela
             if (_h == IntPtr.Zero || _closed) return false;
             LastWriteCanceled = false;
             ResetEvent(_wEv);
-            uint w;
-            bool ok = WriteFile(_h, frame, (uint)frame.Length, out w, _wOv);
-            if (!ok)
+
+            // 异步写完成前必须让这块内存保持固定：P/Invoke 的临时固定会在返回后立刻解除，
+            // 驱动再往里写就是写已回收的堆（表现为 CLR 0xc0000005 / 80131506 的闪退）。
+            GCHandle pin = GCHandle.Alloc(frame, GCHandleType.Pinned);
+            bool release = true;
+            try
             {
-                int e = Marshal.GetLastWin32Error();
-                if (e != ERROR_IO_PENDING)
+                uint w;
+                bool ok = WriteFile(_h, pin.AddrOfPinnedObject(), (uint)frame.Length, out w, _wOv);
+                if (!ok)
                 {
-                    Interlocked.Increment(ref WriteFailures);
-                    return false;
-                }
-                if (WaitForSingleObject(_wEv, 300) != WAIT_OBJECT_0)
-                {
-                    // 驱动 300ms 还没吃下这一帧：取消这次写，丢帧，绝不让队列被它堵死
-                    try { CancelIoEx(_h, _wOv); } catch (Exception) { }
-                    if (WaitForSingleObject(_wEv, 1000) != WAIT_OBJECT_0)
+                    int e = Marshal.GetLastWin32Error();
+                    if (e != ERROR_IO_PENDING)
                     {
-                        // 取消都没能落地：这块 OVERLAPPED 仍被驱动引用，换一块新的，
-                        // 旧的那块故意不释放（泄漏 32 字节，好过访问已释放内存导致整进程崩溃）
-                        _wOv = AllocOverlapped(_wEv);
+                        Interlocked.Increment(ref WriteFailures);
+                        return false;
                     }
-                    LastWriteCanceled = true;
-                    Interlocked.Increment(ref WriteTimeouts);
-                    return false;
+
+                    if (WaitForSingleObject(_wEv, 300) != WAIT_OBJECT_0)
+                    {
+                        // 驱动 300ms 还没吃下这一帧：取消这次写，丢帧，绝不让队列被它堵死
+                        try { CancelIoEx(_h, _wOv); } catch (Exception) { }
+                        if (WaitForSingleObject(_wEv, 1000) != WAIT_OBJECT_0)
+                        {
+                            // 取消都没落地：这块 OVERLAPPED 仍被驱动引用，换一块新的，
+                            // 旧的那块故意不释放（泄漏 32 字节，好过访问已释放内存）
+                            _wOv = AllocOverlapped(_wEv);
+                        }
+                        release = false;      // 这次写的缓冲区可能仍被驱动引用，绝不解除固定
+                        LastWriteCanceled = true;
+                        Interlocked.Increment(ref WriteTimeouts);
+                        return false;
+                    }
+
+                    uint got;
+                    if (!GetOverlappedResult(_h, _wOv, out got, false))
+                    {
+                        int e2 = Marshal.GetLastWin32Error();
+                        if (e2 == ERROR_OPERATION_ABORTED) { LastWriteCanceled = true; Interlocked.Increment(ref WriteTimeouts); }
+                        else Interlocked.Increment(ref WriteFailures);
+                        release = false;
+                        return false;
+                    }
                 }
-                uint got;
-                if (!GetOverlappedResult(_h, _wOv, out got, false))
-                {
-                    int e2 = Marshal.GetLastWin32Error();
-                    if (e2 == ERROR_OPERATION_ABORTED) { LastWriteCanceled = true; Interlocked.Increment(ref WriteTimeouts); }
-                    else Interlocked.Increment(ref WriteFailures);
-                    return false;
-                }
+                return true;
             }
-            return true;
+            finally
+            {
+                if (release && pin.IsAllocated) pin.Free();
+            }
         }
 
         // 取消该设备上所有挂起的异步 IO（关闭前调用，避免 CloseHandle 卡住）
