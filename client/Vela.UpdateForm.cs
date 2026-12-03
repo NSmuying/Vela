@@ -200,7 +200,7 @@ namespace Vela
             box.ReadOnly = true;
             box.ScrollBars = ScrollBars.Vertical;
             box.BorderStyle = BorderStyle.None;
-            box.BackColor = T.Card2;
+            box.BackColor = T.Light ? T.Card2 : T.Card;
             box.ForeColor = T.Text;
             box.Font = new Font(T.MonoFont, 8.8f);
             box.Bounds = new Rectangle(16, 56, 448, 156);
@@ -209,7 +209,7 @@ namespace Vela
 
             _chk = new Tick();
             _chk.Text = "本版本不再提醒";
-            _chk.BackColor = T.Card;   // 跟弹窗主体同色，别再出现一条深色带
+            _chk.BackColor = Body.BackColor;   // 跟随弹窗底色（粉/梅子），不能再写死卡片色
             _chk.Bounds = new Rectangle(22, 297, 200, 20);
             Body.Controls.Add(_chk);
 
@@ -310,7 +310,7 @@ namespace Vela
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var track = new Rectangle(20, 60, 420, 8);
-            using (var path = T.Round(track, 4)) using (var b = new SolidBrush(T.Card2)) g.FillPath(b, path);
+            using (var path = T.Round(track, 4)) using (var b = new SolidBrush(T.Light ? Color.FromArgb(244, 214, 226) : Color.FromArgb(58, 48, 56))) g.FillPath(b, path);
             double p = 0;
             lock (this) p = _total > 0 ? Math.Min(1.0, (double)_got / _total) : 0;
             if (p > 0.01)
@@ -318,7 +318,7 @@ namespace Vela
                 var fill = new Rectangle(20, 60, Math.Max(4, (int)(420 * p)), 8);
                 using (var path = T.Round(fill, 4)) using (var b = new SolidBrush(T.Accent)) g.FillPath(b, path);
             }
-            using (var b = new SolidBrush(T.Dim))
+            using (var b = new SolidBrush(T.Light ? T.Sub : Color.FromArgb(198, 186, 196)))
                 g.DrawString("下载完成后会自动校验 SHA-256，再替换程序并重启。", T.F(8.2f), b, new PointF(20, 76));
         }
     }
