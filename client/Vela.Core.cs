@@ -559,7 +559,7 @@ namespace Vela
         IntPtr _h = IntPtr.Zero;
         Thread _th;
 
-        // 关键：句柄用 FILE_FLAG_OVERLAPPED 打开（n2n 的 src/win32/wintap.c 也是这么做的）。
+        // 关键：句柄用 FILE_FLAG_OVERLAPPED 打开（重叠 IO 的标准做法）。
         // 同步句柄下，驱动一次不返回就把调用线程粘死几十秒；异步句柄下 ReadFile/WriteFile
         // 只会返回 ERROR_IO_PENDING，线程改用 WaitForSingleObject 等，可以设超时、可以取消。
         IntPtr _rOv, _wOv;          // OVERLAPPED 结构
@@ -591,13 +591,13 @@ namespace Vela
 
         public bool Open(string path)
         {
-            // share = 0（独占，和 n2n 一致）：避免两个进程同时往同一张卡里写字节
+            // share = 0（独占打开）：避免两个进程同时往同一张卡里写字节
             _h = CreateFileW(path, 0x80000000 | 0x40000000, 0, IntPtr.Zero, 3,
                              FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_OVERLAPPED, IntPtr.Zero);
             if (_h == IntPtr.Zero || _h.ToInt64() == -1)
             {
                 int e = Marshal.GetLastWin32Error();
-                string why = e == 32 ? "（设备被其它程序占用，先退出另一个 Vela 或 n2n）" : "";
+                string why = e == 32 ? "（设备被其它程序占用，先退出另一个 Vela 或其它虚拟网卡程序）" : "";
                 throw new IOException("打开 TAP 设备失败 (Win32 " + e + ")" + why);
             }
 
@@ -1115,9 +1115,9 @@ namespace Vela
             _run = true;
             if (_tap != null)
                 _tap.StartRead(OnTapFrame, delegate (string m) { Log("WARN", m); });
-            _rx = new Thread(RxLoop); _rx.IsBackground = true; _rx.Start();
-            _tick = new Thread(TickLoop); _tick.IsBackground = true; _tick.Start();
-            _tapW = new Thread(TapWriteLoop); _tapW.IsBackground = true; _tapW.Start();
+            _rx = new Thread(Guard("收包", RxLoop)); _rx.IsBackground = true; _rx.Start();
+            _tick = new Thread(Guard("定时", TickLoop)); _tick.IsBackground = true; _tick.Start();
+            _tapW = new Thread(Guard("写回", TapWriteLoop)); _tapW.IsBackground = true; _tapW.Start();
             SetState("已连接");
             Step("握手完成", true, "服务器回声 " + EchoOk + "/" + EchoAll + "，RTT " + SrvRtt.ToString("0") + "ms");
             return true;
@@ -1665,6 +1665,20 @@ namespace Vela
             catch (Exception) { }
         }
 
+        /// <summary>后台线程兜底：任何未处理异常都只记日志、不让进程直接消失。</summary>
+        ThreadStart Guard(string name, ThreadStart body)
+        {
+            return delegate
+            {
+                try { body(); }
+                catch (Exception ex)
+                {
+                    Log("ERROR", name + "线程异常退出：" + ex.GetType().Name + " " + ex.Message);
+                    try { SetState("异常断开"); } catch (Exception) { }
+                }
+            };
+        }
+
         void RxLoop()
         {
             var buf = new byte[2048];
@@ -1799,7 +1813,7 @@ namespace Vela
                 var now = DateTime.UtcNow;
                 lock (_lk)
                 {
-                    // 对端静默太久就摘掉（n2n 的 PEER_TIMEOUT 思路），避免"人已下线还显示在线"
+                    // 对端静默太久就摘掉（超时自动摘除），避免"人已下线还显示在线"
                     if (t % 20 == 0)
                     {
                         List<string> dead = null;

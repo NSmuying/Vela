@@ -2269,7 +2269,7 @@ namespace Vela
             _lvPeers.Columns.Add("方式", 54);
             _lvPeers.Columns.Add("延迟", 66);
             _lvPeers.Columns.Add("丢包", 46);
-            _lvPeers.OwnerDraw = false;   // 交给系统画：和 n2n 的服务器列表一样，最稳
+            _lvPeers.OwnerDraw = false;   // 交给系统画：系统原生绘制，最稳
             _lvPeers.BackColor = T.Card;
             _lvPeers.ForeColor = T.Text;
             // 深色下不再调用 SetWindowTheme：个别系统会把隐藏表头的列分隔线画进列表区域
@@ -3133,7 +3133,7 @@ namespace Vela
                 "1.6.3   界面修复：占位提示不可见、切页空白、关于页被上卡盖住、说明卡压边、更新弹窗双开与配色",
                 "1.6.0   五个根因全修：媒体状态 IOCTL、重叠 IO、身份 MAC、地址 Duplicate、断开删 IP；ARP 自答",
                 "1.5.1   更新源多路兜底：自有镜像 → 国内公共加速 → GitHub；关于页可自填镜像并当场测试",
-                "1.5.0   虚拟网卡改用重叠 IO（对齐 n2n），写超时取消，彻底解决写回卡住与断开卡死",
+                "1.5.0   虚拟网卡改用重叠 IO，写超时取消，彻底解决写回卡住与断开卡死",
                 "1.4.0   数据面遥测（TAP 读出 / 发出 / 收到 / 写回）、写回独立线程、按网卡校验虚拟 IP",
                 "1.3.6   修正虚拟网卡「媒体状态」的 IOCTL 取值，网卡能真正变为已连接",
                 "1.3.0   探测帧类型透传、服务端不再重写时间戳（修复中转下延迟测不到）",
