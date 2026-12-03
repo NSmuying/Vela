@@ -161,6 +161,78 @@ namespace Vela
             catch (Exception) { return AppLogo(size); }
         }
 
+        // 标题栏用的字体：幼圆优先，缺失则微软雅黑（都拿不到再退回默认）
+        // ------------------------------------------------------------ 双色标题
+        public class BrandTitle : Control
+        {
+            public Font TitleF;
+            public Color C1 = Color.FromArgb(0xE0, 0x8F, 0xAE), C2 = Color.FromArgb(0x7F, 0xA6, 0xD9);
+            public string T1 = "Ve", T2 = "la";
+            public Action<MouseEventArgs> OnDrag;
+            public Action OnDbl;
+
+            public BrandTitle()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                         ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+                BackColor = Color.Transparent;
+                Cursor = Cursors.Default;
+            }
+
+            SizeF Measure(Graphics g, string t)
+            {
+                var fmt = StringFormat.GenericTypographic;
+                fmt.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces;
+                return g.MeasureString(t, TitleF, new PointF(0, 0), fmt);
+            }
+
+            public void AutoFit()
+            {
+                using (var g = CreateGraphics())
+                {
+                    var a = Measure(g, T1); var b = Measure(g, T2);
+                    Width = (int)Math.Ceiling(a.Width + b.Width) + 1;
+                    Height = (int)Math.Ceiling(Math.Max(a.Height, b.Height));
+                }
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                var fmt = StringFormat.GenericTypographic;
+                fmt.FormatFlags |= StringFormatFlags.NoWrap;
+                var a = Measure(g, T1);
+                using (var b1 = new SolidBrush(C1)) g.DrawString(T1, TitleF, b1, 0, 0, fmt);
+                using (var b2 = new SolidBrush(C2)) g.DrawString(T2, TitleF, b2, a.Width - 2f, 0, fmt);
+            }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                if (OnDrag != null) OnDrag(e);
+                base.OnMouseDown(e);
+            }
+
+            protected override void OnMouseDoubleClick(MouseEventArgs e)
+            {
+                if (OnDbl != null) OnDbl();
+                base.OnMouseDoubleClick(e);
+            }
+        }
+
+        public static Font TitleFont(float size)
+        {
+            try
+            {
+                var f = new Font("YouYuan", size, FontStyle.Bold);
+                if (f.Name.IndexOf("You", StringComparison.OrdinalIgnoreCase) >= 0) return f;
+                f.Dispose();
+            }
+            catch (Exception) { }
+            try { return new Font("微软雅黑", size, FontStyle.Bold); } catch (Exception) { }
+            return FB(size);
+        }
+
         public static Bitmap AppLogo(int size)
         {
             try
@@ -1906,25 +1978,25 @@ namespace Vela
             bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
             Controls.Add(bar);
 
-            var logo = new Card { Bounds = new Rectangle(18, 10, 26, 26), Radius = 8, FillColor = T.Nav, BorderColor = T.Nav };
+            var logo = new Card { Bounds = new Rectangle(14, 8, 32, 32), Radius = 9, FillColor = T.Nav, BorderColor = T.Nav };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                var ib = T.AppLogo(26);
-                if (ib != null) e.Graphics.DrawImageUnscaled(ib, 0, 0);
+                var ib = T.AppLogoFit(30);
+                if (ib != null)
+                {
+                    var g0 = e.Graphics;
+                    g0.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g0.DrawImage(ib, new Rectangle(1, 1, 30, 30));
+                }
             };
             bar.Controls.Add(logo);
 
-            var name = new Label
-            {
-                Text = Brand.Name,
-                Font = T.FB(13f),
-                ForeColor = T.Text,
-                BackColor = Color.Transparent,
-                AutoSize = true,
-                Location = new Point(52, 13)
-            };
-            name.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
-            bar.Controls.Add(name);
+            // 「Vela」双色：Ve 粉、la 淡蓝，对应图标里两只团子的配色
+            var title = new T.BrandTitle { TitleF = T.TitleFont(14f), Location = new Point(52, 9) };
+            title.OnDrag = delegate (MouseEventArgs e) { Drag(e); };
+            title.OnDbl = delegate { ToggleMax(); };
+            bar.Controls.Add(title);
+            title.AutoFit();
 
             var ver = new Label
             {
@@ -1933,7 +2005,7 @@ namespace Vela
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(52 + TextRenderer.MeasureText(Brand.Name, T.FB(13f)).Width + 6, 18)
+                Location = new Point(title.Right + 8, 17)
             };
             bar.Controls.Add(ver);
 
@@ -1944,7 +2016,7 @@ namespace Vela
                 ForeColor = T.Warn,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(150, 18),
+                Location = new Point(ver.Right + 10, 17),
                 Cursor = Cursors.Hand
             };
             _lblNewVer.Click += delegate { Navigate(5); };
