@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.6.3";
+        public const string Ver = "1.6.4";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -36,6 +36,7 @@ namespace Vela
         public const byte THello = 1, TChallenge = 2, TAuth = 3, TAuthOk = 4, TAuthFail = 5;
         public const byte TEcho = 6, TEchoAck = 7, TMembers = 8, TData = 9, TBye = 10;
         public const byte TProbe = 11, TAck = 12;
+        public const byte TNatProbe = 13, TNatReply = 14;
 
         public const byte SOk = 0, SVipConflict = 2, SBadProof = 3, SNoGroup = 4,
                           SNeedAuth = 5, SRateLimit = 6, SBadVer = 7, SFull = 8;
@@ -266,6 +267,132 @@ namespace Vela
     {
         public string Guid, ConnName, Desc, DevicePath;
         public int Score;   // 越大越优先：干净的 TAP-Windows 高于被第三方软件改名的 TAP
+    }
+
+
+    /// <summary>NAT 类型探测结果。</summary>
+    public class NatResult
+    {
+        public string Kind = "无法判定";
+        public bool Public, Stable, PortPreserving, DestDependent;
+        public string Detail = "";
+        public string Advice = "";
+        public int PunchLevel;                 // 2=高 1=中 0=低
+        public double ElapsedMs;
+        public string PunchText { get { return PunchLevel >= 2 ? "高" : PunchLevel == 1 ? "中" : "低"; } }
+    }
+
+    /// <summary>用独立临时 socket 向服务器询问「你看到的我是什么地址」，据此判断 NAT 类型。</summary>
+    public static class NatProbe
+    {
+        static byte[] PackProbe(byte[] nonce)
+        {
+            return Pkt.Build(K.TNatProbe, new byte[6], new byte[6], 0, nonce, 0);
+        }
+
+        static IPEndPoint Ask(Socket s, IPEndPoint server, int timeoutMs, Action<string> step, string tag)
+        {
+            var nonce = H.Rand(8);
+            try { s.SendTo(PackProbe(nonce), server); }
+            catch (Exception ex) { if (step != null) step(tag + " 发送失败：" + ex.Message); return null; }
+
+            var buf = new byte[1500];
+            var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (true)
+            {
+                int left = (int)(until - DateTime.UtcNow).TotalMilliseconds;
+                if (left <= 0) break;
+                s.ReceiveTimeout = Math.Max(50, left);
+                EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                int n;
+                try { n = s.ReceiveFrom(buf, ref from); }
+                catch (Exception) { break; }
+                var p = Pkt.Parse(buf, n);
+                if (p == null || p.Type != K.TNatReply || p.Payload.Length < 14) continue;
+                bool same = true;
+                for (int i = 0; i < 8; i++) if (p.Payload[i] != nonce[i]) { same = false; break; }
+                if (!same) continue;
+                var ip = new IPAddress(new[] { p.Payload[8], p.Payload[9], p.Payload[10], p.Payload[11] });
+                int port = p.Payload[12] | (p.Payload[13] << 8);
+                return new IPEndPoint(ip, port);
+            }
+            if (step != null) step(tag + " 无应答（" + timeoutMs + "ms）");
+            return null;
+        }
+
+        public static NatResult Run(IPEndPoint server, int natPort, Action<string> step, int timeoutMs)
+        {
+            var r = new NatResult();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Socket s = null;
+            try
+            {
+                s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                s.Bind(new IPEndPoint(IPAddress.Any, 0));
+                var local = (IPEndPoint)s.LocalEndPoint;
+                if (step != null) step("本地端口 " + local.Port + "，探测 " + server);
+
+                var o1 = Ask(s, server, timeoutMs, step, "第 1 次");
+                if (o1 == null) { r.Detail = "服务器没有回应 NAT 探测"; r.Advice = "先确认服务器可达、UDP 端口已放行"; return r; }
+                if (step != null) step("服务器看到我：" + o1);
+                var o2 = Ask(s, server, timeoutMs, step, "第 2 次");
+                var o3 = Ask(s, server, timeoutMs, step, "第 3 次");
+
+                r.Stable = o2 != null && o3 != null && o2.Equals(o1) && o3.Equals(o1);
+                r.PortPreserving = o1.Port == local.Port;
+                r.Public = o1.Port == local.Port && IsLocalAddress(o1.Address);
+
+                if (natPort > 0)
+                {
+                    var o4 = Ask(s, new IPEndPoint(server.Address, natPort), timeoutMs, step, "换端口");
+                    if (o4 != null)
+                    {
+                        r.DestDependent = o4.Port != o1.Port;
+                        if (step != null) step("换目的地后看到：" + o4);
+                    }
+                    else if (step != null) step("备用端口没开，跳过「随目的地变化」");
+                }
+
+                if (r.Public) { r.Kind = "公网"; r.PunchLevel = 2; r.Advice = "本机地址直接可达，对方可直连。"; }
+                else if (!r.Stable || r.DestDependent) { r.Kind = "对称 NAT"; r.PunchLevel = 0; r.Advice = "映射随目的地变化，打洞成功率低，预计走中转。"; }
+                else if (r.PortPreserving) { r.Kind = "锥形（端口保持）"; r.PunchLevel = 2; r.Advice = "映射稳定且端口保持，打洞成功率较高。"; }
+                else { r.Kind = "锥形（端口不保持）"; r.PunchLevel = 1; r.Advice = "映射稳定但端口被改写，打洞有一定概率。"; }
+
+                r.Detail =
+                    "映射稳定性    " + (r.Stable ? "✓ 稳定（3 次一致）" : "✗ 不稳定（3 次观测不同）") + "\n" +
+                    "端口保持      " + (r.PortPreserving ? "✓ 是" : "✗ 否（本地 " + local.Port + " → 观测 " + o1.Port + "）") + "\n" +
+                    "随目的地变化  " + (natPort > 0 ? (r.DestDependent ? "✓ 是" : "✗ 否") : "— 未测（服务器未开备用端口）") + "\n" +
+                    "过滤行为      — 需组内其他成员配合深度检测";
+                return r;
+            }
+            catch (Exception ex)
+            {
+                r.Detail = ex.Message;
+                return r;
+            }
+            finally
+            {
+                sw.Stop();
+                r.ElapsedMs = sw.Elapsed.TotalMilliseconds;
+                try { if (s != null) s.Close(); } catch (Exception) { }
+                if (step != null) step("完成：" + r.Kind + "（" + (int)r.ElapsedMs + "ms）");
+            }
+        }
+
+        static bool IsLocalAddress(IPAddress ip)
+        {
+            try
+            {
+                foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.Equals(ip)) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
     }
 
     static class Tap

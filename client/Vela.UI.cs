@@ -901,6 +901,100 @@ namespace Vela
     }
 
     // ======================================================================== 主窗体
+
+    /// <summary>NAT 类型检测结果视图：卡片内自绘，避免子控件在自绘 Card 上不显示。</summary>
+    class NatView : Control
+    {
+        public NatResult Res;
+
+        public NatView()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        }
+
+        Color Tone(int lv) { return lv >= 2 ? T.Ok : lv == 1 ? T.Warn : T.Bad; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(BackColor);
+
+            int pad = 18, y = 12;
+
+            TextRenderer.DrawText(g, "网络类型", T.FB(12.5f), new Point(pad, y), T.Text);
+            y += 30;
+
+            if (Res != null)
+            {
+                Color tone = Tone(Res.PunchLevel);
+                var bf = T.FB(10.2f);
+                Size bs = TextRenderer.MeasureText(g, Res.Kind, bf);
+                int bw = bs.Width + 26, bh = 28;
+                int bx = Math.Max(pad, Width - pad - bw);
+                using (var br = new SolidBrush(Color.FromArgb(46, tone)))
+                using (var path = Rounded(new Rectangle(bx, y - 4, bw, bh), 14))
+                    g.FillPath(br, path);
+                TextRenderer.DrawText(g, Res.Kind, bf, new Rectangle(bx, y - 4, bw, bh), tone,
+                                      TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                y += 34;
+            }
+
+            TextRenderer.DrawText(g, "基于本机与服务器的 UDP 映射行为判断", T.F(8.6f), new Point(pad, y), T.Sub);
+            y += 26;
+
+            if (Res != null)
+            {
+                var ff = T.F(9.2f);
+                foreach (var line in Res.Detail.Split('\n'))
+                {
+                    if (string.IsNullOrEmpty(line)) continue;
+                    using (var br = new SolidBrush(T.Dim))
+                        g.FillEllipse(br, pad + 2, y + 7, 5, 5);
+                    TextRenderer.DrawText(g, line, ff, new Point(pad + 16, y), T.Text,
+                                          TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                    y += 26;
+                }
+                y += 6;
+
+                // 结论条
+                var cf = T.F(9.2f);
+                var rect = new Rectangle(pad, y, Width - pad * 2, 44);
+                using (var path = Rounded(rect, 10))
+                using (var br = new SolidBrush(T.Card2))
+                    g.FillPath(br, path);
+                using (var pen = new Pen(Tone(Res.PunchLevel), 2f))
+                {
+                    var bar = new Rectangle(rect.X + 1, rect.Y + 10, 3, rect.Height - 20);
+                    g.FillRectangle(new SolidBrush(Tone(Res.PunchLevel)), bar);
+                }
+                string conclusion = "打洞成功率 " + Res.PunchText + "　·　" + Res.Advice;
+                TextRenderer.DrawText(g, conclusion, cf,
+                                      new Rectangle(rect.X + 14, rect.Y, rect.Width - 24, rect.Height),
+                                      T.Text, TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter);
+                y += 56;
+            }
+
+            string foot = Res != null
+                ? "检测耗时 " + (int)Res.ElapsedMs + " ms　·　结果仅在「上传日志」时随日志一起提供"
+                : "点上方「NAT 类型」开始检测";
+            TextRenderer.DrawText(g, foot, T.F(8.4f), new Point(pad, Height - 26), T.Dim);
+        }
+
+        static GraphicsPath Rounded(Rectangle r, int rad)
+        {
+            var p = new GraphicsPath();
+            int d = rad * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+    }
+
     public class MainForm : Form
     {
         const int W = 900, H = 588;
@@ -944,6 +1038,10 @@ namespace Vela
         LvScrollHook _lvHook;
         Card _cXferLeft, _cXferRight;
         Card _cDiag, _cLog, _cAboutTop, _cAboutBottom;
+        Btn _btnNat;
+        NatView _natView;
+        NatResult _natLast;
+        bool _natBusy;
 
         // 导航
         Nav[] _navs;
@@ -1335,6 +1433,7 @@ namespace Vela
                 int ih = Math.Max(120, _cDiag.Height - 122);
                 _tbDiag.Bounds = new Rectangle(18, 104, iw, ih);
                 if (_lblDiagEmpty != null) _lblDiagEmpty.Bounds = new Rectangle(18, 104, iw, ih);
+                if (_natView != null) _natView.Bounds = new Rectangle(18, 104, iw, ih);
             }
         }
 
@@ -2735,9 +2834,21 @@ namespace Vela
             _btnDiagCopy = new Btn { Text = "复制结果", Kind = Btn.Style.Soft, Bounds = new Rectangle(240, 56, 96, 36) };
             _btnDiagCopy.Click += delegate
             {
-                try { Clipboard.SetText(_tbDiag.Text); _lblDiagHint.Text = "已复制到剪贴板"; } catch (Exception) { }
+                try
+                {
+                    if (_natView != null && _natView.Visible && _natLast != null)
+                        Clipboard.SetText("NAT 类型：" + _natLast.Kind + "（打洞成功率 " + _natLast.PunchText + "）\n" +
+                                          _natLast.Detail + "\n结论：" + _natLast.Advice);
+                    else Clipboard.SetText(_tbDiag.Text);
+                    _lblDiagHint.Text = "已复制到剪贴板";
+                }
+                catch (Exception) { }
             };
             c.Controls.Add(_btnDiagCopy);
+
+            _btnNat = new Btn { Text = "NAT 类型", Kind = Btn.Style.Soft, Bounds = new Rectangle(344, 56, 96, 36) };
+            _btnNat.Click += delegate { RunNatTest(); };
+            c.Controls.Add(_btnNat);
 
             _lblDiagHint = new Label
             {
@@ -2746,9 +2857,12 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(348, 62, 400, 20)
+                Bounds = new Rectangle(452, 62, 296, 20)
             };
             c.Controls.Add(_lblDiagHint);
+
+            _natView = new NatView { Visible = false };
+            c.Controls.Add(_natView);
 
             _tbDiag = new RichTextBox
             {
@@ -3318,7 +3432,129 @@ namespace Vela
             try { _link.Stop(); } catch (Exception) { }
         }
 
+
+        /// <summary>跑一次 NAT 类型检测：后台探测，逐步把过程写进自检框，完成后切到结果视图。</summary>
+        void RunNatTest()
+        {
+            if (_natBusy) return;
+
+            string raw = (_tbServer.Text ?? "").Trim();
+            int colon = raw.LastIndexOf(':');
+            if (colon <= 0)
+            {
+                _lblDiagHint.Text = "先在「连接」页填好服务器地址，再回来检测";
+                return;
+            }
+            string host = raw.Substring(0, colon).Trim();
+            int port;
+            if (!int.TryParse(raw.Substring(colon + 1).Trim(), out port) || port <= 0 || port > 65535)
+            {
+                _lblDiagHint.Text = "服务器端口不合法";
+                return;
+            }
+
+            IPEndPoint srv;
+            try
+            {
+                IPAddress ip;
+                if (!IPAddress.TryParse(host, out ip))
+                {
+                    var addrs = Dns.GetHostAddresses(host);
+                    ip = null;
+                    foreach (var a in addrs) if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) { ip = a; break; }
+                    if (ip == null) { _lblDiagHint.Text = "解析不到这个域名的 IPv4 地址"; return; }
+                }
+                srv = new IPEndPoint(ip, port);
+            }
+            catch (Exception ex)
+            {
+                _lblDiagHint.Text = "地址解析失败：" + ex.Message;
+                return;
+            }
+
+            int natPort = 0;
+            try { int.TryParse(ClientPrefs.Get("natport", "0"), out natPort); }
+            catch (Exception) { natPort = 0; }
+
+            _natBusy = true;
+            _btnNat.Text = "检测中…";
+            ShowDiagBox();
+            _tbDiag.Clear();
+            if (_lblDiagEmpty != null) _lblDiagEmpty.Visible = false;
+            _lblDiagHint.Text = "正在检测，约 1–3 秒…";
+            AppendDiag("[ INFO ] NAT 类型检测 → " + srv, T.Sub);
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                NatResult r = null;
+                try
+                {
+                    r = NatProbe.Run(srv, natPort, delegate(string line)
+                    {
+                        if (IsDisposed) return;
+                        try { BeginInvoke((Action)delegate { AppendDiag("  · " + line, T.Dim); }); }
+                        catch (Exception) { }
+                    }, 900);
+                }
+                catch (Exception ex)
+                {
+                    try { BeginInvoke((Action)delegate { AppendDiag("[ FAIL ] " + ex.Message, T.Bad); }); }
+                    catch (Exception) { }
+                }
+
+                if (IsDisposed) return;
+                try
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        _natBusy = false;
+                        _btnNat.Text = "NAT 类型";
+                        if (r != null)
+                        {
+                            _natLast = r;
+                            AppendDiag("[ OK   ] " + r.Kind + "（打洞成功率 " + r.PunchText + "）", Tone(r.PunchLevel));
+                            AppendLog("INFO", "NAT 类型：" + r.Kind + "，打洞成功率 " + r.PunchText +
+                                              "，端口保持=" + r.PortPreserving + "，随目的变化=" + r.DestDependent);
+                            ShowNatView(r);
+                        }
+                        else _lblDiagHint.Text = "检测失败，详见上方输出";
+                    });
+                }
+                catch (Exception) { }
+            });
+        }
+
+        Color Tone(int lv) { return lv >= 2 ? T.Ok : lv == 1 ? T.Warn : T.Bad; }
+
+        /// <summary>仅测试用：直接把一条结果喂给视图。</summary>
+        public void TestShowNat(NatResult r) { _natLast = r; ShowNatView(r); }
+
+        void ShowNatView(NatResult r)
+        {
+            if (_natView == null) return;
+            _natView.Res = r;
+            _natView.Visible = true;
+            _natView.Invalidate();
+            if (_tbDiag != null) _tbDiag.Visible = false;
+            if (_lblDiagEmpty != null) _lblDiagEmpty.Visible = false;
+            if (_btnDiagSave != null) _btnDiagSave.Enabled = true;
+            _lblDiagHint.Text = "可随时重测";
+        }
+
+        void ShowDiagBox()
+        {
+            if (_lblDiagHint != null) _lblDiagHint.Text = "自检不会修改任何设置，可以随时重复跑。";
+            if (_natView != null) _natView.Visible = false;
+            if (_tbDiag != null) _tbDiag.Visible = true;
+        }
+
         void DoDiagnose()
+        {
+            ShowDiagBox();   // 重新自检时从结果视图切回文本视图
+            DoDiagnoseCore();
+        }
+
+        void DoDiagnoseCore()
         {
             if (_busy) return;
             _busy = true;

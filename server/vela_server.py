@@ -42,7 +42,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.6.3"
+VERSION = "1.6.4"
 MAGIC = b"VELA"
 PROTO = 2
 HDR = struct.Struct("<4sBBH6s6sIQH")   # magic ver type flags src dst seq ts plen
@@ -64,6 +64,8 @@ T_ECHO_ACK = 7
 T_MEMBERS = 8
 T_PROBE = 11
 T_PROBE_ACK = 12
+T_NAT_PROBE = 13
+T_NAT_REPLY = 14
 T_DATA = 9
 T_BYE = 10
 
@@ -181,6 +183,28 @@ class Session(object):
                                          self.addr[0], self.addr[1])
 
 
+class NatEcho(asyncio.DatagramProtocol):
+    """只回显观察地址的极简端点，绑在 --nat-port 上，用于对称 NAT 判定。"""
+
+    def connection_made(self, transport):          # asyncio 不会自动挂 transport，必须自己存
+        self.transport = transport
+
+    def datagram_received(self, data, addr):
+        try:
+            if len(data) < HDR_LEN:
+                return
+            magic, ver, typ, _f, _s, _d, _q, _t, plen = HDR.unpack_from(data, 0)
+            if magic != MAGIC or typ != T_NAT_PROBE:
+                return
+            nonce = data[HDR_LEN:HDR_LEN + 8] if plen >= 8 else b"\x00" * 8
+            body = nonce + socket.inet_aton(addr[0]) + struct.pack("<H", addr[1])
+            pkt = HDR.pack(MAGIC, PROTO, T_NAT_REPLY, 0, b"\x00" * 6, b"\x00" * 6,
+                           0, int(time.time() * 1000) & 0xFFFFFFFFFFFFFFFF, len(body)) + body
+            self.transport.sendto(pkt, addr)
+        except Exception:
+            pass
+
+
 class Server(asyncio.DatagramProtocol):
     def __init__(self, conf, args):
         self.conf = conf                 # group -> master key
@@ -229,7 +253,9 @@ class Server(asyncio.DatagramProtocol):
             plen = n - HDR_LEN
         payload = data[HDR_LEN:HDR_LEN + plen]
 
-        if typ == T_HELLO:
+        if typ == T_NAT_PROBE:
+            self.on_nat_probe(addr, payload)
+        elif typ == T_HELLO:
             self.on_hello(addr, payload)
         elif typ == T_AUTH:
             self.on_auth(addr, payload, src)
@@ -244,6 +270,14 @@ class Server(asyncio.DatagramProtocol):
             self.on_bye(addr, src)
         else:
             self.stat["drop"] += 1
+
+    # ---------------- NAT 类型探测 ----------------
+    def on_nat_probe(self, addr, payload):
+        """回显服务器看到的来源地址，供客户端判断映射行为。"""
+        nonce = payload[:8] if len(payload) >= 8 else b"\x00" * 8
+        body = nonce + socket.inet_aton(addr[0]) + struct.pack("<H", addr[1])
+        self._send(addr, T_NAT_REPLY, b"\x00" * 6, b"\x00" * 6, 0, body)
+        self.stat["nat_probe"] = self.stat.get("nat_probe", 0) + 1
 
     # ---------------- 发送 ----------------
     def _send(self, addr, typ, src, dst, seq, payload, flags=0, ts=None):
@@ -724,6 +758,7 @@ def build_parser():
                    choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     p.add_argument("--stats-interval", type=int, default=30)
     p.add_argument("--http-log", default=None, help="如 127.0.0.1:8081（只绑本机）")
+    p.add_argument("--nat-port", type=int, default=0, help="额外的 NAT 探测端口（如 9529），0=不开")
     p.add_argument("--rate", type=float, default=60.0, help="每 IP 每秒包数")
     p.add_argument("--burst", type=float, default=120.0)
     p.add_argument("-v", "--verbose", action="store_true")
@@ -790,6 +825,13 @@ def main(argv=None):
     async def run():
         transport, srv = await loop.create_datagram_endpoint(
             lambda: Server(conf, args), local_addr=(args.host, args.port))
+        if getattr(args, "nat_port", 0):
+            try:
+                await loop.create_datagram_endpoint(
+                    NatEcho, local_addr=(args.host, args.nat_port))
+                log.info("NAT 探测端口已开启: udp/%d", args.nat_port)
+            except OSError as e:
+                log.warning("NAT 探测端口 %d 开启失败: %s", args.nat_port, e)
         buf = None
         if args.http_log:
             buf = LogBuffer()
