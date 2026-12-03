@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Vela 图标方案 · 第一轮</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a23; --panel2:#1f2430; --line:#2a3040;
+    --txt:#e8ecf5; --sub:#9aa3b8; --dim:#6d768c;
+    --a1:#8c7cff; --a2:#5b8cff; --acc:#7c6cf6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:15px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;}
+  .wrap{max-width:1060px;margin:0 auto;padding:48px 28px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.3px}
+  .lead{color:var(--sub);margin:0 0 36px;font-size:14px}
+  h2{font-size:15px;color:var(--sub);font-weight:500;letter-spacing:.5px;
+     text-transform:uppercase;margin:44px 0 16px;border-bottom:1px solid var(--line);padding-bottom:10px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+  .card h3{margin:0 0 4px;font-size:15px}
+  .card .why{color:var(--dim);font-size:12.5px;margin:0 0 16px;min-height:34px}
+  .hero{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+  .sizes{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-top:14px}
+  .sizes figure{margin:0;text-align:center}
+  .sizes figcaption{color:var(--dim);font-size:11px;margin-top:6px}
+  .lightbox{background:#f4f6fb;border-radius:12px;padding:14px;display:flex;gap:14px;align-items:center}
+  .darkbox{background:#0b0d13;border-radius:12px;padding:14px;display:flex;gap:14px;align-items:center}
+  .titlerow{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+  .titlerow small{color:var(--dim);font-weight:400;font-size:12px;margin-left:4px}
+  svg{display:block}
+  .note{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--acc);
+        border-radius:10px;padding:12px 14px;color:var(--sub);font-size:13px;margin-top:12px}
+  .tag{display:inline-block;font-size:11px;color:var(--acc);border:1px solid rgba(124,108,246,.4);
+       border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Vela · 图标方案（第一轮）</h1>
+  <p class="lead">
+    方向：<b>不出现大写字母</b>，用图形承载“帆 / 航行 / 连接”的意象。<br>
+    下面四套都可以直接用在同一位置，尺寸从 16 到 256 都试过了。
+  </p>
+
+  <!-- ============ 共用定义 ============ -->
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="gMain" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#9b8bff"/>
+        <stop offset="0.55" stop-color="#7c6cf6"/>
+        <stop offset="1" stop-color="#5b8cff"/>
+      </linearGradient>
+      <linearGradient id="gSoft" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff" stop-opacity=".26"/>
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </linearGradient>
+
+      <mask id="mCut">
+        <rect width="64" height="64" rx="15" fill="#fff"/>
+        <path d="M26 14 C 30 24 34 34 38 46 C 30 44 24 38 22 30 C 21 24 23 18 26 14 Z" fill="#000"/>
+      </mask>
+
+      <!-- A：帆 -->
+      <symbol id="markSail" viewBox="0 0 64 64">
+        <rect x="0" y="0" width="64" height="64" rx="15" fill="url(#gMain)"/>
+        <rect x="0" y="0" width="64" height="32" rx="15" fill="url(#gSoft)"/>
+        <!-- 帆面：左侧长弧 + 底边 + 右侧略短弧 -->
+        <path d="M31 12 C 31 26 31 40 31 50 C 22 47 16 40 16 31 C 16 22 22 15 31 12 Z"
+              fill="#ffffff" opacity=".95"/>
+        <!-- 主桅 -->
+        <rect x="32.6" y="11" width="2.2" height="40" rx="1.1" fill="#ffffff" opacity=".72"/>
+        <!-- 随风鼓起的短线 -->
+        <path d="M39 26 C 43 27.6 46 30.8 47.4 35" fill="none"
+              stroke="#ffffff" stroke-opacity=".55" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M39 36 C 41.4 37 43 38.6 44 40.6" fill="none"
+              stroke="#ffffff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/>
+      </symbol>
+
+      <!-- B：星座 -->
+      <symbol id="markStars" viewBox="0 0 64 64">
+        <rect x="0" y="0" width="64" height="64" rx="15" fill="#181c27"/>
+        <rect x="0" y="0" width="64" height="32" rx="15" fill="url(#gSoft)" opacity=".5"/>
+        <path d="M18 44 L30 18 L46 30 L40 46 Z" fill="none"
+              stroke="url(#gMain)" stroke-width="2.4" stroke-linejoin="round" stroke-opacity=".85"/>
+        <circle cx="18" cy="44" r="4.6" fill="url(#gMain)"/>
+        <circle cx="30" cy="18" r="3.4" fill="#c9c2ff"/>
+        <circle cx="46" cy="30" r="5.4" fill="url(#gMain)"/>
+        <circle cx="40" cy="46" r="3.0" fill="#9fb0ff"/>
+      </symbol>
+
+      <!-- C：两点连成帆 -->
+      <symbol id="markLink" viewBox="0 0 64 64">
+        <rect x="0" y="0" width="64" height="64" rx="15" fill="url(#gMain)"/>
+        <rect x="0" y="0" width="64" height="32" rx="15" fill="url(#gSoft)"/>
+        <path d="M20 42 C 24 27 33 19 44 17" fill="none" stroke="#fff" stroke-opacity=".9"
+              stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M20 42 L44 17" fill="none" stroke="#fff" stroke-opacity=".28"
+              stroke-width="2.2" stroke-linecap="round" stroke-dasharray="2 4"/>
+        <rect x="14.5" y="36.5" width="11" height="11" rx="3.4" fill="#fff"/>
+        <rect x="38.5" y="11.5" width="11" height="11" rx="3.4" fill="#fff" opacity=".92"/>
+      </symbol>
+
+      <!-- D：负形帆（暗示 V，但不是字母） -->
+      <symbol id="markCut" viewBox="0 0 64 64">
+        <rect x="0" y="0" width="64" height="64" rx="15" fill="url(#gMain)" mask="url(#mCut)"/>
+        <rect x="0" y="0" width="64" height="32" rx="15" fill="url(#gSoft)" mask="url(#mCut)"/>
+        <path d="M24 20 C 29 30 34 40 39 48" fill="none"
+              stroke="#ffffff" stroke-opacity=".9" stroke-width="2.4" stroke-linecap="round"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- ============ 四选一 ============ -->
+  <h2>四个方向</h2>
+  <div class="grid">
+
+    <div class="card">
+      <div class="hero">
+        <svg width="72" height="72"><use href="#markSail"/></svg>
+        <div>
+          <h3>方案 A · 帆<span class="tag">主推</span></h3>
+          <p class="why">Vela 本义就是“帆”。一片鼓起的帆 + 桅杆 + 两笔风线，形状本身有方向感（右下 → 左上），缩到 16px 仍能认出。</p>
+        </div>
+      </div>
+      <div class="sizes">
+        <figure><svg width="64" height="64"><use href="#markSail"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg width="32" height="32"><use href="#markSail"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg width="24" height="24"><use href="#markSail"/></svg><figcaption>24</figcaption></figure>
+        <figure><svg width="16" height="16"><use href="#markSail"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hero">
+        <svg width="72" height="72"><use href="#markStars"/></svg>
+        <div>
+          <h3>方案 B · 星座</h3>
+          <p class="why">Vela 也是南天星座名。四个星点连成帆形，暗底 + 发光点，科技感最强，但小尺寸下星点容易糊。</p>
+        </div>
+      </div>
+      <div class="sizes">
+        <figure><svg width="64" height="64"><use href="#markStars"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg width="32" height="32"><use href="#markStars"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg width="24" height="24"><use href="#markStars"/></svg><figcaption>24</figcaption></figure>
+        <figure><svg width="16" height="16"><use href="#markStars"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hero">
+        <svg width="72" height="72"><use href="#markLink"/></svg>
+        <div>
+          <h3>方案 C · 两点相连</h3>
+          <p class="why">两块“设备”被一条弧线牵起来，弧线与虚线构成帆的轮廓，正好对应“把两台机器接进同一个内网”。</p>
+        </div>
+      </div>
+      <div class="sizes">
+        <figure><svg width="64" height="64"><use href="#markLink"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg width="32" height="32"><use href="#markLink"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg width="24" height="24"><use href="#markLink"/></svg><figcaption>24</figcaption></figure>
+        <figure><svg width="16" height="16"><use href="#markLink"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hero">
+        <svg width="72" height="72"><use href="#markCut"/></svg>
+        <div>
+          <h3>方案 D · 负形帆</h3>
+          <p class="why">从渐变底里“挖”出一片帆，一条白线是桅。远看有 V 的暗示，但没有任何字母，最克制。</p>
+        </div>
+      </div>
+      <div class="sizes">
+        <figure><svg width="64" height="64"><use href="#markCut"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg width="32" height="32"><use href="#markCut"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg width="24" height="24"><use href="#markCut"/></svg><figcaption>24</figcaption></figure>
+        <figure><svg width="16" height="16"><use href="#markCut"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============ 放到标题栏里看 ============ -->
+  <h2>放进标题栏（实际大小）</h2>
+  <div class="grid">
+    <div class="card">
+      <p class="why" style="min-height:0;margin-bottom:10px">深色窗口标题栏</p>
+      <div class="darkbox">
+        <div class="titlerow"><svg width="26" height="26"><use href="#markSail"/></svg> Vela <small>v1.6.9</small></div>
+        <div class="titlerow"><svg width="26" height="26"><use href="#markStars"/></svg> Vela <small>v1.6.9</small></div>
+        <div class="titlerow"><svg width="26" height="26"><use href="#markLink"/></svg> Vela <small>v1.6.9</small></div>
+        <div class="titlerow"><svg width="26" height="26"><use href="#markCut"/></svg> Vela <small>v1.6.9</small></div>
+      </div>
+    </div>
+    <div class="card">
+      <p class="why" style="min-height:0;margin-bottom:10px">浅色窗口标题栏</p>
+      <div class="lightbox">
+        <div class="titlerow" style="color:#1a1e28"><svg width="26" height="26"><use href="#markSail"/></svg> Vela <small style="color:#8a90a2">v1.6.9</small></div>
+        <div class="titlerow" style="color:#1a1e28"><svg width="26" height="26"><use href="#markStars"/></svg> Vela <small style="color:#8a90a2">v1.6.9</small></div>
+        <div class="titlerow" style="color:#1a1e28"><svg width="26" height="26"><use href="#markLink"/></svg> Vela <small style="color:#8a90a2">v1.6.9</small></div>
+        <div class="titlerow" style="color:#1a1e28"><svg width="26" height="26"><use href="#markCut"/></svg> Vela <small style="color:#8a90a2">v1.6.9</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>我的建议：</b>方案 A（帆）。它和名字是同一件事，形状有动势，16px 下只剩一条白帆也认得出；
+    B 更适合做官网的装饰元素，不适合当任务栏图标；C 的“连接”含义最直白但略像通用云盘图标；D 最安静，缺点是缩小后帆的缺口容易消失。
+  </div>
+
+  <div class="note" style="border-left-color:#5b8cff">
+    <b>下一步：</b>你选定一个（或让我把 A/D 融合），我再做 16/24/32/48/64/128/256 七个尺寸的 <code>.ico</code>，
+    嵌进 <code>Vela.exe</code>，并同步标题栏、托盘、关于页头图。这一步不会改任何功能代码。
+  </div>
+
+</div>
+</body>
+</html>
