@@ -2013,16 +2013,6 @@ namespace Vela
             bar.Controls.Add(title);
             title.AutoFit();
 
-            var ver = new Label
-            {
-                Text = "v" + Brand.Version,
-                Font = T.F(8.5f),
-                ForeColor = T.Sub,
-                BackColor = Color.Transparent,
-                AutoSize = true,
-                Location = new Point(title.Right + 8, 18)
-            };
-            bar.Controls.Add(ver);
 
             _lblNewVer = new Label
             {
@@ -2031,7 +2021,7 @@ namespace Vela
                 ForeColor = T.Warn,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(ver.Right + 10, 17),
+                Location = new Point(title.Right + 12, 18),
                 Cursor = Cursors.Hand
             };
             _lblNewVer.Click += delegate { Navigate(5); };
