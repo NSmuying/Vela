@@ -3256,23 +3256,23 @@ namespace Vela
             _cAboutTop = c;
             host.Controls.Add(c);
 
-            var logo = new Card { Bounds = new Rectangle(22, 20, 72, 72), Radius = 16, FillColor = T.Card, BorderColor = T.Card };
+            var logo = new Card { Bounds = new Rectangle(22, 18, 84, 84), Radius = 18, FillColor = T.Card, BorderColor = T.Card };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                var ib = T.AppLogoFit(68);
-                if (ib != null) e.Graphics.DrawImageUnscaled(ib, 2, 2);
+                var ib = T.AppLogo(84);   // 用整图（含透明边）等比居中，避免宽图被裁成两团
+                if (ib != null)
+                {
+                    e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    int w = ib.Width, h = ib.Height;
+                    e.Graphics.DrawImage(ib, new Rectangle((84 - w) / 2, (84 - h) / 2, w, h));
+                }
             };
             c.Controls.Add(logo);
 
-            c.Controls.Add(new Label
-            {
-                Text = Brand.Name + "  " + Brand.CnName,
-                Font = T.FB(17f),
-                ForeColor = T.Text,
-                BackColor = Color.Transparent,
-                AutoSize = true,
-                Location = new Point(96, 26)
-            });
+            var abTitle = new T.BrandTitle { TitleF = T.HupoFont(30f), Location = new Point(120, 24) };
+            abTitle.OnDrag = delegate { }; abTitle.OnDbl = delegate { };
+            c.Controls.Add(abTitle);
+            abTitle.AutoFit();
 
             _lblAboutVer = new Label
             {
@@ -3281,7 +3281,7 @@ namespace Vela
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(98, 56)
+                Location = new Point(120, 70)
             };
             c.Controls.Add(_lblAboutVer);
 
