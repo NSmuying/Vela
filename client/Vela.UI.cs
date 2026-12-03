@@ -3291,7 +3291,7 @@ namespace Vela
                     it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
                     it.SubItems.Add(p.Direct ? "直连" : "中转");
                     it.SubItems.Add(RttText(p));
-                    it.SubItems.Add((p.Loss * 100).ToString("0") + "%");
+                    it.SubItems.Add(p.Loss < 0 ? "—" : (p.Loss * 100).ToString("0") + "%");
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                     _lvPeers.Items.Add(it);
                 }
@@ -3308,7 +3308,7 @@ namespace Vela
                     it.SubItems[1].Text = p.Vip == null ? "-" : p.Vip.ToString();
                     it.SubItems[2].Text = p.Direct ? "直连" : "中转";
                     it.SubItems[3].Text = RttText(p);
-                    it.SubItems[4].Text = (p.Loss * 100).ToString("0") + "%";
+                    it.SubItems[4].Text = p.Loss < 0 ? "—" : (p.Loss * 100).ToString("0") + "%";
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                 }
             }
@@ -3770,7 +3770,7 @@ namespace Vela
                 {
                     foreach (var p in _link.Peers())
                         peerLines.Add(p.Vip + "  " + p.Mac + "  " + (p.Direct ? "直连" : "中转") +
-                                      "  " + p.Rtt.ToString("0") + "ms  丢包 " + p.Loss.ToString("0") + "%");
+                                      "  " + p.Rtt.ToString("0") + "ms  丢包 " + (p.Loss < 0 ? "—" : p.Loss.ToString("0") + "%"));
                 }
                 string text = ReportMaker.Build(
                     Brand.Version,

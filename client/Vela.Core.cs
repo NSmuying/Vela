@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.6.6";
+        public const string Ver = "1.6.7";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -834,7 +834,18 @@ namespace Vela
         public DateTime LastSeen = DateTime.MinValue;   // 最近一次收到它的任何帧（超时剔除用）
 
         public bool Direct { get { return (DateTime.UtcNow - LastDirectAck).TotalSeconds < 10; } }
-        public double Loss { get { return Sent < 4 ? 0 : 1.0 - (double)Acked / Sent; } }
+        // 丢包率只统计「探测」这一个口径：以前把每一帧都算进分母，只把 ACK 算进分子，
+        // 结果发得越多、显示越像丢包（实测 ping 正常却显示 60%）。
+        public int Probes, ProbeAcks;
+        public double Loss
+        {
+            get
+            {
+                if (Probes < 3) return -1;                 // 样本太少：界面显示「—」，不要瞎报百分比
+                double l = 1.0 - (double)ProbeAcks / Probes;
+                return l < 0 ? 0 : (l > 1 ? 1 : l);
+            }
+        }
     }
 
     class Window
@@ -1518,6 +1529,7 @@ namespace Vela
                     if (!H.MacEq(peer.Mac, p.Src)) continue;
                     peer.LastAck = DateTime.UtcNow;
                     peer.Acked++;
+                    peer.ProbeAcks++;
                     // 只有从对端公网地址直接回来的应答才算直连；
                     // 经服务器转发的应答不能用来确认对端地址，否则会把服务器地址当对端。
                     if (_srv == null || !from.Equals(_srv))
@@ -1684,12 +1696,7 @@ namespace Vela
             {
                 _sock.SendTo(raw, to);
                 System.Threading.Interlocked.Increment(ref _cSent);
-                peer.Sent++;
-                if (peer.Sent >= 10)
-                {
-                    if (peer.Loss > 0.2 && peer.Direct) peer.RelayUntil = DateTime.UtcNow.AddSeconds(30);
-                    peer.Sent = 0; peer.Acked = 0;
-                }
+                peer.Sent++;                      // 仅用于日志里的数据帧计数
             }
             catch (Exception) { }
         }
@@ -1878,10 +1885,17 @@ namespace Vela
                         if (peer.ProbeTries < 1000) peer.ProbeTries++;
                         // 直连：直接打对端公网地址；中转：打服务器，让服务器转发给对端
                         IPEndPoint probeTo = (peer.Direct || _srv == null) ? peer.Ep : _srv;
+                        if (peer.Probes >= 20) { peer.Probes = 0; peer.ProbeAcks = 0; }   // 滑动窗口
                         SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), probeTo);
+                        peer.Probes++;
                         // 中转期间仍定期试一次直连，打通了就自动升级
                         if (!peer.Direct && peer.Ep != null && _srv != null && (t % 8) == 0)
+                        {
                             SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
+                            peer.Probes++;
+                        }
+                        // 丢得厉害就走中转（用探测口径，不用数据帧）
+                        if (peer.Loss > 0.2 && peer.Direct) peer.RelayUntil = DateTime.UtcNow.AddSeconds(30);
                         // 探测节奏：还没通过就 3 秒一次（快速定档），通了之后 20 秒一次（安静）
                         peer.ProbeGap = peer.LastAck == DateTime.MinValue ? 3 : 20;
                         peer.ProbeAt = now.AddSeconds(peer.ProbeGap);
