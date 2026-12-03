@@ -831,7 +831,16 @@ namespace Vela
             if (Hub == null) return;
             int idx = (e.Y + _scroll - 4) / 64;
             System.Collections.Generic.List<TransferItem> list = Hub.Items;
-            if (idx >= 0 && idx < list.Count && list[idx].State == "完成")
+            if (idx < 0 || idx >= list.Count) return;
+            var row = list[idx];
+            bool running = row.State == "排队中" || row.State == "连接中" || row.State == "传输中" || row.State == "校验中";
+            if (e.X >= Width - 64 && running)          // 「取消」按钮的点击区
+            {
+                Hub.Cancel(row.Id);
+                Invalidate();
+                return;
+            }
+            if (row.State == "完成")
             {
                 var h = OpenAsked;
                 if (h != null) h(list[idx]);
@@ -866,6 +875,14 @@ namespace Vela
 
         void PaintRow(Graphics g, TransferItem it, Rectangle r)
         {
+            bool running = it.State == "排队中" || it.State == "连接中" || it.State == "传输中" || it.State == "校验中";
+            if (running)
+            {
+                var cr = new Rectangle(r.Right - 56, r.Top + 8, 44, 20);
+                using (var b = new SolidBrush(T.Soft)) T.Fill(g, cr, 6, T.Soft);
+                TextRenderer.DrawText(g, "取消", T.F(7.6f), cr, T.Sub,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
             T.Fill(g, r, 10, T.Card2);
 
             Color accent = it.State == "完成" ? T.Ok : (it.State == "失败" ? T.Bad : T.Accent);
@@ -2451,6 +2468,24 @@ namespace Vela
                     g.DrawString("不限大小 · 传输完成后自动校验，校验失败的文件将被丢弃", f2, b2, new RectangleF(0, 70, _dropZone.Width, 20), sf);
                 }
             };
+            // 整窗口接受拖放：用户很少正好落在虚线框里，落在别的控件上就会显示禁止光标
+            AllowDrop = true;
+            DragEnter += delegate (object s2, DragEventArgs e2)
+            {
+                e2.Effect = e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            };
+            DragOver += delegate (object s2, DragEventArgs e2)
+            {
+                e2.Effect = e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                if (_dropZone != null) { _dropZone.BorderColor = T.Accent; _dropZone.Invalidate(); }
+            };
+            DragLeave += delegate { if (_dropZone != null) { _dropZone.BorderColor = T.Line; _dropZone.Invalidate(); } };
+            DragDrop += delegate (object s2, DragEventArgs e2)
+            {
+                if (_dropZone != null) { _dropZone.BorderColor = T.Line; _dropZone.Invalidate(); }
+                HandleDroppedFiles(e2.Data.GetData(DataFormats.FileDrop) as string[]);
+            };
+
             _dropZone.DragEnter += delegate (object s2, DragEventArgs e2)
             {
                 e2.Effect = e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;

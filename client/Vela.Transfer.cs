@@ -371,6 +371,7 @@ namespace Vela
                 }
                 cli.EndConnect(ar);
                 cli.NoDelay = true;
+                try { cli.SendBufferSize = 256 * 1024; cli.ReceiveBufferSize = 256 * 1024; } catch (Exception) { }
 
                 NetworkStream ns = cli.GetStream();
                 ns.ReadTimeout = 15000;
@@ -443,8 +444,9 @@ namespace Vela
                             it.Speed = inst;
                             double total = (DateTime.Now - it.Start).TotalSeconds;
                             it.AvgSpeed = total > 0.2 ? (it.Done - it.Offset) / total : inst;
-                            if (it.Speed > 1 && it.Size > it.Done)
-                                it.Eta = EtaSeconds(it.Size - it.Done, it.Speed);
+                            double etaSpeed = it.AvgSpeed > 1 ? it.AvgSpeed : it.Speed;
+                            if (etaSpeed > 1 && it.Size > it.Done)
+                                it.Eta = EtaSeconds(it.Size - it.Done, etaSpeed);
                             it.LastBytes = it.Done;
                             it.LastTick = DateTime.Now;
                             Changed2();
@@ -502,6 +504,7 @@ namespace Vela
                 try
                 {
                     TcpClient c = _listen.AcceptTcpClient();
+                    try { c.NoDelay = true; c.ReceiveBufferSize = 256 * 1024; c.SendBufferSize = 256 * 1024; } catch (Exception) { }
                     Thread t = new Thread(delegate () { ServeOne(c); });
                     t.IsBackground = true;
                     t.Name = "vela-tx-recv";
