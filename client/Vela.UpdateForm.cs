@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -16,20 +16,24 @@ namespace Vela
     {
         protected string Head = "";
         protected Color Surface = Color.Empty;
+        protected bool Pink;
         protected Panel Body;
         Button _close;
 
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
 
-        protected MiniForm(string title, int w, int h)
+        protected MiniForm(string title, int w, int h, bool pink = false)
         {
             Head = title;
             Text = title;
+            Pink = pink;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterParent;
-            BackColor = T.Bg;
-            Surface = T.Card;   // 和正文卡片同色，浅色下不再出现灰蓝色块
+            BackColor = pink ? Color.FromArgb(250, 233, 240) : T.Bg;
+            // 粉色底：退出/更新这两个「收尾类」弹窗用一种更柔和的浅粉；
+            // 其余弹窗仍用普通卡片色。
+            Surface = pink ? Color.FromArgb(252, 237, 243) : T.Card;
             ClientSize = new Size(w, h);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             DoubleBuffered = true;
@@ -37,8 +41,8 @@ namespace Vela
             _close = new Button();
             _close.FlatStyle = FlatStyle.Flat;
             _close.FlatAppearance.BorderSize = 0;
-            _close.BackColor = Surface;
-            _close.ForeColor = T.Sub;
+            _close.BackColor = pink ? Color.FromArgb(38, 44, 58) : Surface;
+            _close.ForeColor = pink ? Color.FromArgb(228, 232, 240) : T.Sub;
             _close.Font = new Font(T.IconFont, 9f);
             _close.Text = "\uE711";
             _close.Bounds = new Rectangle(w - 42, 10, 30, 26);
@@ -81,10 +85,32 @@ namespace Vela
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var b = new SolidBrush(Surface)) g.FillRectangle(b, ClientRectangle);
-            using (var pen = new Pen(T.Line)) g.DrawLine(pen, 0, 43, Width, 43);
 
-            using (var b = new SolidBrush(T.Text)) g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
-            using (var b = new SolidBrush(T.Accent2)) g.FillRectangle(b, 8, 15, 3, 14);
+            if (Pink)
+            {
+                // 顶部条：深色「半透明的玻璃感」——不可能真透明到桌面，
+                // 所以用暗色渐变 + 顶部高光 + 底缘细线，做出玻璃面板的观感。
+                var head = new Rectangle(0, 0, Width, 44);
+                using (var lg = new LinearGradientBrush(head,
+                           Color.FromArgb(30, 35, 47), Color.FromArgb(44, 51, 68), 90f))
+                    g.FillRectangle(lg, head);
+                // 顶部一道高光，模拟玻璃上沿
+                using (var hl = new SolidBrush(Color.FromArgb(46, 255, 255, 255)))
+                    g.FillRectangle(hl, 0, 0, Width, 1);
+                // 底缘一道淡淡的亮线，把「玻璃条」和粉色正文分开
+                using (var line = new Pen(Color.FromArgb(60, 255, 255, 255)))
+                    g.DrawLine(line, 0, 43, Width, 43);
+
+                using (var b = new SolidBrush(Color.FromArgb(240, 244, 250)))
+                    g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
+                using (var b = new SolidBrush(T.Accent2)) g.FillRectangle(b, 8, 15, 3, 14);
+            }
+            else
+            {
+                using (var pen = new Pen(T.Line)) g.DrawLine(pen, 0, 43, Width, 43);
+                using (var b = new SolidBrush(T.Text)) g.DrawString(Head, T.FB(11f), b, new PointF(18, 13));
+                using (var b = new SolidBrush(T.Accent2)) g.FillRectangle(b, 8, 15, 3, 14);
+            }
         }
     }
 
@@ -151,7 +177,7 @@ namespace Vela
         Tick _chk;
 
         public UpdateForm(UpdateInfo info, bool manual)
-            : base("发现新版本", 520, 380)
+            : base("发现新版本", 520, 380, true)
         {
             var lbl = new Label();
             lbl.AutoSize = false;
@@ -245,7 +271,7 @@ namespace Vela
         long _got, _total;
 
         public DownloadForm(string version)
-            : base("正在下载 v" + version, 460, 150)
+            : base("正在下载 v" + version, 460, 150, true)
         {
             _lbl = new Label();
             _lbl.AutoSize = false;

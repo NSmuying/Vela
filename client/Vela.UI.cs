@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -4425,7 +4425,7 @@ namespace Vela
     {
         public int Result;
 
-        public CloseDialog() : base("关闭 " + Brand.Name, 480, 262)
+        public CloseDialog() : base("关闭 " + Brand.Name, 480, 262, true)
         {
             Body.Paint += PaintBody;
 
