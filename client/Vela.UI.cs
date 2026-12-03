@@ -222,6 +222,33 @@ namespace Vela
 
         static System.Drawing.Text.PrivateFontCollection _pfc;
 
+        static System.Drawing.Text.PrivateFontCollection _pfcHupo;
+
+        // 华文琥珀：同样走字体文件，避免 GDI 粗体回退
+        public static Font HupoFont(float size)
+        {
+            try
+            {
+                if (_pfcHupo == null)
+                {
+                    var dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+                    foreach (var n in new[] { "STHUPO.TTF", "sthupo.ttf", "STHUPO.TTC" })
+                    {
+                        var p = System.IO.Path.Combine(dir, n);
+                        if (!System.IO.File.Exists(p)) continue;
+                        _pfcHupo = new System.Drawing.Text.PrivateFontCollection();
+                        _pfcHupo.AddFontFile(p);
+                        if (_pfcHupo.Families.Length == 0) { _pfcHupo.Dispose(); _pfcHupo = null; }
+                        break;
+                    }
+                }
+                if (_pfcHupo != null && _pfcHupo.Families.Length > 0)
+                    return new Font(_pfcHupo.Families[0], size, FontStyle.Regular);
+            }
+            catch (Exception) { }
+            return TitleFont(size);
+        }
+
         public static Font TitleFont(float size)
         {
             // 直接加载 simyou.ttf，避免 GDI 把 "YouYuan" 悄悄回退成宋体
@@ -2007,7 +2034,7 @@ namespace Vela
             bar.Controls.Add(logo);
 
             // 「Vela」双色：Ve 粉、la 淡蓝，对应图标里两只团子的配色
-            var title = new T.BrandTitle { TitleF = T.TitleFont(17f), Location = new Point(58, 7) };
+            var title = new T.BrandTitle { TitleF = T.HupoFont(21f), Location = new Point(58, 4) };
             title.OnDrag = delegate (MouseEventArgs e) { Drag(e); };
             title.OnDbl = delegate { ToggleMax(); };
             bar.Controls.Add(title);
@@ -2150,6 +2177,7 @@ namespace Vela
             var h1 = new Head
             {
                 Text = "让异地的设备，像在同一张内网里",
+                Font = T.TitleFont(19.5f),
                 Bounds = new Rectangle(8, 0, 640, 34)
             };
             host.Controls.Add(h1);
