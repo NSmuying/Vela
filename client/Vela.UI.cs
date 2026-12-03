@@ -834,10 +834,11 @@ namespace Vela
             if (idx < 0 || idx >= list.Count) return;
             var row = list[idx];
             bool running = row.State == "排队中" || row.State == "连接中" || row.State == "传输中" || row.State == "校验中";
-            if (e.X >= Width - 64 && running)          // 「取消」按钮的点击区
+            if (running)
             {
-                Hub.Cancel(row.Id);
-                Invalidate();
+                var cms = new ContextMenuStrip();
+                cms.Items.Add("取消传输", null, delegate { Hub.Cancel(row.Id); Invalidate(); });
+                cms.Show(this, e.Location);
                 return;
             }
             if (row.State == "完成")
@@ -876,24 +877,25 @@ namespace Vela
         void PaintRow(Graphics g, TransferItem it, Rectangle r)
         {
             bool running = it.State == "排队中" || it.State == "连接中" || it.State == "传输中" || it.State == "校验中";
-            if (running)
-            {
-                var cr = new Rectangle(r.Right - 56, r.Top + 8, 44, 20);
-                using (var b = new SolidBrush(T.Soft)) T.Fill(g, cr, 6, T.Soft);
-                TextRenderer.DrawText(g, "取消", T.F(7.6f), cr, T.Sub,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            }
-            T.Fill(g, r, 10, T.Card2);
+            T.Fill(g, r, 10, T.Card2);   // 先铺底，再画按钮，否则按钮会被底色盖掉
 
             Color accent = it.State == "完成" ? T.Ok : (it.State == "失败" ? T.Bad : T.Accent);
             T.Fill(g, new Rectangle(r.X, r.Y + 10, 3, r.Height - 20), 2, accent);
 
+            int rightReserve = running ? 108 : 74;      // 运行中要留出「取消」按钮的位置
             string dir = it.Incoming ? "← " : "→ ";
             string title = dir + it.Name;
-            TextRenderer.DrawText(g, title, _fName, new Rectangle(r.X + 12, r.Y + 8, r.Width - 80, 18), T.Text,
+            TextRenderer.DrawText(g, title, _fName, new Rectangle(r.X + 12, r.Y + 8, Math.Max(40, r.Width - 12 - rightReserve), 18), T.Text,
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, it.ProgressText, _fPct, new Rectangle(r.X + r.Width - 66, r.Y + 9, 58, 16),
+            TextRenderer.DrawText(g, it.ProgressText, _fPct, new Rectangle(r.X + r.Width - rightReserve, r.Y + 9, 62, 16),
                 (it.State == "失败" ? T.Bad : T.Sub), TextFormatFlags.Right);
+            if (running)
+            {
+                var cr = new Rectangle(r.Right - 54, r.Top + 8, 44, 20);
+                T.Fill(g, cr, 6, T.Soft);
+                TextRenderer.DrawText(g, "取消", T.F(7.6f), cr, T.Sub,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
 
             var track = new Rectangle(r.X + 12, r.Y + 30, r.Width - 24, 6);
             T.Fill(g, track, 3, Color.FromArgb(46, 52, 68));
@@ -1081,7 +1083,8 @@ namespace Vela
 
         // 连接页
         TextBox _tbServer, _tbGroup, _tbPass, _tbVip, _tbPort;
-        CheckBox _cbRelay;
+        CheckBox _cbRelay, _cbSavePass, _cbAllowTx;
+        bool _dropHot;
         Btn _btnConn, _btnDisc, _btnSelfCheck;
         Panel _stepHost;
         readonly List<Label[]> _stepRows = new List<Label[]>();
@@ -1469,6 +1472,11 @@ namespace Vela
         /// 说明卡片还停在旧宽度上、压到外框。</summary>
         void SyncXferChildren()
         {
+            if (_cXferLeft != null && _cbAllowTx != null)
+            {
+                int lw = Math.Max(240, _cXferLeft.ClientSize.Width);
+                _cbAllowTx.Bounds = new Rectangle(lw - 146, 22, 132, 20);
+            }
             if (_cXferLeft == null) return;
             int w = Math.Max(200, _cXferLeft.ClientSize.Width);
             int h = Math.Max(260, _cXferLeft.ClientSize.Height);
@@ -2232,25 +2240,35 @@ namespace Vela
             _tbVip = Field(left, 18, 312, 140, "我的虚拟 IP", "10.99.7.7 或 10.99.7.7/24");
             _tbPort = Field(left, 172, 312, 140, "本地端口", "留 0 自动选");
 
+            _cbSavePass = new CheckBox
+            {
+                Text = "保存密码",
+                Font = T.F(8.4f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                Bounds = new Rectangle(18, 356, 120, 18)
+            };
+            left.Controls.Add(_cbSavePass);
+
             _cbRelay = new CheckBox
             {
                 Text = "强制走服务器中转（不走点对点）",
                 Font = T.F(8.8f),
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
-                Bounds = new Rectangle(18, 368, 290, 22)
+                Bounds = new Rectangle(18, 382, 290, 22)
             };
             left.Controls.Add(_cbRelay);
 
-            _btnConn = new Btn { Text = "连接", Bounds = new Rectangle(18, 398, 140, 38) };
+            _btnConn = new Btn { Text = "连接", Bounds = new Rectangle(18, 414, 140, 38) };
             _btnConn.Click += delegate { DoConnect(); };
             left.Controls.Add(_btnConn);
 
-            _btnDisc = new Btn { Text = "断开", Kind = Btn.Style.Ghost, Bounds = new Rectangle(168, 398, 80, 38), Enabled = false };
+            _btnDisc = new Btn { Text = "断开", Kind = Btn.Style.Ghost, Bounds = new Rectangle(168, 414, 80, 38), Enabled = false };
             _btnDisc.Click += delegate { DoDisconnect(); };
             left.Controls.Add(_btnDisc);
 
-            _btnSelfCheck = new Btn { Text = "自检", Kind = Btn.Style.Soft, Bounds = new Rectangle(258, 398, 54, 38), Font = T.F(8.8f) };
+            _btnSelfCheck = new Btn { Text = "自检", Kind = Btn.Style.Soft, Bounds = new Rectangle(258, 414, 54, 38), Font = T.F(8.8f) };
             _btnSelfCheck.Click += delegate { Navigate(3); DoDiagnose(); };
             left.Controls.Add(_btnSelfCheck);
 
@@ -2449,7 +2467,7 @@ namespace Vela
                 var g = e2.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 var r = new Rectangle(6, 6, _dropZone.Width - 13, _dropZone.Height - 13);
-                using (var p = new Pen(Color.FromArgb(70, 94, 116, 170), 1.6f))
+                using (var p = new Pen(_dropHot ? T.Accent : Color.FromArgb(70, 94, 116, 170), _dropHot ? 2.0f : 1.6f))
                 {
                     p.DashStyle = DashStyle.Dash;
                     p.DashPattern = new float[] { 5f, 4f };
@@ -2477,25 +2495,27 @@ namespace Vela
             DragOver += delegate (object s2, DragEventArgs e2)
             {
                 e2.Effect = e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-                if (_dropZone != null) { _dropZone.BorderColor = T.Accent; _dropZone.Invalidate(); }
+                _dropHot = true;
+                if (_dropZone != null) _dropZone.Invalidate();
             };
-            DragLeave += delegate { if (_dropZone != null) { _dropZone.BorderColor = T.Line; _dropZone.Invalidate(); } };
+            DragLeave += delegate { _dropHot = false; if (_dropZone != null) _dropZone.Invalidate(); };
             DragDrop += delegate (object s2, DragEventArgs e2)
             {
-                if (_dropZone != null) { _dropZone.BorderColor = T.Line; _dropZone.Invalidate(); }
+                _dropHot = false;
+                if (_dropZone != null) _dropZone.Invalidate();
                 HandleDroppedFiles(e2.Data.GetData(DataFormats.FileDrop) as string[]);
             };
 
             _dropZone.DragEnter += delegate (object s2, DragEventArgs e2)
             {
                 e2.Effect = e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-                _dropZone.BorderColor = T.Accent;
+                _dropHot = true;
                 _dropZone.Invalidate();
             };
-            _dropZone.DragLeave += delegate { _dropZone.BorderColor = T.Line; _dropZone.Invalidate(); };
+            _dropZone.DragLeave += delegate { _dropHot = false; _dropZone.Invalidate(); };
             _dropZone.DragDrop += delegate (object s2, DragEventArgs e2)
             {
-                _dropZone.BorderColor = T.Line;
+                _dropHot = false;
                 _dropZone.Invalidate();
                 HandleDroppedFiles(e2.Data.GetData(DataFormats.FileDrop) as string[]);
             };
@@ -2613,6 +2633,23 @@ namespace Vela
 
             var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 476), Title = "传输记录", Hint = "点击已完成记录可直接打开对应文件" };
             _cXferRight = c2;
+            _cbAllowTx = new CheckBox
+            {
+                Text = "允许收发文件",
+                Font = T.F(8.2f),
+                ForeColor = T.Sub,
+                BackColor = Color.Transparent,
+                Bounds = new Rectangle(210, 22, 130, 20)
+            };
+            _cbAllowTx.Checked = ClientPrefs.Get("allowtx", "0") == "1";
+            _cbAllowTx.CheckedChanged += delegate
+            {
+                ClientPrefs.Set("allowtx", _cbAllowTx.Checked ? "1" : "0");
+                if (_hub != null) _hub.AllowReceive = _cbAllowTx.Checked;
+                AppendLog("INFO", _cbAllowTx.Checked ? "已打开文件传输通道" : "已关闭文件传输通道");
+            };
+            _cXferLeft.Controls.Add(_cbAllowTx);
+            if (_hub != null) _hub.AllowReceive = _cbAllowTx.Checked;
             host.Controls.Add(c2);
 
             _txList = new TxList { Bounds = new Rectangle(14, 56, 306, 362), Hub = _hub, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
@@ -3439,11 +3476,12 @@ namespace Vela
 
             _cfg.Server = _tbServer.Text.Trim();
             _cfg.Group = _tbGroup.Text.Trim();
-            _cfg.Password = _tbPass.Text;
+            _cfg.Password = _cbSavePass.Checked ? _tbPass.Text : "";   // 不勾选就不落盘
             _cfg.Vip = _tbVip.Text.Trim();
             int p;
             _cfg.LocalPort = int.TryParse(_tbPort.Text.Trim(), out p) ? p : 0;
             _cfg.ForceRelay = _cbRelay.Checked;
+            ClientPrefs.Set("savepass", _cbSavePass.Checked ? "1" : "0");
             SaveCfg();
             _btnConn.Text = "连接中…";
 
@@ -4135,7 +4173,8 @@ namespace Vela
             catch (Exception) { }
             _tbServer.Text = _cfg.Server;
             _tbGroup.Text = _cfg.Group;
-            _tbPass.Text = _cfg.Password;
+            _cbSavePass.Checked = ClientPrefs.Get("savepass", "0") == "1";
+            _tbPass.Text = _cbSavePass.Checked ? _cfg.Password : "";
             _tbVip.Text = _cfg.Vip;
             _tbPort.Text = _cfg.LocalPort == 0 ? "" : _cfg.LocalPort.ToString();
             _cbRelay.Checked = _cfg.ForceRelay;
@@ -4154,11 +4193,13 @@ namespace Vela
                 if (_tbServer == null || _tbGroup == null) return;
                 _cfg.Server = _tbServer.Text.Trim();
                 _cfg.Group = _tbGroup.Text.Trim();
-                _cfg.Password = _tbPass.Text;
+                _cfg.Password = _cbSavePass.Checked ? _tbPass.Text : "";
                 _cfg.Vip = _tbVip.Text.Trim();
                 int p;
                 _cfg.LocalPort = int.TryParse(_tbPort.Text.Trim(), out p) ? p : 0;
                 _cfg.ForceRelay = _cbRelay.Checked;
+                ClientPrefs.Set("savepass", _cbSavePass.Checked ? "1" : "0");
+                if (!_cbSavePass.Checked) _tbPass.Text = "";   // 取消勾选立刻清掉
                 SaveCfg();
             }
             catch (Exception) { }

@@ -108,6 +108,7 @@ namespace Vela
             return (int)sec;
         }
 
+        public volatile bool AllowReceive;     // 总开关：默认为关，收发都需要它
         public string SaveDir;
         public string IpPrefix = "";
         public int Port = DefaultPort;
@@ -336,6 +337,13 @@ namespace Vela
 
         void DoSend(TransferItem it)
         {
+            if (!AllowReceive)
+            {
+                it.State = "失败";
+                it.Error = "本机未打开传输通道（传输页右上角开启）";
+                Changed2();
+                return;
+            }
             string srcPath = it.Path;
             string tmpZip = null;
             try
@@ -545,6 +553,13 @@ namespace Vela
                 if (size < 0) { WriteStatus(ns, "ERR", "文件大小非法"); return; }
 
                 string fromIp = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString();
+                if (!AllowReceive)
+                {
+                    WriteStatus(ns, "ERR", "对方未打开传输通道");
+                    Log("WARN", "拒绝来自 " + fromIp + " 的文件：本机未打开传输通道");
+                    return;
+                }
+
                 if (IpPrefix.Length > 0 && !fromIp.StartsWith(IpPrefix))
                 {
                     WriteStatus(ns, "ERR", "不在同一虚拟网段");
