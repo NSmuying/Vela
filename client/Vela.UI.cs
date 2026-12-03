@@ -1042,6 +1042,9 @@ namespace Vela
         NatView _natView;
         NatResult _natLast;
         bool _natBusy;
+        bool _wantConnected;      // 用户期望处于连接状态（区分“主动断开”和“被断开”）
+        int _reTries;             // 自动重连次数
+        System.Windows.Forms.Timer _reTimer;
 
         // 导航
         Nav[] _navs;
@@ -1188,7 +1191,14 @@ namespace Vela
             _ui.Start();
 
             _link.OnLog += delegate (string lv, string msg) { AppendLog(lv, msg); };
-            _link.OnState += delegate (string st) { Safe(delegate { SetState(st); }); };
+            _link.OnState += delegate (string st)
+            {
+                Safe(delegate
+                {
+                    SetState(st);
+                    if (st == "异常断开") StartReconnect();
+                });
+            };
             _link.OnPeers += delegate { };
             _link.OnStep += delegate (string name, bool ok, string detail) { Safe(delegate { StepRow(name, ok, detail); }); };
 
@@ -3386,6 +3396,8 @@ namespace Vela
         void DoConnect()
         {
             if (_busy) return;
+            _wantConnected = true;
+            if (_reTimer != null) { _reTimer.Stop(); _reTimer.Dispose(); _reTimer = null; }
             _busy = true;
             ClearSteps();
             SetState("连接中");
@@ -3418,6 +3430,7 @@ namespace Vela
                     }
                     else
                     {
+                        _reTries = 0;
                         _lblConnHint.Text = "已连上。现在可以去「传输」传文件，或访问对方的内网服务。";
                     }
                 });
@@ -3426,12 +3439,38 @@ namespace Vela
 
         void DoDisconnect()
         {
+            _wantConnected = false;
+            if (_reTimer != null) { _reTimer.Stop(); _reTimer.Dispose(); _reTimer = null; }
             // 立刻把界面切成“未连接”，收尾放到后台做 —— 否则 TAP 驱动卡住时整窗会冻十几秒
             SetState("未连接");
             _lblConnHint.Text = "已断开。";
             try { _link.Stop(); } catch (Exception) { }
         }
 
+
+        /// <summary>链路异常断开时自动重连：最多 3 次，逐次退避；用户主动断开则不触发。</summary>
+        void StartReconnect()
+        {
+            if (!_wantConnected) return;
+            if (_reTries >= 3)
+            {
+                AppendLog("ERROR", "自动重连已尝试 3 次仍未成功，请手动点「连接」并查看日志");
+                _lblConnHint.Text = "自动重连失败，点「连接」重试，或去「诊断」页跑一次自检。";
+                return;
+            }
+            _reTries++;
+            int delay = 2000 * _reTries;
+            AppendLog("WARN", "检测到异常断开，" + (delay / 1000) + " 秒后自动重连（第 " + _reTries + " 次）");
+            _lblConnHint.Text = "连接异常，正在自动重连（第 " + _reTries + " 次）…";
+            if (_reTimer != null) { _reTimer.Stop(); _reTimer.Dispose(); }
+            _reTimer = new System.Windows.Forms.Timer { Interval = delay };
+            _reTimer.Tick += delegate
+            {
+                _reTimer.Stop();
+                if (_wantConnected && !_busy) DoConnect();
+            };
+            _reTimer.Start();
+        }
 
         /// <summary>跑一次 NAT 类型检测：后台探测，逐步把过程写进自检框，完成后切到结果视图。</summary>
         void RunNatTest()
@@ -3643,6 +3682,7 @@ namespace Vela
         void AppendLog(string level, string msg)
         {
             _logQ.Enqueue(new[] { level, msg });
+            while (_logQ.Count > 5000) { string[] drop; _logQ.TryDequeue(out drop); }   // 界面卡住时也不让日志队列吃满内存
             WriteLogFile(level, msg);
         }
 

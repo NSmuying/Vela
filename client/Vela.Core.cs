@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.6.4";
+        public const string Ver = "1.6.5";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -1800,6 +1800,13 @@ namespace Vela
                 // 连接 2 秒后统一发一次免费 ARP 宣告（已过 DAD 窗口）；
                 // 之后每 30 秒补一次，照顾「对方比我晚连上」的情况。
                 if (State == "已连接" && (t == 4 || (t > 4 && t % 60 == 0))) AnnounceArpToAll();
+
+                // 保活看门狗：连续 3 次（约 24 秒）没有收到回应，判定链路已死，交给界面自动重连
+                if (t % 20 == 5 && State == "已连接")
+                {
+                    int pend; lock (_lk) pend = _echoPend.Count;
+                    if (pend >= 3) { Log("WARN", "连续 " + pend + " 次保活没有回应，判定链路已断"); SetState("异常断开"); }
+                }
 
                 if (t % 20 == 10 && State == "已连接" && !string.IsNullOrEmpty(_tapConn))
                 {
