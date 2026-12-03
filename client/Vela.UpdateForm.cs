@@ -30,10 +30,10 @@ namespace Vela
             Pink = pink;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterParent;
-            BackColor = pink ? Color.FromArgb(250, 233, 240) : T.Bg;
+            BackColor = pink ? (T.Light ? Color.FromArgb(250, 233, 240) : Color.FromArgb(38, 31, 37)) : T.Bg;
             // 粉色底：退出/更新这两个「收尾类」弹窗用一种更柔和的浅粉；
             // 其余弹窗仍用普通卡片色。
-            Surface = pink ? Color.FromArgb(252, 237, 243) : T.Card;
+            Surface = pink ? (T.Light ? Color.FromArgb(252, 237, 243) : Color.FromArgb(42, 34, 41)) : T.Card;
             ClientSize = new Size(w, h);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
             DoubleBuffered = true;
