@@ -1480,6 +1480,7 @@ namespace Vela
         Btn _btnReAdmin, _btnTapHelp, _btnRescan;
         PinkBlob _homeBlob;
         Label _homeBlobHint;
+        NoticeForm _notice;
         BlobOverlay _blobOverlay;
         Label _lblUpdateBanner;
 
@@ -2050,12 +2051,21 @@ namespace Vela
         {
             try
             {
-                var bmp = new Bitmap(32, 32);
-                using (var g = Graphics.FromImage(bmp))
+                Icon trayIcon = null;
+                try { trayIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+                catch (Exception) { }
+                if (trayIcon == null)
                 {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    var tb = T.AppLogoFit(40);
-                    if (tb != null) g.DrawImageUnscaled(tb, 0, 0);
+                    using (var bmp = T.AppLogo(32))
+                    {
+                        IntPtr hIcon = bmp.GetHicon();
+                        try
+                        {
+                            using (var tmp = Icon.FromHandle(hIcon))
+                                trayIcon = (Icon)tmp.Clone();
+                        }
+                        finally { DestroyIcon(hIcon); }
+                    }
                 }
 
                 var menu = new ContextMenuStrip();
@@ -2068,7 +2078,8 @@ namespace Vela
                 menu.Items.Add(miExit);
 
                 _tray = new NotifyIcon();
-                _tray.Icon = Icon.FromHandle(bmp.GetHicon());
+                _tray.Icon = trayIcon;
+                Icon = trayIcon;
                 _tray.Text = Brand.Name + " " + Brand.Version;
                 _tray.ContextMenuStrip = menu;
                 _tray.DoubleClick += delegate { RestoreFromTray(); };
@@ -2084,23 +2095,27 @@ namespace Vela
             _tray.Visible = true;
             try
             {
-                _tray.ShowBalloonTip(2500, Brand.Name + " 仍在后台运行",
-                    "双击托盘图标可恢复窗口，右键可以选择退出。", ToolTipIcon.Info);
+                if (_notice != null) _notice.Close();
+                _notice = new NoticeForm(delegate { RestoreFromTray(); });
+                _notice.Show();
             }
             catch (Exception) { }
         }
 
         void RestoreFromTray()
         {
+            if (_notice != null) { _notice.Close(); _notice = null; }
             ShowInTaskbar = true;
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
+            if (_blobOverlay != null) _blobOverlay.Reactivate();
             if (_tray != null) _tray.Visible = false;
         }
 
         void ExitApp()
         {
+            if (_notice != null) { _notice.Close(); _notice = null; }
             _reallyExit = true;
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
             Close();
@@ -2252,6 +2267,7 @@ namespace Vela
 
         // ------------------------------------------------------------ 窗口拖动
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll", SetLastError = true)] static extern bool DestroyIcon(IntPtr hIcon);
 
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool ChangeWindowMessageFilterEx(IntPtr hWnd, uint msg, uint action, IntPtr p);
@@ -3810,20 +3826,28 @@ namespace Vela
 
             var notes = new[]
             {
-                "1.6.3   界面修复：占位提示不可见、切页空白、关于页被上卡盖住、说明卡压边、更新弹窗双开与配色",
-                "1.6.0   五个根因全修：媒体状态 IOCTL、重叠 IO、身份 MAC、地址 Duplicate、断开删 IP；ARP 自答",
-                "1.5.1   更新源多路兜底：自有镜像 → 国内公共加速 → GitHub；关于页可自填镜像并当场测试",
-                "1.5.0   虚拟网卡改用重叠 IO，写超时取消，彻底解决写回卡住与断开卡死",
-                "1.4.0   数据面遥测（TAP 读出 / 发出 / 收到 / 写回）、写回独立线程、按网卡校验虚拟 IP",
-                "1.3.6   修正虚拟网卡「媒体状态」的 IOCTL 取值，网卡能真正变为已连接",
-                "1.3.0   探测帧类型透传、服务端不再重写时间戳（修复中转下延迟测不到）",
-                "1.2.0   新增「帮助」页：内置离线文档，可按关键字搜索",
-                    "1.0.2   界面按区块自适应，支持拖动边框调整大小、最大化，修复高缩放比例下文字重叠",
-                    "1.0.1   更新弹窗（稍后提醒 / 本版本不再提醒）、历史版本留存与一键回退、长时间运行稳健性修复",
-                "1.0.0   首个正式版：虚拟网局域网组网、文件互传（队列/续传/限速）、自检、上报、自动更新",
-                "0.9.0   界面重构：左侧导航、卡片式布局、状态栏、日志筛选、悬停反馈",
-                "0.8.0   协议 VELA/2：挑战应答认证、整包完整性校验、抗重放、限速防扫",
-                "0.7.0   首个可用版本：五步连接验证、服务端中转、跨平台服务端"
+                "1.7.1   这一版是「动效与手感」、体验细节",
+                "1.7.0   这一版主要是「把外观收干净」、延续自前几版的改动（若你从 1.6.x 直接升上来会一起拿到）",
+                "1.6.10   换图标",
+                "1.6.9   传输与安全",
+                "1.6.8   传输体验",
+                "1.6.7   修复：丢包率虚高（ping 正常却显示 60%）",
+                "1.6.6   修复：长时间挂机后整进程突然消失（无任何提示、无崩溃日志）",
+                "1.6.5   长连接稳定性（针对「连一段时间后中断/闪退」）",
+                "1.6.4   新增：NAT 类型检测、稳定性",
+                "1.6.3   界面修复（集中处理这一轮反馈的问题）、体验",
+                "1.6.2   改进：状态栏的服务器延迟改为实时",
+                "1.6.1   修复：连接一段时间后客户端自己闪退、界面",
+                "1.6.0   修复、改进",
+                "1.5.10   修复：断开后网卡掉到 169.254，导致「显示已连接却连自己都 ping 不通」",
+                "1.5.9   诊断增强：虚拟 IP 到底有没有生效，现在一眼能看到",
+                "1.5.8   补上对端存活判定与探测节奏",
+                "1.5.7   修复：两台机器都收得到对方的 ARP 请求、却谁都不回，导致 ping 卡在解析",
+                "1.5.6   修复（很可能就是「连上了却 ping 不通」的直接原因）、改进",
+                "1.5.5   改进",
+                "1.5.4   新增、细节",
+                "1.5.3   修复",
+                "1.5.2   改进、说明（SmartScreen 的真实触发条件）"
             };
             // 用 RichTextBox 承载（和诊断/日志页同一种控件，那两页显示正常）；
             // 自绘卡片上既不能放透明 Label、Paint 也被卡片自身覆盖，这条最稳。

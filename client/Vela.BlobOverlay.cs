@@ -80,7 +80,7 @@ namespace Vela
             _blob.Size = new Size(68, 68);
             owner.Move += delegate { SyncToOwner(); };
             owner.Resize += delegate { SyncToOwner(); };
-            owner.VisibleChanged += delegate { SyncToOwner(); };
+            owner.VisibleChanged += delegate { SyncToOwner(); if (owner.Visible) Reactivate(); };
             // 只在主窗真正关闭（FormClosed）时销毁；FormClosing 会被“取消关闭/最小化到托盘”取消，
             // 之前在这里直接 Close 导致点取消后团子消失。
             owner.FormClosed += delegate { Close(); };
