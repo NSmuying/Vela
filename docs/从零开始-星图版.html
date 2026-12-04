@@ -278,7 +278,7 @@
     }
     for(var k=0;k<n;k++){
       var p=get(k), isL=force||lit[k], isN=!isL&&k===nextSub(i);
-      var cS=hslOf((isL?152:isN?36:208)+(k*17+3)%26, isL?58:(isN?84:52), isL?74:(isN?68:70));
+      var cS=hslOf(((6+i*7+k)*137.508+12)%360, isL?58:66, isL?72:68);
       star(p.x,p.y, isL?6.4:5.2, {pulse:isN&&inter, glow:isL?1.0:(isN?.7:.28),
         col:cS.col, rgb:cS.rgb, seed:k*1.9, ring:isL});
     }
@@ -387,7 +387,7 @@
 
     for(var i2=0;i2<NS;i2++){
       var p=mainPos(i2), isNext=(S.step===i2&&!stepDone(i2)), isD=stepDone(i2);
-      var cM=hslOf((isD?150:isNext?36:210)+(i2*11+7)%26, isD?60:(isNext?82:54), isD?74:(isNext?66:72));
+      var cM=hslOf((i2*137.508+12)%360, isD?58:66, isD?72:68);
       star(p.x,p.y, isNext?15:12.5, {pulse:isNext, ring:isD, glow:isD?1.15:(isNext?1:.55),
         col:cM.col, rgb:cM.rgb, seed:i2*.9});
     }
@@ -432,7 +432,7 @@
     if(S.zoom<=.001) S.lastFocus=null;
 
     // 对外暴露（外部补丁用）：所有状态都在本 IIFE 内
-  window.__V={S:S,openMain:openMain,finishAll:finishAll,backToSky:backToSky,NS:NS,stepDone:stepDone};
+  window.__V={S:S,openMain:openMain,finishAll:finishAll,backToSky:backToSky,NS:NS,stepDone:stepDone,STEPS:STEPS};
   requestAnimationFrame(frame);
   }
   function mochiCenter(){ var c=center(); return {l:{x:c.x-104,y:c.y+34}, r:{x:c.x+104,y:c.y+34}}; }
@@ -648,10 +648,18 @@ document.addEventListener('keydown',function(e){
     var S=v.S, i=(S.mode==='sky')?Math.min(S.step,CMDS.length-1):Math.max(0,S.si);
     var lines=CMDS[i], hot=-1;
     if(S.mode!=='sky' && S.mode!=='star'){
-      var acts=S.subs[i].length, cmdLines=lines.length-1;   // 末行通常是参数说明
-      var k=Math.max(0,Math.min(S.k,acts-1));
-      hot=Math.min(cmdLines-1, Math.round(k*cmdLines/Math.max(1,acts-1)));
-      if(hot<0) hot=0;
+      var cur='';
+      try{ cur=(S.mode==='sub')? (v.STEPS[i].acts[Math.max(0,S.k)]||'') : ''; }catch(e){}
+      if(cur){
+        var toks=function(t){ var m=t.toLowerCase().match(/[a-z0-9_\-\.]{2,}|[\u4e00-\u9fa5]{2,4}/g)||[]; return m; };
+        var at=toks(cur), best=-1, bs=0;
+        for(var L2=0;L2<lines.length;L2++){
+          var lt=toks(lines[L2]), sc=0;
+          for(var x=0;x<at.length;x++){ for(var y=0;y<lt.length;y++){ if(lt[y].length>=2 && at[x].indexOf(lt[y])>=0){ sc++; break; } } }
+          if(sc>bs){ bs=sc; best=L2; }
+        }
+        hot = bs>=1 ? best : -1;
+      }
     }
     if(i===cur && hot===curHot && box.style.display!=='none') return;
     cur=i; curHot=hot; box.style.display='block';
