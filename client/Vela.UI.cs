@@ -3396,7 +3396,14 @@ namespace Vela
                 it.Click += delegate { SelectPeer(ip); };
                 menu.Items.Add(it);
             }
-            menu.Closed += delegate { menu.Dispose(); };
+            // 关键：Dispose 必须延后一帧。Closed 事件会先于菜单项 Click 到达，
+            // 立刻销毁会让 Click 落在已释放的菜单上 —— 表现为“选了但还是显示旧收件人”，
+            // 并在下一次访问时报 “无法访问已释放的对象。对象名: ContextMenuStrip”。
+            menu.Closed += delegate
+            {
+                try { BeginInvoke((Action)(delegate { try { menu.Dispose(); } catch (Exception) { } })); }
+                catch (Exception) { try { menu.Dispose(); } catch (Exception) { } }
+            };
             menu.Show(_btnTo, new Point(0, _btnTo.Height + 4));
         }
 
@@ -4481,6 +4488,7 @@ namespace Vela
 
         void AppendLog(string level, string msg)
         {
+            try { if (_tbLog == null || _tbLog.IsDisposed) { WriteLogFile(level, msg); return; } } catch (Exception) { }
             _logQ.Enqueue(new[] { level, msg });
             while (_logQ.Count > 5000) { string[] drop; _logQ.TryDequeue(out drop); }   // 界面卡住时也不让日志队列吃满内存
             WriteLogFile(level, msg);
