@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -7,15 +7,25 @@ using System.Windows.Forms;
 
 namespace Vela
 {
-    // 内嵌的《从零开始：搭好 Vela》教程。
-    // 主路径：释放到 %LOCALAPPDATA%\Vela\from-zero.html，用系统默认浏览器打开；
-    // 兜底：浏览器起不来时用 WebBrowser 在窗口内打开（IE 内核，样式会退化但不影响阅读）。
+    // 内嵌的两份《从零开始》教程：
+    //   anime  = 星图动画版，一步步点着做（主推给完全不懂的人）
+    //   detail = 详细文字版，遇到问题按目录查
+    // 主路径：释放到 %LOCALAPPDATA%\Vela，用系统浏览器打开；兜底：窗口内 WebBrowser。
     internal static class Tutorial
     {
-        const string Res = "Vela.Tutorial.html";
+        public const string Anime  = "anime";
+        public const string Detail = "detail";
 
-        // dir 为 null 时依次尝试：%LOCALAPPDATA%\Vela → %TEMP%\Vela（后者用于配置目录不可写的环境）
-        public static string Extract(string dir = null)
+        static string ResOf(string which)
+        {
+            return which == Anime ? "Vela.Tutorial.anime.html" : "Vela.Tutorial.detail.html";
+        }
+        static string FileOf(string which)
+        {
+            return which == Anime ? "from-zero-anime.html" : "from-zero-detail.html";
+        }
+
+        public static string Extract(string which = Detail, string dir = null)
         {
             var asm = Assembly.GetExecutingAssembly();
             var candidates = dir != null
@@ -31,10 +41,10 @@ namespace Vela
                 try
                 {
                     Directory.CreateDirectory(d);
-                    var path = Path.Combine(d, "from-zero.html");
-                    using (var s = asm.GetManifestResourceStream(Res))
+                    var path = Path.Combine(d, FileOf(which));
+                    using (var s = asm.GetManifestResourceStream(ResOf(which)))
                     {
-                        if (s == null) return null;
+                        if (s == null) continue;
                         using (var f = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
                             s.CopyTo(f);
                     }
@@ -45,11 +55,10 @@ namespace Vela
             return null;
         }
 
-        public static bool Open(IWin32Window owner)
+        public static bool Open(IWin32Window owner, string which = Detail)
         {
-            var path = Extract();
+            var path = Extract(which);
             if (path == null) return false;
-
             try
             {
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
@@ -59,19 +68,19 @@ namespace Vela
 
             try
             {
-                var f = new Form
+                var w = new Form
                 {
-                    Text = "从零开始 · Vela",
-                    Width = 1120,
-                    Height = 820,
-                    StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen,
-                    BackColor = T.Bg,
-                    Icon = T.AppIcon()
+                    Text = which == Anime ? "从零开始 · 动画版" : "从零开始 · 详细教程",
+                    StartPosition = FormStartPosition.CenterParent,
+                    Size = new Size(1100, 760),
+                    MinimumSize = new Size(720, 480),
+                    BackColor = Color.FromArgb(12, 16, 24)
                 };
-                var wb = new WebBrowser { Dock = DockStyle.Fill, ScriptErrorsSuppressed = true };
-                try { wb.Url = new Uri(path); } catch { }
-                f.Controls.Add(wb);
-                if (owner != null) f.ShowDialog(owner); else f.ShowDialog();
+                try { w.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+                var wb = new WebBrowser { Dock = DockStyle.Fill, ScriptErrorsSuppressed = true, AllowNavigation = true };
+                wb.Navigate(path);
+                w.Controls.Add(wb);
+                w.Show(owner as Form);
                 return true;
             }
             catch { return false; }

@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vela</title>
+<style>
+  html,body{height:100%;margin:0;background:#04060B;overflow:hidden;user-select:none;
+    font:14px/1.75 "Microsoft YaHei",system-ui,sans-serif;color:#E7EEFA}
+  canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+  /* 底部数据终端：只在放大态出现 */
+  #term{position:fixed;right:3.2vw;top:50%;transform:translateY(-46%) translateX(24px);
+    width:min(600px,46vw);padding:16px 20px;border-radius:16px;
+    background:linear-gradient(180deg,rgba(10,16,26,.92),rgba(8,12,20,.94));
+    border:1px solid #1E2A40;box-shadow:0 18px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.05);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    opacity:0;pointer-events:none;transition:.4s cubic-bezier(.2,.9,.2,1);z-index:9;
+    font:15.5px/2.05 ui-monospace,Consolas,"Microsoft YaHei",monospace}
+  #term.on{opacity:1;transform:translateY(-46%) translateX(0);pointer-events:auto}
+  #term .bar{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:#4C5C74;font-size:11px;letter-spacing:1.6px}
+  #term .bar i{width:6px;height:6px;border-radius:9px;background:#5BD6A2;box-shadow:0 0 8px #5BD6A2;display:inline-block}
+  #lines{min-height:120px;max-height:44vh;overflow:auto;color:#9FB4D0}
+  #lines div{white-space:pre-wrap;word-break:break-all}
+  #lines .ok{color:#8FE9C6}
+  #lines .cur::after{content:"▌";color:#5BD6A2;animation:bk .9s steps(1) infinite}
+  @keyframes bk{50%{opacity:0}}
+  #act{display:flex;gap:10px;margin-top:8px}
+  #act button{font:inherit;font-size:13px;border-radius:9px;padding:7px 14px;cursor:pointer;border:1px solid #27354D;
+    background:#141E2E;color:#E7EEFA;transition:.2s}
+  #act button:hover{background:#1C2839}
+  #act button.done{border:0;font-weight:800;color:#06110C;background:linear-gradient(95deg,#5BD6A2,#8FE9C6)}
+  #esc{position:fixed;right:22px;top:16px;color:#3E4C62;font-size:11.5px;opacity:0;transition:.3s;z-index:9}
+  #esc.on{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="term">
+  <div class="bar"><i></i><span id="tlabel">读取中…</span></div>
+  <div id="lines"></div>
+  <div id="act"><button id="btnBack">← 返回天幕</button><button id="btnDone" class="done">这一步完成</button></div>
+</div>
+<div id="esc">Esc 返回 · R 重来</div>
+
+<script>
+(function(){
+  var IPV4='203.0.113.10', PORT='9528', GROUP='mygroup', PASS='MyPass123', VIP='10.99.7.2';
+
+  /* 每个大步骤：标题 + 一串「动作」（点亮一颗子星 = 完成一个动作） */
+  var STEPS=[
+    {t:'记下服务器的两串值',
+     acts:['打开云厂商控制台','找到这台服务器的公网 IP','把 IP 抄到便签','在云控制台「防火墙 / 安全组」里找一条「允许 UDP '+PORT+'」的入站规则（默认没有，需要自己加）','在同页确认没有别的规则占用 '+PORT,'记住它们是 UDP'],
+     pts:[[-150,-70],[-60,-118],[40,-96],[128,-40],[96,52],[-14,86],[-120,40]],
+     ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[1,5],[2,4]]},
+
+    {t:'在安全组里放行 UDP 端口',
+     acts:['打开安全组页面','切到「入方向」','点「添加规则」','协议选 UDP','端口填 '+PORT,'来源填 0.0.0.0/0','保存并等待生效'],
+     pts:[[-160,-56],[-92,-118],[-6,-150],[92,-112],[158,-46],[110,54],[0,104],[-110,52]],
+     ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[2,6],[1,5]]},
+
+    {t:'把服务端下载到服务器上',
+     acts:['打开 Releases 页面（或直接在终端 curl 下载）','确认是最新版本','把 Vela-server.zip 放到服务器上','确认文件已经落地（ls -lh 能看到）'],
+     pts:[[-170,-40],[-96,-104],[-2,-128],[90,-96],[160,-28],[104,56],[-4,96],[-118,56]],
+     ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[2,6],[3,5]]},
+
+    {t:'安装并确认服务已经跑起来',
+     acts:['进入解压出来的目录','执行部署脚本','看终端输出：出现 Vela server listening on 0.0.0.0:'+PORT,'确认已设为开机自启','执行 ss -lunp | grep '+PORT+'，看到 *:'+PORT+' 就是通的','从本机试连一次'],
+     pts:[[-150,-70],[-60,-118],[40,-96],[128,-40],[96,52],[-14,86],[-120,40]],
+     ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[1,5],[2,4]]},
+
+    {t:'建一个组，配一把钥匙',
+     acts:['想一个组名（区分大小写）','设一个不弱的密码','写进服务端配置','重启服务','确认组已经被加载'],
+     pts:[[-150,-70],[-52,-124],[56,-104],[140,-30],[70,66],[-60,74],[-146,10]],
+     ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[1,5],[2,6]]},
+
+    {t:'打开客户端，把它连上',
+     acts:['启动 Vela 客户端','填服务器地址','填组名','填密码','填自己的虚拟 IP','点「连接」','看客户端左下角状态条变成「已连接」'],
+     pts:[[-170,-46],[-96,-108],[-2,-134],[90,-100],[166,-34],[110,58],[2,100],[-108,58]],
+     ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[2,6],[1,5]]}
+  ];
+  var NS=5, NT=6;
+
+  var S={step:0, hop:0, subs:STEPS.map(function(s){return s.acts.map(function(){return false;});}),
+         mode:'sky', si:-1, k:0, flash:0,
+         focus:-1, zoom:0, lastFocus:null, mochiIn:0, collide:0, allDone:false, t:0};
+  function stepDone(i){ return S.subs[i].every(Boolean); }
+  function nextSub(i){ for(var k=0;k<S.subs[i].length;k++) if(!S.subs[i][k]) return k; return -1; }
+  function doneAll(){ for(var i=0;i<NT;i++) if(!stepDone(i)) return false; return true; }
+
+  /* ================= 画布 ================= */
+  var cv=document.getElementById('cv'), g=cv.getContext('2d');
+  var W=0,H=0,DPR=Math.min(devicePixelRatio||1,2);
+  var far=[],mid=[],near=[],dust=[],meteors=[],nebula=[];
+  function fit(){
+    W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0);
+    far=[];mid=[];near=[];dust=[];nebula=[];
+    var n1=Math.round(W*H/5200), n2=Math.round(W*H/16000), n3=Math.round(W*H/42000);
+    for(var i=0;i<n1;i++) far.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*.7+.18,a:.18+Math.random()*.35,p:Math.random()*9,s:.2+Math.random()*.5});
+    for(var j=0;j<n2;j++) mid.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*.9+.35,a:.35+Math.random()*.4,p:Math.random()*9,s:.4+Math.random()*.9});
+    for(var k=0;k<n3;k++) near.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.3+.7,a:.6+Math.random()*.4,p:Math.random()*9,s:.6+Math.random()*1.1});
+    for(var d=0;d<Math.round(W*H/26000);d++) dust.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*26+8,a:.02+Math.random()*.04});
+    nebula=[{x:W*.22,y:H*.30,r:Math.min(W,H)*.42,c:'96,132,220',a:.10},
+            {x:W*.78,y:H*.22,r:Math.min(W,H)*.34,c:'150,110,220',a:.085},
+            {x:W*.60,y:H*.72,r:Math.min(W,H)*.40,c:'80,180,180',a:.06}];
+  }
+  addEventListener('resize',fit); fit();
+
+  function center(){ return {x:W/2,y:H*0.47}; }
+  function R(){ return Math.min(W*0.37,H*0.26); }
+  function mainPos(i){
+    var c=center(), r=R(), a=-Math.PI/2 + (i-(NS-1)/2)*(Math.PI*2/(NS*1.62));
+    return {x:c.x+Math.cos(a)*r, y:c.y+Math.sin(a)*r};
+  }
+  function subPos(i,k){
+    var m=mainPos(i), p=STEPS[i].pts[k], c=center();
+    // 每族按主星相对中心的方向整体旋转一点，避免所有星座朝向一致
+    var ang=Math.atan2(m.y-c.y,m.x-c.x)*0.25;
+    var ca=Math.cos(ang), sa=Math.sin(ang);
+    return {x:m.x+(p[0]*ca-p[1]*sa)*1.05, y:m.y+(p[0]*sa+p[1]*ca)*1.05};
+  }
+  function mochiSubPos(k){ var c=center(), p=STEPS[5].pts[k]; return {x:c.x+p[0]*1.0,y:c.y+p[1]*1.0+16}; }
+
+  /* ---------- 星体：不是圆球，是「星芒 + 环 + 极亮点」 ---------- */
+  function star(x,y,s,o){
+    o=o||{}; var t=S.t, pl=o.pulse?(.5+.5*Math.sin(t*3.0)):0;
+    var gl=(o.glow==null?1:o.glow)*(1+pl*.75);
+    var rgb=o.rgb||'150,190,255', col=o.col||'#CFE0FF';
+    var sd=(o.seed||0);
+    function fr(v){ v=Math.sin(v)*43758.5453; return v-Math.floor(v); }
+    var kind=Math.floor(fr(sd*1.7+.31)*6);            // 六种星格
+    var nSp=[4,6,8,4,6,4][kind];                       // 芒数
+    var rN=[1,1,0,2,2,1][kind];                        // 环数
+    var coreK=['dot','hex','dot','diamond','hex','cross'][kind];
+    var h1=fr(sd*7.13), h2=fr(sd*3.77+1.9);
+    var spd=(.07+h1*.30)*(h2<.5?-1:1), rot=t*spd+sd;
+    var R=s*.62;                                       // 球体半径
+
+    g.save(); g.translate(x,y);
+
+    // 呼吸环
+    if(pl>0.02){ g.strokeStyle='rgba('+rgb+','+(.28*pl)+')'; g.lineWidth=1.3;
+      g.beginPath(); g.arc(0,0,s*(2.2+pl*1.5),0,6.283); g.stroke(); }
+
+    // 外层辉光
+    var h=g.createRadialGradient(0,0,0,0,0,s*6);
+    h.addColorStop(0,'rgba('+rgb+','+(.40*gl)+')');
+    h.addColorStop(.22,'rgba('+rgb+','+(.15*gl)+')');
+    h.addColorStop(.6,'rgba('+rgb+','+(.04*gl)+')');
+    h.addColorStop(1,'rgba('+rgb+',0)');
+    g.fillStyle=h; g.beginPath(); g.arc(0,0,s*6,0,6.283); g.fill();
+
+    // 轨道环（椭圆 → 3D 感），先画后半个
+    function ringAt(rr,alpha,front){
+      g.save(); g.rotate(rot*.6);
+      g.scale(1,.34);
+      g.strokeStyle='rgba('+rgb+','+alpha+')'; g.lineWidth=front?1.7:1.2;
+      g.beginPath(); g.arc(0,0,rr,front?0:Math.PI*.06,front?Math.PI:Math.PI*1.06); g.stroke();
+      g.restore();
+    }
+    if(rN>=1) ringAt(s*1.95,.34*gl,false);
+    if(rN>=2) ringAt(s*2.55,.22*gl,false);
+
+    // 星芒：数量与长短都不同，锥形收尖
+    for(var k=0;k<nSp;k++){
+      g.save(); g.rotate(rot+k*2*Math.PI/nSp);
+      var len=s*(3.8+fr(sd+k)*2.6+(k%2?.9:0));
+      var lg=g.createLinearGradient(0,0,len,0);
+      lg.addColorStop(0,'rgba(255,255,255,'+(.92*gl)+')');
+      lg.addColorStop(.22,'rgba('+rgb+','+(.55*gl)+')');
+      lg.addColorStop(1,'rgba('+rgb+',0)');
+      g.fillStyle=lg; g.beginPath(); g.moveTo(0,-s*.20); g.lineTo(len,0); g.lineTo(0,s*.20); g.closePath(); g.fill();
+      g.restore();
+    }
+    if(coreK==='cross'){                                // 斜向短芒
+      for(var c2=0;c2<4;c2++){
+        g.save(); g.rotate(rot+Math.PI/4+c2*Math.PI/2);
+        var lg2=g.createLinearGradient(0,0,s*2.1,0);
+        lg2.addColorStop(0,'rgba(255,255,255,'+(.55*gl)+')'); lg2.addColorStop(1,'rgba('+rgb+',0)');
+        g.fillStyle=lg2; g.beginPath(); g.moveTo(0,-s*.10); g.lineTo(s*2.1,0); g.lineTo(0,s*.10); g.closePath(); g.fill();
+        g.restore();
+      }
+    }
+
+    // 球体：高光偏左上 + 球面明暗 + 边缘反光 → 立体
+    var body=g.createRadialGradient(-R*.42,-R*.42,R*.05,-R*.15,-R*.15,R*1.25);
+    body.addColorStop(0,'rgba(255,255,255,'+(.95*gl)+')');
+    body.addColorStop(.28,'rgba('+rgb+','+(.95*gl)+')');
+    body.addColorStop(.72,'rgba('+rgb+','+(.55*gl)+')');
+    body.addColorStop(1,'rgba('+rgb+',.06)');
+    g.fillStyle=body; g.beginPath(); g.arc(0,0,R,0,6.283); g.fill();
+
+    var term=g.createLinearGradient(R*.5,R*.5,-R*.6,-R*.6);
+    term.addColorStop(0,'rgba(8,12,24,'+(.42*gl)+')');
+    term.addColorStop(.55,'rgba(8,12,24,0)');
+    g.fillStyle=term; g.beginPath(); g.arc(0,0,R,0,6.283); g.fill();
+
+    g.strokeStyle='rgba(255,255,255,'+(.22*gl)+')'; g.lineWidth=.9;
+    g.beginPath(); g.arc(0,0,R*.94,Math.PI*1.05,Math.PI*1.75); g.stroke();
+
+    g.fillStyle='rgba(255,255,255,'+(.85*gl)+')';
+    g.beginPath(); g.arc(-R*.33,-R*.36,R*.16,0,6.283); g.fill();
+
+    // 内核形态
+    g.save(); g.fillStyle='rgba(255,255,255,'+(.9*gl)+')'; g.strokeStyle='rgba(255,255,255,'+(.5*gl)+')'; g.lineWidth=.8;
+    if(coreK==='diamond'){ var q=R*.55; g.beginPath(); g.moveTo(0,-q); g.lineTo(q*.72,0); g.lineTo(0,q); g.lineTo(-q*.72,0); g.closePath(); g.fill(); }
+    else if(coreK==='hex'){ var q2=R*.5; g.beginPath(); for(var j=0;j<6;j++){ var aa=j*Math.PI/3+rot; var px=Math.cos(aa)*q2, py=Math.sin(aa)*q2; j?g.lineTo(px,py):g.moveTo(px,py);} g.closePath(); g.fill(); }
+    else { g.beginPath(); g.arc(0,0,R*.22,0,6.283); g.fill(); }
+    g.restore();
+
+    // 前半环（盖在球体上 → 遮挡关系）
+    if(rN>=1) ringAt(s*1.95,.42*gl,true);
+    if(rN>=2) ringAt(s*2.55,.26*gl,true);
+
+    g.strokeStyle=col; g.globalAlpha=.35; g.lineWidth=.8;
+    g.beginPath(); g.arc(0,0,R*1.02,0,6.283); g.stroke(); g.globalAlpha=1;
+    g.restore();
+  }
+
+  function drawMochi(x,y,r,kind,rot){
+    g.save(); g.translate(x,y); g.rotate(rot||0);
+    var pink=kind==='pink', w=r*1.55, h=r*1.2;
+    var lg=g.createLinearGradient(0,-h*.8,0,h*.6);
+    if(pink){ lg.addColorStop(0,'#F7CFDA'); lg.addColorStop(1,'#DF9DB2'); }
+    else { lg.addColorStop(0,'#C9DBF6'); lg.addColorStop(1,'#94B3DF'); }
+    g.fillStyle=lg; g.strokeStyle=pink?'#C4899D':'#7C9AC8'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(-w/2,h*.4);
+    g.bezierCurveTo(-w/2,-h*.8,w/2,-h*.8,w/2,h*.4);
+    g.quadraticCurveTo(0,h*.64,-w/2,h*.4); g.closePath(); g.fill(); g.stroke();
+    g.globalAlpha=.4; g.fillStyle='#fff';
+    g.beginPath(); g.ellipse(-w*.18,-h*.24,w*.17,h*.09,-.4,0,6.283); g.fill(); g.globalAlpha=1;
+    g.fillStyle='#1B1F28';
+    if(pink){
+      g.fillRect(-w*.20,-h*.02,4,h*.30); g.fillRect(-w*.03,-h*.02,4,h*.30);
+      g.fillStyle='rgba(214,120,144,.5)';
+      g.beginPath(); g.arc(-w*.30,h*.14,5,0,6.283); g.fill();
+      g.beginPath(); g.arc(w*.05,h*.14,5,0,6.283); g.fill();
+    }else{
+      g.lineWidth=4; g.lineCap='round'; g.strokeStyle='#1B1F28';
+      g.beginPath(); g.moveTo(-w*.22,-h*.06); g.lineTo(-w*.22,h*.16); g.stroke();
+      g.beginPath(); g.moveTo(-w*.22,-h*.06); g.lineTo(-w*.31,-h*.16); g.stroke();
+      g.beginPath(); g.moveTo(w*.04,-h*.06); g.lineTo(w*.04,h*.16); g.stroke();
+      g.beginPath(); g.moveTo(w*.04,-h*.06); g.lineTo(w*.13,-h*.16); g.stroke();
+      g.strokeStyle='rgba(226,132,156,.8)'; g.lineWidth=2;
+      for(var i=0;i<3;i++){ g.beginPath(); g.moveTo(-w*.12+i*3,h*.20); g.lineTo(-w*.04+i*3,h*.28); g.stroke(); }
+    }
+    g.restore();
+  }
+
+  /* ---------- 星座 ---------- */
+  function hslRgb(h,sa,li){ sa/=100; li/=100;
+    var k=function(n){ return (n+h/30)%12; }, a=sa*Math.min(li,1-li);
+    var f=function(n){ return li-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1))); };
+    return [f(0),f(8),f(4)].map(function(v){ return Math.round(v*255); }).join(','); }
+  function hslOf(h,sa,li){ return {col:'hsl('+h+','+sa+'%,'+li+'%)', rgb:hslRgb(h,sa,li)}; }
+
+  function drawFamily(i,alpha,force,inter){
+    var s=STEPS[i], lit=S.subs[i], n=s.acts.length, nlit=0;
+    for(var q=0;q<n;q++) if(lit[q]) nlit++;
+    var get=function(k){ return i>=NS? mochiSubPos(k): subPos(i,k); };
+
+    for(var e=0;e<s.ed.length;e++){
+      var a=s.ed[e][0], b=s.ed[e][1], nx=nextSub(i);
+      var done=force||(lit[a]&&lit[b]);
+      var guide=!force && !done && ((lit[a]&&b===nx)||(lit[b]&&a===nx));
+      if(!done && !guide) continue;
+      var pa=get(a), pb=get(b);
+      g.save(); g.globalAlpha=alpha;
+      if(guide){
+        g.setLineDash([5,7]); g.lineDashOffset=-S.t*20;
+        g.strokeStyle='rgba(240,179,91,'+(0.34+0.16*Math.sin(S.t*2.6))+')';
+        g.lineWidth=1.5; g.beginPath(); g.moveTo(pa.x,pa.y); g.lineTo(pb.x,pb.y); g.stroke();
+        g.restore(); continue;
+      }
+      var lg=g.createLinearGradient(pa.x,pa.y,pb.x,pb.y);
+      lg.addColorStop(0,'rgba(120,210,190,.9)'); lg.addColorStop(1,'rgba(130,170,247,.9)');
+      g.strokeStyle=lg; g.lineWidth=1.4; g.shadowColor='rgba(100,220,200,.55)'; g.shadowBlur=9;
+      g.beginPath(); g.moveTo(pa.x,pa.y); g.lineTo(pb.x,pb.y); g.stroke(); g.restore();
+    }
+    for(var k=0;k<n;k++){
+      var p=get(k), isL=force||lit[k], isN=!isL&&k===nextSub(i);
+      var cS=hslOf(((6+i*7+k)*137.508+12)%360, isL?58:66, isL?72:68);
+      star(p.x,p.y, isL?6.4:5.2, {pulse:isN&&inter, glow:isL?1.0:(isN?.7:.28),
+        col:cS.col, rgb:cS.rgb, seed:k*1.9, ring:isL});
+    }
+  }
+
+  /* ================= 渲染 ================= */
+  var arcs=[];
+  function spawnArc(a,b){
+    var pts=[],n=10,dx=b.x-a.x,dy=b.y-a.y;
+    for(var i=0;i<=n;i++){ var k=i/n,j=(i===0||i===n)?0:(Math.random()-.5)*30;
+      pts.push({x:a.x+dx*k-dy*j*.02,y:a.y+dy*k+dx*j*.02}); }
+    arcs.push({p:pts,life:1});
+  }
+
+  function applyView(){
+    if(S.zoom<=.001) return false;
+    var tg=camTarget(), k=camK();
+    g.save(); g.translate(W*AX,H*AY); g.scale(k,k); g.translate(-tg.x,-tg.y); return true;
+  }
+
+  var AX=0.27, AY=0.50;
+  function camTarget(){
+    if(S.mode==='sub') return (S.si>=NS?mochiSubPos(S.k):subPos(S.si,S.k));
+    if(S.mode==='star') return (S.si>=NS?center():mainPos(S.si));
+    return center();
+  }
+  function camK(){ return 1+1.35*ease(S.zoom); }
+  function toWorld(x,y){
+    if(S.zoom<=0.001) return {x:x,y:y};
+    var tg=camTarget(), k=camK();
+    return {x:(x-W*AX)/k+tg.x, y:(y-H*AY)/k+tg.y};
+  }
+  function frame(){
+    S.t+=1/60;
+    g.clearRect(0,0,W,H);
+
+    // 深空底
+    var bg=g.createLinearGradient(0,0,W,H);
+    bg.addColorStop(0,'#05080F'); bg.addColorStop(.5,'#070C16'); bg.addColorStop(1,'#04060C');
+    g.fillStyle=bg; g.fillRect(0,0,W,H);
+
+    // 星云斑（缓慢呼吸）
+    nebula.forEach(function(nb,idx){
+      var a=nb.a*(.75+.25*Math.sin(S.t*.18+idx));
+      var rg=g.createRadialGradient(nb.x,nb.y,0,nb.x,nb.y,nb.r);
+      rg.addColorStop(0,'rgba('+nb.c+','+a+')'); rg.addColorStop(.55,'rgba('+nb.c+','+(a*.35)+')');
+      rg.addColorStop(1,'rgba('+nb.c+',0)');
+      g.fillStyle=rg; g.beginPath(); g.arc(nb.x,nb.y,nb.r,0,6.283); g.fill();
+    });
+    // 星尘团
+    dust.forEach(function(d){ var rg=g.createRadialGradient(d.x,d.y,0,d.x,d.y,d.r);
+      rg.addColorStop(0,'rgba(150,180,240,'+d.a+')'); rg.addColorStop(1,'rgba(150,180,240,0)');
+      g.fillStyle=rg; g.beginPath(); g.arc(d.x,d.y,d.r,0,6.283); g.fill(); });
+
+    // 银河带：斜向柔和光带 + 密集星点
+    g.save(); g.translate(W*.5,H*.5); g.rotate(-.42);
+    var band=g.createLinearGradient(0,-H*.22,0,H*.22);
+    band.addColorStop(0,'rgba(120,150,220,0)'); band.addColorStop(.5,'rgba(140,170,235,.10)');
+    band.addColorStop(1,'rgba(120,150,220,0)');
+    g.fillStyle=band; g.fillRect(-W,-H*.22,W*2,H*.44); g.restore();
+
+    // 三层视差星
+    function layer(arr,par){
+      for(var i=0;i<arr.length;i++){
+        var st=arr[i], tw=.4+.6*(.5+.5*Math.sin(S.t*st.s+st.p));
+        g.globalAlpha=st.a*tw;
+        g.fillStyle='#D6E3FF';
+        g.beginPath(); g.arc(st.x+Math.sin(S.t*.05*par+st.p)*3, st.y+Math.cos(S.t*.04*par+st.p)*2, st.r,0,6.283); g.fill();
+      }
+      g.globalAlpha=1;
+    }
+    layer(far,1); layer(mid,2); layer(near,3);
+
+    // 流星
+    if(Math.random()<0.004) meteors.push({x:Math.random()*W,y:Math.random()*H*.5,vx:3+Math.random()*3,vy:1.4+Math.random()*1.6,l:1});
+    for(var m=meteors.length-1;m>=0;m--){ var me=meteors[m];
+      me.x+=me.vx*2; me.y+=me.vy*2; me.l-=.012;
+      g.globalAlpha=Math.max(0,me.l)*.8;
+      var mg=g.createLinearGradient(me.x,me.y,me.x-me.vx*26,me.y-me.vy*26);
+      mg.addColorStop(0,'rgba(255,255,255,.95)'); mg.addColorStop(1,'rgba(160,190,255,0)');
+      g.strokeStyle=mg; g.lineWidth=1.6; g.beginPath(); g.moveTo(me.x,me.y); g.lineTo(me.x-me.vx*26,me.y-me.vy*26); g.stroke();
+      if(me.l<=0) meteors.splice(m,1); }
+    g.globalAlpha=1;
+
+    var zoomed=applyView();
+
+    var ringOn=S.allDone, segs=ringOn?NS:NS-1;
+    for(var li=0;li<segs;li++){
+      var lb=(li+1)%NS, dA=stepDone(li), dB=stepDone(lb);
+      var solid=ringOn||(dA&&dB);
+      var guide=!solid && ((dA&&lb===S.step)||(dB&&li===S.step));
+      if(!solid && !guide) continue;
+      var a1=mainPos(li), b1=mainPos(lb);
+      g.save();
+      if(guide){ g.setLineDash([6,8]); g.lineDashOffset=-S.t*18;
+                 g.strokeStyle='rgba(240,179,91,'+(0.30+0.18*Math.sin(S.t*2.6))+')'; g.lineWidth=1.6; }
+      else { g.setLineDash([]);
+             g.strokeStyle='rgba(150,210,245,'+((ringOn?0.30:0.22)+0.10*Math.sin(S.t*2+li))+')';
+             g.lineWidth=ringOn?1.8:1.5; }
+      g.beginPath(); g.moveTo(a1.x,a1.y); g.lineTo(b1.x,b1.y); g.stroke(); g.restore();
+    }
+    if(S.allDone) for(var q2=0;q2<NT;q2++) drawFamily(q2,1,true,false);
+    if((S.mode==='sub'||S.mode==='star') && !S.allDone && S.zoom>.15){
+      drawFamily(S.si,1,S.mode==='star',true);
+    }
+
+    for(var i2=0;i2<NS;i2++){
+      var p=mainPos(i2), isNext=(S.step===i2&&!stepDone(i2)), isD=stepDone(i2);
+      var cM=hslOf((i2*137.508+12)%360, isD?58:66, isD?72:68);
+      star(p.x,p.y, isNext?15:12.5, {pulse:isNext, ring:isD, glow:isD?1.15:(isNext?1:.55),
+        col:cM.col, rgb:cM.rgb, seed:i2*.9});
+    }
+
+    // 团子
+    var mp=mochiCenter();
+    if(S.allDone){
+      var fi=Math.floor(S.t*.85)%NS, fp=mainPos(fi);
+      g.save(); g.strokeStyle='rgba(255,240,200,'+(.30+.22*Math.sin(S.t*3))+')'; g.lineWidth=2;
+      g.beginPath(); g.arc(fp.x,fp.y,24,0,6.283); g.stroke();
+      g.strokeStyle='rgba(255,240,200,.12)'; g.lineWidth=6;
+      g.beginPath(); g.arc(fp.x,fp.y,24,0,6.283); g.stroke(); g.restore();
+    }
+    if(S.mochiIn>0&&!S.allDone){
+      var o=ease(S.mochiIn), bob=Math.sin(S.t*1.5)*5;
+      drawMochi(mp.l.x,mp.l.y+bob,30*o,'pink',0);
+      drawMochi(mp.r.x,mp.r.y+bob,30*o,'blue',0);
+    }
+    if(S.allDone){
+      var bob2=Math.sin(S.t*2)*3, gap=44*(1-ease(S.collide));
+      var h=ease(Math.min(1,S.hop));
+      var drop=(1-h)*H*0.92 - Math.abs(Math.sin(h*Math.PI*3.2))*52*(1-h);
+      var spread=(1-h)*W*0.46;
+      drawMochi(mp.l.x-spread+gap,mp.l.y+drop+bob2,32,'pink',.10*Math.sin(h*9));
+      drawMochi(mp.r.x+spread-gap,mp.r.y+drop+bob2,32,'blue',-.10*Math.sin(h*9));
+      if(S.collide>0){
+        if(Math.random()<.5) spawnArc({x:mp.l.x+gap+32,y:mp.l.y+bob2-4},{x:mp.r.x-gap-32,y:mp.r.y+bob2-4});
+        arcs.forEach(function(a){ a.life-=.05;
+          g.save(); g.globalAlpha=Math.max(0,a.life);
+          g.strokeStyle='rgba(178,150,255,.95)'; g.lineWidth=2.2; g.shadowColor='#A78BFA'; g.shadowBlur=14;
+          g.beginPath(); g.moveTo(a.p[0].x,a.p[0].y);
+          for(var t2=1;t2<a.p.length;t2++) g.lineTo(a.p[t2].x,a.p[t2].y);
+          g.stroke(); g.restore(); });
+        arcs=arcs.filter(function(a){return a.life>0;});
+      }
+    }
+
+    if(zoomed) g.restore();
+    if(S.flash>0){ g.save(); g.globalAlpha=S.flash*.55; g.fillStyle='#E6F6FF'; g.fillRect(0,0,W,H); g.restore(); S.flash-=.04; }
+    if(S.focus>=0){ S.zoom=Math.min(1,S.zoom+.055); S.lastFocus=S.focus; }
+    else S.zoom=Math.max(0,S.zoom-.06);
+    if(S.zoom<=.001) S.lastFocus=null;
+
+    function buddyPos(){
+    var p=null;
+    if(S.mode==='sky'){ if(S.step<NS) p=mainPos(S.step); }
+    else if(S.mode==='sub'){ var kk2=nextSub(S.si); if(kk2>=0) p=(S.si>=NS?mochiSubPos(kk2):subPos(S.si,kk2)); }
+    if(!p) return null;
+    if(S.zoom<=.001) return {x:p.x,y:p.y,z:0};
+    var tg=camTarget(), kz=camK();
+    return {x:(p.x-tg.x)*kz+W*AX, y:(p.y-tg.y)*kz+H*AY, z:1};
+  }
+  // 对外暴露（外部补丁用）：所有状态都在本 IIFE 内
+  window.__V={S:S,openMain:openMain,finishAll:finishAll,backToSky:backToSky,NS:NS,stepDone:stepDone,STEPS:STEPS,buddy:buddyPos};
+  requestAnimationFrame(frame);
+  }
+  function mochiCenter(){ var c=center(); return {l:{x:c.x-104,y:c.y+34}, r:{x:c.x+104,y:c.y+34}}; }
+  function ease(x){ return x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2; }
+
+  /* ================= 终端 · 交互 ================= */
+var term=document.getElementById('term'), lines=document.getElementById('lines'),
+    tlabel=document.getElementById('tlabel'), btnDone=document.getElementById('btnDone'),
+    btnBack=document.getElementById('btnBack'), esc=document.getElementById('esc');
+var typing=false;
+
+function typeLine(text,cls,cb){
+  var d=document.createElement('div'); if(cls) d.className=cls; lines.appendChild(d);
+  var G='░▒▓#$%&*+=<>/\\|';
+  var n=-9; typing=true;
+  (function step(){
+    if(n>=text.length){ d.textContent=text; d.className=cls||''; typing=false;
+      lines.scrollTop=lines.scrollHeight; cb&&cb(); return; }
+    var tail=Math.min(text.length,Math.max(n,0)+5), out='';
+    for(var q=0;q<text.length;q++){
+      if(n>=0 && q<n) out+=text[q];
+      else if(q<tail) out+=G[Math.floor(Math.random()*G.length)];
+    }
+    d.textContent=out; d.className=(cls||'')+' cur';
+    n++; if(n>0 && n%2===0) tick();
+    setTimeout(step, n<0?26:30);
+  })();
+}
+function showTerm(on){ if(on){term.classList.add('on');esc.classList.add('on');} else {term.classList.remove('on');esc.classList.remove('on');} }
+
+function openMain(i){
+  if(i>NS) return;
+  if(i>S.step) return;            // 前面的没做完，后面是黑星，点不动
+  S.si=i; S.focus=i; S.zoom=Math.max(S.zoom,0.001);
+  S.mode=stepDone(i)?'star':'sub';
+  S.k=Math.max(0,nextSub(i));
+  showTerm(true); lines.innerHTML=''; typing=false;
+  if(S.mode==='star'){
+    tlabel.textContent='STEP '+(i+1)+' / 5 · 完成图';
+    btnDone.style.display='none';
+    typeLine('> 这幅星图已经点亮：'+STEPS[i].t,null,function(){
+      typeLine('> 共 '+STEPS[i].acts.length+' 个动作全部完成','ok');
+      typeLine('> 点「返回天幕」退出观看');
+    });
+  }else{
+    var n=S.subs[i].length;
+    tlabel.textContent='STEP '+(i+1)+' / 5 · 动作 '+(S.k+1)+'/'+n;
+    btnDone.style.display=''; btnDone.textContent='下一步 →';
+    typeLine('> 第 '+(i+1)+' 步：'+STEPS[i].t,null,function(){
+      typeLine('> 现在做：'+STEPS[i].acts[S.k],'cur');
+    });
+  }
+}
+
+function advance(){
+  if(S.mode!=='sub') return;
+  var i=S.si, k=S.k, n=S.subs[i].length;
+  S.subs[i][k]=true; ding(540+k*70); S.flash=.28;
+  lines.innerHTML=''; typing=false;
+  typeLine('✓ '+STEPS[i].acts[k],'ok',function(){
+    var nx=nextSub(i);
+    if(nx>=0){
+      S.k=nx; tlabel.textContent='STEP '+(i+1)+' / 5 · 动作 '+(nx+1)+'/'+n;
+      typeLine('> 现在做：'+STEPS[i].acts[nx],'cur');
+    }else{
+      revealAll(i);
+    }
+  });
+}
+
+function revealAll(i){
+  chord(); S.mode='star'; S.flash=1;
+  tlabel.textContent='STEP '+(i+1)+' / 5 · 完成图';
+  btnDone.style.display='none';
+  typeLine('> 全部动作完成','ok',function(){
+    typeLine('> 星图成型，闪一下返回天幕','ok',function(){
+      setTimeout(function(){ if(i>=NS) finishAll(); else backToSky(true); },900);
+    });
+  });
+}
+
+function backToSky(adv){
+  showTerm(false);
+  S.mode='sky'; S.focus=-1; S.si=-1;
+  if(adv){
+    if(S.si>=0 && false){} 
+  }
+  if(adv){
+    if(S.step<NT) S.step++;
+  }
+  if(S.step>=NS && !S.allDone && S.mochiIn<1) S.mochiIn=.01;
+}
+
+function finishAll(){
+  showTerm(false); S.mode='sky'; S.focus=-1; S.si=-1;
+  S.allDone=true; S.mochiIn=1; S.collide=0; S.hop=0.001;
+  fanfare(); S.flash=1;
+  var iv=setInterval(function(){ S.hop=Math.min(1,S.hop+.012);
+    if(S.hop>=1){ S.collide=Math.min(1,S.collide+.02); if(S.collide>=1) clearInterval(iv); } },16);
+  setTimeout(function(){ arcs=[]; },5000);
+}
+
+/* 点画面：只在天幕态有效 */
+cv.addEventListener('click',function(ev){
+  ac();
+  if(S.mode!=='sky') return;
+  var x=ev.clientX,y=ev.clientY;
+  if(S.step>=NS && !S.allDone && S.mochiIn>.9){
+    var mp=mochiCenter();
+    if(Math.hypot(x-mp.l.x,y-mp.l.y)<56||Math.hypot(x-mp.r.x,y-mp.r.y)<56){ openMain(NS); return; }
+  }
+  for(var i=0;i<NS;i++){ var p=mainPos(i);
+    if(Math.hypot(x-p.x,y-p.y)<40){ openMain(i); return; } }
+});
+
+btnBack.onclick=function(e){ e.stopPropagation(); ac(); backToSky(false); };
+btnDone.onclick=function(e){
+  e.stopPropagation(); ac();
+  if(S.mode!=='sub') return;
+  if(nextSub(S.si)>=0){ advance(); }
+  else if(S.si>=NS){ finishAll(); }
+};
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&S.mode!=='sky') backToSky(false);
+  if(e.key==='r'||e.key==='R') location.reload();
+  if(e.key===' '&&S.mode==='sub'){ e.preventDefault(); if(nextSub(S.si)>=0) advance(); else if(S.si>=NS) finishAll(); }
+});
+
+/* ================= 声音 ================= */
+  var AC=null;
+  function ac(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} } if(AC&&AC.state==='suspended') AC.resume(); return AC; }
+  function tone(f,dur,type,vol,slide){
+    var c=ac(); if(!c) return; var t=c.currentTime;
+    var o=c.createOscillator(), gn=c.createGain();
+    o.type=type||'sine'; o.frequency.setValueAtTime(f,t);
+    if(slide) o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+    gn.gain.setValueAtTime(0,t); gn.gain.linearRampToValueAtTime(vol||.1,t+.008);
+    gn.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(gn).connect(c.destination); o.start(t); o.stop(t+dur+.04);
+  }
+  function tick(){ tone(1500,.035,'square',.028,1100); }
+  function ding(f){ tone(f,.22,'sine',.11); tone(f*2,.14,'sine',.04); }
+  function chord(){ [523,659,784].forEach(function(f,i){ setTimeout(function(){ding(f*1.5);},i*90); }); }
+  function fanfare(){ [523,659,784,1046,1318].forEach(function(f,i){ setTimeout(function(){ding(f*1.2);},i*110); }); }
+
+  requestAnimationFrame(frame);
+})();
+
+// ===== 外部补丁（通过 window.__V 访问内部状态）=====
+(function(){
+  function V(){ return window.__V; }
+
+  var st=document.createElement('style');
+  st.textContent=
+    '.cmdbox{position:fixed;right:22px;bottom:22px;z-index:2147483646;width:min(430px,41vw);'+
+    'background:rgba(12,16,24,.93);border:1px solid rgba(120,160,220,.28);border-radius:12px;'+
+    'padding:12px 14px 10px;color:#CFDCEE;font:12px/1.6 Consolas,"Microsoft YaHei",monospace;'+
+    'box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(8px);display:none}'+
+    '.cmdhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}'+
+    '.cmdhd b{color:#9FC4F0;font-size:12px}'+
+    '.cmdall{cursor:pointer;color:#7FD1A6;font-size:12px}'+
+    '.cmdrow{padding:3px 7px;margin:2px 0;border-radius:6px;cursor:pointer;white-space:pre-wrap;'+
+    'word-break:break-all;color:#B8CBE4;border-left:2px solid transparent;transition:background .12s}'+
+    '.cmdrow:hover{background:rgba(120,170,240,.12);color:#E6F0FF}'+
+    '.cmdrow.hot{color:#FFD79A;background:rgba(240,179,91,.13);border-left-color:#F0B35B;'+
+    'animation:cmdb 1s ease-in-out infinite}'+
+    '.cmdrow.hot:hover{background:rgba(240,179,91,.24)}'+
+    '@keyframes cmdb{0%,100%{transform:translateX(0);box-shadow:0 0 0 rgba(240,179,91,0)}'+
+    '50%{transform:translateX(4px);box-shadow:0 0 12px rgba(240,179,91,.35)}}';
+  document.head.appendChild(st);
+
+  function tickCheck(){
+    var v=V(); if(!v) return;
+    try{ if(!v.S.allDone && v.S.step>=v.NS) v.finishAll(); }catch(e){}
+    if(v.S.allDone && v.S.hop<1) v.S.hop=Math.min(1,v.S.hop+0.014);
+  }
+  setInterval(tickCheck,240);
+
+  var b=document.createElement('button');
+  b.textContent='← 上一步';
+  b.style.cssText='position:fixed;left:26px;bottom:28px;z-index:2147483647;padding:10px 18px;border-radius:10px;'+
+    'border:1px solid rgba(255,255,255,.25);background:rgba(20,26,38,.92);color:#E6EEFB;'+
+    'font:600 13px/1 "Microsoft YaHei",sans-serif;cursor:pointer;display:none';
+  document.body.appendChild(b);
+  b.onclick=function(ev){ ev.preventDefault(); ev.stopPropagation();
+    var v=V(); if(!v) return;
+    try{ if(v.S.si>0) v.openMain(v.S.si-1); else v.backToSky(false); }catch(e){}
+  };
+  setInterval(function(){ var v=V(); if(!v) return; b.style.display=(v.S.mode==='sky')?'none':'block'; },200);
+
+  var CMDS=[
+    ['# 记下这几串值（示例）','公网 IP：203.0.113.10','端口：9528（UDP）','组名：mygroup','密码：MyPass123'],
+    ['# 云控制台：安全组/防火墙 → 入站规则 → 允许 UDP 9528','# 机器内若还有防火墙：','sudo ufw allow 9528/udp','sudo firewall-cmd --add-port=9528/udp --permanent && sudo firewall-cmd --reload'],
+    ['cd ~','curl -fLO https://github.com/NSmuying/Vela/releases/latest/download/Vela-server.zip','ls -lh Vela-server.zip'],
+    ['unzip -o Vela-server.zip -d vela-server && cd vela-server','sudo bash deploy.sh --port 9528 --group "mygroup:MyPass123"','systemctl status vela --no-pager | head -5'],
+    ['cd /opt/vela','sudo python3 manage-groups.py add "friendgroup:Pass123"','sudo python3 manage-groups.py list'],
+    ['# 客户端「连接」页填：','服务器：203.0.113.10:9528','组名：mygroup  密码：MyPass123','虚拟 IP：10.99.7.2']
+  ];
+
+  var box=document.createElement('div'); box.className='cmdbox'; document.body.appendChild(box);
+  var cur=-1, curHot=-1;
+
+  function copy(txt,el){
+    try{ navigator.clipboard.writeText(txt); }catch(e){
+      var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+      ta.select(); try{document.execCommand('copy');}catch(_){} document.body.removeChild(ta);
+    }
+    if(el){ var old=el.textContent; el.textContent='已复制 ✓'; setTimeout(function(){ el.textContent=old; },900); }
+  }
+
+  function render(){
+    var v=V(); if(!v) return;
+    var S=v.S, i=(S.mode==='sky')?Math.min(S.step,CMDS.length-1):Math.max(0,S.si);
+    var lines=CMDS[i], hot=-1;
+    if(S.mode!=='sky' && S.mode!=='star'){
+      var cur='';
+      try{ cur=(S.mode==='sub')? (v.STEPS[i].acts[Math.max(0,S.k)]||'') : ''; }catch(e){}
+      if(cur){
+        var toks=function(t){ var m=t.toLowerCase().match(/[a-z0-9_\-\.]{2,}|[\u4e00-\u9fa5]{2,4}/g)||[]; return m; };
+        var at=toks(cur), best=-1, bs=0;
+        for(var L2=0;L2<lines.length;L2++){
+          var lt=toks(lines[L2]), sc=0;
+          for(var x=0;x<at.length;x++){ for(var y=0;y<lt.length;y++){ if(lt[y].length>=2 && at[x].indexOf(lt[y])>=0){ sc++; break; } } }
+          if(sc>bs){ bs=sc; best=L2; }
+        }
+        hot = bs>=1 ? best : -1;
+      }
+    }
+    if(i===cur && hot===curHot && box.style.display!=='none') return;
+    cur=i; curHot=hot; box.style.display='block';
+    var html='<div class="cmdhd"><b>第 '+(i+1)+' 步 · 命令（点任意一行即复制）</b>'+
+             '<span class="cmdall">复制全部</span></div>';
+    for(var L=0;L<lines.length;L++){
+      html+='<div class="cmdrow'+(L===hot?' hot':'')+'" data-i="'+L+'">'+lines[L].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>';
+    }
+    box.innerHTML=html;
+    var all=box.querySelector('.cmdall');
+    all.onclick=function(){ copy(lines.join('\n'), all); };
+    var rows=box.querySelectorAll('.cmdrow');
+    for(var r=0;r<rows.length;r++){
+      (function(row){
+        row.onclick=function(){ copy(lines[+row.getAttribute('data-i')], row); };
+      })(rows[r]);
+    }
+  }
+  setInterval(render,280);
+})();
+
+// ===== 指令包：右侧可收起的总参考 =====
+(function(){
+  var DATA=[
+    {t:'第 1 步 · 记下参数', w:'在哪看：浏览器打开云厂商控制台 → 找到这台服务器 → 概览页看「公网 IP」，网络/防火墙页看端口。', tag:'网页控制台', items:[
+      ['（这一步没有命令）','在云控制台页面抄下三样东西：公网 IP、端口（默认 9528）、待会儿要用的组名和密码。']
+    ]},
+    {t:'第 2 步 · 放行 UDP 端口', w:'在哪做：① 网页控制台的安全组/防火墙页加规则；② 机器内部的防火墙命令要在「SSH 终端」里敲 —— Windows 电脑按 Win+R 输入 ssh root@你的服务器IP，回车后输入密码，就进到那个终端了。', tag:'SSH 终端', items:[
+      ['sudo ufw allow 9528/udp','Ubuntu 自带防火墙放行 UDP 9528。只有开启了 ufw 才需要执行。'],
+      ['sudo firewall-cmd --add-port=9528/udp --permanent','CentOS / Alma / 麒麟 放行端口并写入永久规则。'],
+      ['sudo firewall-cmd --reload','让上一条永久规则立刻生效（不改这条，规则要重启才生效）。'],
+      ['ss -lunp | grep 9528','查看本机有没有程序在监听这个 UDP 端口；有输出且出现 *:9528 就说明服务在跑。']
+    ]},
+    {t:'第 3 步 · 下载服务端', w:'在哪做：还在刚才那个 SSH 终端里（Linux）。Windows Server 则用「远程桌面」连进服务器，开始菜单搜索 PowerShell 打开。', tag:'SSH 终端', items:[
+      ['cd ~','回到当前用户的家目录（登录后默认就在这里），后面的下载就落在这个目录。'],
+      ['curl -fLO https://github.com/NSmuying/Vela/releases/latest/download/Vela-server.zip','下载服务端压缩包。 -f 出错不写文件、-L 跟随跳转、-O 用服务器上的文件名保存。'],
+      ['ls -lh Vela-server.zip','列出文件大小，确认下载完整（约 38 KB，不是 0 字节）。'],
+      ['Invoke-WebRequest -Uri <同上地址> -OutFile Vela-server.zip','Windows PowerShell 的等价下载命令。']
+    ]},
+    {t:'第 4 步 · 安装并启动', w:'在哪做：同一个 SSH 终端（解压、安装、看状态都在这里）。Windows Server 在远程桌面的「PowerShell（管理员）」里跑最后一条。', tag:'SSH 终端', items:[
+      ['unzip -o Vela-server.zip -d vela-server','解压到 vela-server 目录；-o 表示同名文件直接覆盖、不再询问。'],
+      ['cd vela-server','进入刚解压出来的目录，下一步要在里面执行。'],
+      ['sudo bash deploy.sh --port 9528 --group "mygroup:MyPass123"','以管理员身份运行安装脚本：装依赖、写配置、注册 systemd 服务并设为开机自启。--group 是「组名:密码」。'],
+      ['systemctl status vela --no-pager | head -5','查看服务状态，出现 active (running) 就是启动成功。'],
+      ['journalctl -u vela -n 50 --no-pager','看最近 50 行日志，服务起不来时用它排查。'],
+      ['powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Port 9528 -Group "mygroup:MyPass123"','Windows Server 用这个脚本安装（需先装 Python 3.7+ 并勾选 Add to PATH）。']
+    ]},
+    {t:'第 5 步 · 建组', w:'在哪做：还是同一个 SSH 终端，直接敲下面的命令即可（组数据存在服务端里）。', tag:'SSH 终端', items:[
+      ['cd /opt/vela','进入服务端安装目录（部署脚本默认装在这里）。'],
+      ['sudo python3 manage-groups.py add "friendgroup:Pass123"','新增一个组，格式是「组名:密码」；客户端要用同样的组名和密码才能进同一个网。'],
+      ['sudo python3 manage-groups.py list','列出当前所有组，确认刚才加的组在里面。'],
+      ['sudo python3 manage-groups.py set "friendgroup:NewPass"','修改某个组的密码（组里所有人要同步改）。'],
+      ['sudo python3 manage-groups.py remove friendgroup','删除一个组（里面的人会立刻掉线）。']
+    ]},
+    {t:'第 6 步 · 客户端连接', w:'在哪做：不需要终端。打开你自己电脑上的 Vela 客户端，左侧点「连接」，把下面的参数填进去再点连接。', tag:'客户端窗口', items:[
+      ['（这一步没有命令）','在客户端「连接」页填写：服务器 IP:端口、组名、密码、虚拟 IP（每人不同，建议 .2/.3/.4）。']
+    ]}
+  ];
+
+  var st=document.createElement('style');
+  st.textContent=
+   '.pkgbtn{position:fixed;right:0;top:42%;z-index:2147483645;transform:translateY(-50%);'+
+   'writing-mode:vertical-rl;padding:14px 8px;border-radius:10px 0 0 10px;cursor:pointer;'+
+   'background:rgba(20,26,38,.92);border:1px solid rgba(120,160,220,.35);border-right:none;'+
+   'color:#BFD4F2;font:600 12px/1 "Microsoft YaHei",sans-serif;letter-spacing:2px;'+
+   'box-shadow:-4px 0 18px rgba(0,0,0,.35)}'+
+   '.pkgbtn:hover{background:rgba(30,40,58,.96);color:#E6F0FF}'+
+   '.pkg{position:fixed;right:0;top:0;height:100vh;width:min(460px,44vw);z-index:2147483646;'+
+   'background:rgba(10,14,22,.97);border-left:1px solid rgba(120,160,220,.3);'+
+   'transform:translateX(100%);transition:transform .28s cubic-bezier(.3,.8,.3,1);'+
+   'display:flex;flex-direction:column;backdrop-filter:blur(10px);box-shadow:-14px 0 40px rgba(0,0,0,.5)}'+
+   '.pkg.on{transform:translateX(0)}'+
+   '.pkghd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;'+
+   'border-bottom:1px solid rgba(120,160,220,.18);color:#DCE8FA;font:600 14px/1 "Microsoft YaHei",sans-serif}'+
+   '.pkgx{cursor:pointer;color:#8FA6C4;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px}'+
+   '.pkgx:hover{background:rgba(120,160,220,.16);color:#fff}'+
+   '.pkgbd{overflow-y:auto;padding:6px 14px 26px;scrollbar-width:thin;scrollbar-color:rgba(140,180,240,.4) transparent}'+
+   '.pkgbd::-webkit-scrollbar{width:8px}.pkgbd::-webkit-scrollbar-thumb{background:rgba(140,180,240,.35);border-radius:4px}'+
+   '.pkggrp{margin:14px 0 6px;color:#9FC4F0;font:600 12.5px/1.6 "Microsoft YaHei",sans-serif;'+
+   'padding-left:8px;border-left:3px solid rgba(120,180,255,.5)}'+
+   '.pkgit{padding:8px 10px;margin:6px 0;border-radius:8px;background:rgba(255,255,255,.035);'+
+   'border:1px solid rgba(120,160,220,.14);cursor:pointer;transition:background .12s}'+
+   '.pkgit:hover{background:rgba(120,170,240,.12);border-color:rgba(120,180,255,.35)}'+
+   '.pkgit code{display:block;color:#BFE0FF;font:12.5px/1.55 Consolas,monospace;word-break:break-all;margin-bottom:4px}'+
+   '.pkgit i{display:block;color:#93A8C4;font:11.5px/1.65 "Microsoft YaHei",sans-serif;font-style:normal}'+
+   '.pkgw{margin:2px 0 8px;padding:8px 10px;border-radius:8px;background:rgba(240,179,91,.10);'+
+   'border-left:3px solid rgba(240,179,91,.75);color:#F2C98A;font:11.5px/1.7 "Microsoft YaHei",sans-serif}'+
+   '.pkgtag{float:right;margin-left:8px;padding:1px 7px;border-radius:999px;background:rgba(120,180,255,.16);'+
+   'color:#A9CBFA;font:10.5px/1.6 "Microsoft YaHei",sans-serif}';
+  document.head.appendChild(st);
+
+  var btn=document.createElement('div'); btn.className='pkgbtn'; btn.textContent='指令包 · 点开';
+  var pn=document.createElement('div'); pn.className='pkg';
+  var html='<div class="pkghd"><span>指令包 · 全部命令（点一条即复制）</span><span class="pkgx">✕</span></div><div class="pkgbd">';
+  for(var g=0;g<DATA.length;g++){
+    html+='<div class="pkggrp">'+DATA[g].t+'</div>';
+    if(DATA[g].w) html+='<div class="pkgw">'+DATA[g].w+'</div>';
+    for(var q=0;q<DATA[g].items.length;q++){
+      var it=DATA[g].items[q];
+      var tg=it[2]||DATA[g].tag||'';
+      html+='<div class="pkgit" data-c="'+it[0].replace(/"/g,'&quot;')+'">'+
+            (tg?'<em class="pkgtag">'+tg+'</em>':'')+
+            '<code>'+it[0].replace(/</g,'&lt;')+'</code><i>'+it[1]+'</i></div>';
+    }
+  }
+  html+='</div>';
+  pn.innerHTML=html;
+  document.body.appendChild(btn); document.body.appendChild(pn);
+
+  function cp(txt,el){
+    try{ navigator.clipboard.writeText(txt); }catch(e){
+      var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+      ta.select(); try{document.execCommand('copy');}catch(_){} document.body.removeChild(ta);
+    }
+    el.style.borderColor='rgba(120,220,170,.7)'; setTimeout(function(){ el.style.borderColor=''; },700);
+  }
+  btn.onclick=function(){ pn.classList.add('on'); btn.style.display='none'; };
+  pn.querySelector('.pkgx').onclick=function(){ pn.classList.remove('on'); btn.style.display=''; };
+  var its=pn.querySelectorAll('.pkgit');
+  for(var z=0;z<its.length;z++) (function(el){
+    el.onclick=function(){ cp(el.getAttribute('data-c'), el); };
+  })(its[z]);
+})();
+
+// ===== 粉色团子：蹦过去、落地扬尘、点亮时"耶"、偶尔歪头 =====
+(function(){
+  var st=document.createElement('style');
+  st.textContent=
+   '#buddy{position:fixed;z-index:2147483644;pointer-events:none;width:46px;height:40px;'+
+   'transform-origin:50% 100%;will-change:transform;transition:opacity .25s}'+
+   '#buddy .blob{position:absolute;inset:0;border-radius:50% 50% 46% 46%;'+
+   'background:radial-gradient(circle at 34% 30%,#FFD9E4 0%,#F8B7CB 45%,#EFA0BC 100%);'+
+   'box-shadow:0 6px 14px rgba(240,150,180,.35),inset 0 -4px 8px rgba(200,120,150,.25);'+
+   'transform-origin:50% 100%;transition:border-radius .1s linear}'+
+   '#buddy .eye{position:absolute;top:15px;width:5px;height:7px;border-radius:3px;background:#4A2A36;transition:height .1s}'+
+   '#buddy .e1{left:12px}#buddy .e2{right:12px}'+
+   '#buddy .blush{position:absolute;top:23px;width:9px;height:5px;border-radius:50%;background:rgba(240,120,150,.45)}'+
+   '#buddy .b1{left:7px}#buddy .b2{right:7px}'+
+   '#buddy .mouth{position:absolute;left:50%;top:23px;transform:translateX(-50%);font:9px/1 sans-serif;color:#4A2A36}'+
+   '#buddy .yay{position:absolute;left:50%;top:-20px;transform:translateX(-50%);white-space:nowrap;'+
+   'font:700 11px/1 "Microsoft YaHei",sans-serif;color:#FFE1A8;text-shadow:0 0 8px rgba(255,200,120,.8);opacity:0;transition:opacity .12s}'+
+   '#buddy.yay .yay{opacity:1}'+
+   '#buddy.hide{opacity:0}'+
+   '.puff{position:fixed;z-index:2147483643;pointer-events:none;border-radius:50%;'+
+   'border:2px solid rgba(255,225,235,.75);animation:puff .62s ease-out forwards}'+
+   '@keyframes puff{0%{width:6px;height:6px;margin:-3px 0 0 -3px;opacity:.95}'+
+   '100%{width:46px;height:46px;margin:-23px 0 0 -23px;opacity:0}}';
+  document.head.appendChild(st);
+
+  var d=document.createElement('div'); d.id='buddy'; d.className='hide';
+  d.innerHTML='<div class="yay">耶！</div><div class="blob"><div class="eye e1"></div><div class="eye e2"></div>'+
+              '<div class="blush b1"></div><div class="blush b2"></div><div class="mouth">‿</div></div>';
+  document.body.appendChild(d);
+  var blob=d.querySelector('.blob'), mouth=d.querySelector('.mouth'), eyes=d.querySelectorAll('.eye');
+
+  var FACES=['‿','ᴗ','ω','◡','o','︶'], t0=performance.now();
+  var cur={x:-999,y:-999}, last=-1, litCount=-1, yayUntil=0, tiltUntil=0, nextTilt=2400, moving=0;
+
+  function puff(x,y){
+    for(var i=0;i<3;i++){
+      (function(k){
+        var e=document.createElement('div'); e.className='puff';
+        var ang=k*Math.PI*2/3, r=10+k*4;
+        e.style.left=(x+Math.cos(ang)*r)+'px'; e.style.top=(y+6)+'px';
+        document.body.appendChild(e); setTimeout(function(){ e.remove(); },700);
+      })(i);
+    }
+  }
+
+  function loop(now){
+    var v=window.__V;
+    if(!v || !v.buddy){ requestAnimationFrame(loop); return; }
+    var p=null; try{ p=v.buddy(); }catch(e){}
+    var t=(now-t0)/1000;
+
+    if(p){
+      // 点亮计数变化 → "耶"
+      try{
+        var c=0, su=v.S.subs; for(var a=0;a<su.length;a++) for(var b=0;b<su[a].length;b++) if(su[a][b]) c++;
+        if(litCount>=0 && c>litCount){ yayUntil=now+780; }
+        litCount=c;
+      }catch(e){}
+
+      if(cur.x<-900){ cur.x=p.x; cur.y=p.y; }
+      var tx=p.x-23, ty=p.y-40;
+      var dx=tx-cur.x, dy=ty-cur.y, dist=Math.sqrt(dx*dx+dy*dy);
+      var speed=Math.min(dist, 9.5);            // 每帧最多挪 9.5px → 看起来是蹦过去
+      if(dist>1.2){ cur.x+=dx/dist*speed; cur.y+=dy/dist*speed; moving=Math.min(1,moving+0.15); }
+      else { if(moving>0.25){ puff(cur.x+23, cur.y+40); } moving=Math.max(0,moving-0.12); cur.x=tx; cur.y=ty; }
+
+      var hop=Math.abs(Math.sin(t*3.4))*(0.35+0.65*moving);
+      var sq=1-hop*0.20;
+      d.classList.remove('hide');
+      d.style.transform='translate('+cur.x+'px,'+(cur.y-hop*15)+'px)';
+      blob.style.transform='scaleX('+(1+hop*0.13)+') scaleY('+(1-hop*0.17)+')';
+      blob.style.borderRadius=(46+sq*5)+'% '+(46+sq*5)+'% '+(42-hop*9)+'% '+(42-hop*9)+'%';
+
+      // 歪头
+      if(now>nextTilt){ tiltUntil=now+900; nextTilt=now+3200+Math.random()*2600; }
+      var tilt=(now<tiltUntil)? (7*Math.sin((now-(tiltUntil-900))/900*Math.PI)) : 0;
+      d.style.rotate=tilt+'deg';
+
+      // 表情 / 耶
+      if(now<yayUntil){
+        d.classList.add('yay');
+        mouth.textContent='‿'; eyes[0].style.height='4px'; eyes[1].style.height='4px';
+      } else {
+        d.classList.remove('yay');
+        var f=Math.floor(t*2.2)%FACES.length;
+        if(f!==last){ last=f; mouth.textContent=FACES[f]; }
+        eyes[0].style.height='7px'; eyes[1].style.height='7px';
+      }
+    } else { d.classList.add('hide'); cur.x=-999; }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -2605,6 +2605,127 @@ namespace Vela
         }
 
         // ============================================================ 首页
+        // 首页右侧：两种说明入口（会闪的星图 / 会动的乱码）
+        sealed class TutPanel : Control
+        {
+            readonly System.Windows.Forms.Timer _t = new System.Windows.Forms.Timer();
+            float _ph; Rectangle _rA, _rB; int _hot = -1;
+
+            public TutPanel()
+            {
+                DoubleBuffered = true; BackColor = Color.Transparent;
+                SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer
+                       | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
+                _t.Interval = 90;
+                _t.Tick += delegate { try { _ph += 1f; Invalidate(); } catch { } };
+            }
+            protected override void OnVisibleChanged(EventArgs e)
+            { base.OnVisibleChanged(e); if (Visible) _t.Start(); else _t.Stop(); }
+            protected override void Dispose(bool disposing) { if (disposing) _t.Dispose(); base.Dispose(disposing); }
+
+            static GraphicsPath Round(Rectangle r, int rad)
+            {
+                var p = new GraphicsPath(); int d = rad * 2;
+                p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+                p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+                p.CloseFigure(); return p;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                try { PaintAll(e); } catch { }
+            }
+            void PaintAll(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                var card = new Rectangle(0, 0, Width - 1, Height - 1);
+                using (var p = Round(card, 10)) using (var b = new SolidBrush(T.Card)) g.FillPath(b, p);
+                using (var p = Round(card, 10)) using (var b = new Pen(T.Line)) g.DrawPath(b, p);
+                using (var f = new Font("Microsoft YaHei", 9.6f, FontStyle.Bold))
+                using (var b = new SolidBrush(T.Text))
+                    g.DrawString("不会配置服务端？两种说明", f, b, 12, 8);
+                using (var f = new Font("Microsoft YaHei", 8.2f))
+                using (var b = new SolidBrush(T.Sub))
+                    g.DrawString("点下面任意一个，按你的习惯来", f, b, 12, 31);
+                _rA = new Rectangle(12, 54, 112, Height - 66);
+                _rB = new Rectangle(132, 54, Width - 144, Height - 66);
+                if (_hot == 0) using (var p = Round(_rA, 8)) using (var b = new SolidBrush(Color.FromArgb(28, T.Accent))) g.FillPath(b, p);
+                if (_hot == 1) using (var p = Round(_rB, 8)) using (var b = new SolidBrush(Color.FromArgb(28, T.Accent))) g.FillPath(b, p);
+                DrawStar(g, _rA); DrawCode(g, _rB);
+            }
+
+            void DrawStar(Graphics g, Rectangle r)
+            {
+                float cx = r.X + r.Width / 2f, cy = r.Y + 24, R = 14f;
+                float pul = 0.55f + 0.45f * (float)Math.Sin(_ph * 0.42);
+                using (var pth = new GraphicsPath())
+                using (var b = new SolidBrush(Color.FromArgb((int)(70 * pul), T.Accent)))
+                { pth.AddEllipse(cx - R * 1.9f, cy - R * 1.9f, R * 3.8f, R * 3.8f); g.FillPath(b, pth); }
+                var pts = new PointF[10];
+                for (int i = 0; i < 10; i++)
+                {
+                    double a = -Math.PI / 2 + i * Math.PI / 5;
+                    float rr = (i % 2 == 0) ? R : R * 0.42f;
+                    pts[i] = new PointF(cx + (float)Math.Cos(a) * rr, cy + (float)Math.Sin(a) * rr);
+                }
+                using (var pth = new GraphicsPath())
+                using (var b = new SolidBrush(Color.FromArgb((int)(150 + 105 * pul), 255, 255, 255)))
+                { pth.AddPolygon(pts); g.FillPath(b, pth); }
+                using (var f = new Font("Microsoft YaHei", 8.4f, FontStyle.Bold))
+                using (var b = new SolidBrush(T.Text))
+                    g.DrawString("星图动画", f, b, r.X + (r.Width - g.MeasureString("星图动画", f).Width) / 2, cy + 22);
+                using (var f = new Font("Microsoft YaHei", 7.4f))
+                using (var b = new SolidBrush(T.Sub))
+                    g.DrawString("一步步演示", f, b, r.X + (r.Width - g.MeasureString("一步步演示", f).Width) / 2, cy + 40);
+            }
+
+            void DrawCode(Graphics g, Rectangle r)
+            {
+                const string SET = "#$%&*+=-<>/|01x";
+                using (var f = new Font("Consolas", 8.2f))
+                using (var bold = new Font("Microsoft YaHei", 8.4f, FontStyle.Bold))
+                using (var sub = new Font("Microsoft YaHei", 7.4f))
+                {
+                    var cols = new[] { Color.FromArgb(120, 200, 255), Color.FromArgb(150, 235, 200), Color.FromArgb(255, 200, 130) };
+                    int lines = 4, lh = 13;
+                    for (int L = 0; L < lines; L++)
+                    {
+                        var sb = new StringBuilder();
+                        int len = 9 + (L * 3) % 7;
+                        for (int c = 0; c < len; c++)
+                        {
+                            int idx = (int)(Math.Abs(Math.Sin(_ph * 0.4 + L * 1.7 + c * 0.9)) * SET.Length) % SET.Length;
+                            sb.Append(SET[idx]);
+                        }
+                        using (var b = new SolidBrush(Color.FromArgb(170, cols[L % cols.Length])))
+                            g.DrawString(sb.ToString(), f, b, r.X + 4, r.Y + 2 + L * lh);
+                    }
+                    using (var b = new SolidBrush(T.Text))
+                        g.DrawString("乱码字符", bold, b, r.X + 4, r.Y + 6 + lines * lh);
+                    using (var b = new SolidBrush(T.Sub))
+                        g.DrawString("详细步骤 · 小白最全", sub, b, r.X + 4, r.Y + 20 + lines * lh);
+                }
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                int h = _rA.Contains(e.Location) ? 0 : (_rB.Contains(e.Location) ? 1 : -1);
+                if (h != _hot) { _hot = h; Cursor = h >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            }
+            protected override void OnMouseLeave(EventArgs e)
+            { base.OnMouseLeave(e); if (_hot != -1) { _hot = -1; Cursor = Cursors.Default; Invalidate(); } }
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (e.Button != MouseButtons.Left) return;
+                if (_rA.Contains(e.Location)) Tutorial.Open(FindForm(), Tutorial.Anime);
+                else if (_rB.Contains(e.Location)) Tutorial.Open(FindForm(), Tutorial.Detail);
+            }
+        }
+
         void BuildHome(Panel host)
         {
             host.Controls.Add(new HomeTitle
@@ -2612,6 +2733,13 @@ namespace Vela
                 Text = "让异地的设备，像在同一张内网里",
                 Bounds = new Rectangle(8, 2, 640, 34)
             });
+
+            try
+            {
+                var tut = new TutPanel { Bounds = new Rectangle(620, 154, 268, 150) };
+                host.Controls.Add(tut);
+            }
+            catch { }
             host.Controls.Add(new Label
             {
                 Text = "一条加密的虚拟网线，把异地设备接成同一个内网 —— 联机、共享文件、远程访问都行。",
@@ -3811,12 +3939,6 @@ namespace Vela
         {
             _help = new HelpView(host.Width, host.Height);
 
-            // 教程入口放在左侧目录卡「常见问题」下方：跟着 TocCard 走，不占正文
-            var btnTut = new Btn { Text = "从零开始：搭好 Vela", Kind = Btn.Style.Primary, Font = T.F(8.2f) };
-            btnTut.Click += delegate { if (!Tutorial.Open(this)) SetState(_link.State); };
-            _help.TocCard.Controls.Add(btnTut);
-            // 紧跟在目录最后一项「常见问题」下面（13 行 × 18px，从 40 起）
-            btnTut.Bounds = new Rectangle(12, 446, 162, 28);
 
             host.Controls.Add(_help.TocCard);
             host.Controls.Add(_help.BodyCard);

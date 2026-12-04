@@ -73,12 +73,16 @@ $iconArg = @()
 # 内嵌《从零开始》教程（HTML）：先拷到 build\（ASCII 路径），再作为资源编进 exe。
 # 注意：csc 的 /resource 用相对路径 + 正斜杠，中文路径与反斜杠都可能被参数解析吃掉。
 $resArg = @()
-$docSrc = Join-Path (Split-Path $here -Parent) 'docs\从零开始-建立连接教程.html'
-if (Test-Path $docSrc) {
+$docDir = Join-Path (Split-Path $here -Parent) 'docs'
+$docAnime  = Join-Path $docDir '从零开始-易理解按步骤动画.html'
+$docDetail = Join-Path $docDir '从零开始-详细建立连接教程.html'
+if ((Test-Path $docAnime) -and (Test-Path $docDetail)) {
     # 必须同目录 + 纯文件名：带子目录（build/xxx）时 csc 在当前环境会静默不嵌入
-    Copy-Item -Force $docSrc (Join-Path $here 'Vela.Tutorial.html')
-    $resArg = @('/resource:Vela.Tutorial.html,Vela.Tutorial.html')
-    Write-Host "  内嵌教程: docs\从零开始-建立连接教程.html"
+    Copy-Item -Force $docAnime  (Join-Path $here 'Vela.Tutorial.anime.html')
+    Copy-Item -Force $docDetail (Join-Path $here 'Vela.Tutorial.detail.html')
+    $resArg = @('/resource:Vela.Tutorial.anime.html,Vela.Tutorial.anime.html',
+                '/resource:Vela.Tutorial.detail.html,Vela.Tutorial.detail.html')
+    Write-Host "  内嵌教程: 动画版 + 详细版"
 } else {
     Write-Warning "教程文档不存在，跳过内嵌: $docSrc"
 }
