@@ -424,7 +424,7 @@
     if(S.zoom<=.001) S.lastFocus=null;
 
     // 对外暴露（外部补丁用）：所有状态都在本 IIFE 内
-  window.__V={S:S,openMain:openMain,finishAll:finishAll,closeStep:closeStep,backToSky:backToSky,NS:NS,stepDone:stepDone};
+  window.__V={S:S,openMain:openMain,finishAll:finishAll,backToSky:backToSky,NS:NS,stepDone:stepDone};
   requestAnimationFrame(frame);
   }
   function mochiCenter(){ var c=center(); return {l:{x:c.x-104,y:c.y+34}, r:{x:c.x+104,y:c.y+34}}; }
