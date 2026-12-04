@@ -1679,6 +1679,7 @@ namespace Vela
             Size oldSize = Size;
             Point oldLoc = Location;
             string oldState = _link != null ? _link.State : "未连接";
+            bool oldSavePass = _cbSavePass != null && _cbSavePass.Checked;
             string vServer = _tbServer != null ? _tbServer.Text : "";
             string vGroup = _tbGroup != null ? _tbGroup.Text : "";
             string vPass = _tbPass != null ? _tbPass.Text : "";
@@ -1719,6 +1720,12 @@ namespace Vela
             if (wasMax) { Size = oldSize; WindowState = FormWindowState.Maximized; }
             else { Size = oldSize; Location = oldLoc; }
             // 恢复连接态显示：重建后控件是新的，不重新播一次就会显示成“未连接”
+            // 恢复「保存密码」勾选：重建后新控件默认未勾，会让下一次连接把密码当成空
+            if (_cbSavePass != null && oldSavePass)
+            {
+                _cbSavePass.Checked = true;
+                ClientPrefs.Set("savepass", "1");
+            }
             try { SetState(oldState); } catch (Exception) { }
             LayoutAll();
             SetRedraw(true);
@@ -4178,6 +4185,7 @@ namespace Vela
         void DoConnect()
         {
             if (_busy) return;
+            if (_link != null && _link.State == "已连接") { SetState("已连接"); return; }   // 已连接时再点不重复连
             _wantConnected = true;
             if (_reTimer != null) { _reTimer.Stop(); _reTimer.Dispose(); _reTimer = null; }
             _busy = true;
@@ -4255,7 +4263,7 @@ namespace Vela
             _reTimer.Tick += delegate
             {
                 _reTimer.Stop();
-                if (_wantConnected && !_busy) DoConnect();
+                if (_wantConnected && !_busy && _link != null && _link.State != "已连接") DoConnect();
             };
             _reTimer.Start();
         }
