@@ -3816,7 +3816,7 @@ namespace Vela
             btnTut.Click += delegate { if (!Tutorial.Open(this)) SetState(_link.State); };
             _help.TocCard.Controls.Add(btnTut);
             // 紧跟在目录最后一项「常见问题」下面（13 行 × 18px，从 40 起）
-            btnTut.Bounds = new Rectangle(12, 40 + 13 * 18 + 8, 162, 28);
+            btnTut.Bounds = new Rectangle(12, 446, 162, 28);
 
             host.Controls.Add(_help.TocCard);
             host.Controls.Add(_help.BodyCard);
