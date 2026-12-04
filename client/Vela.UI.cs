@@ -2489,15 +2489,6 @@ namespace Vela
                 _navs[i] = n;
             }
 
-            // 第 8 项：捏捏团子（不进页面栈，只做彩蛋入口）
-            var blobNav = new Nav
-            {
-                Glyph = "\uE899",
-                Text = "团子",
-                Bounds = new Rectangle(6, 10 + glyphs.Length * 56, NavW - 12, 54)
-            };
-            blobNav.Click += delegate { ShowBlob(); };
-            strip.Controls.Add(blobNav);
 
             var foot = new Label
             {
@@ -2534,6 +2525,12 @@ namespace Vela
                 _pages[i].Update();
             }
             if (i == 2) SyncXferChildren();   // 进入传输页时按当前尺寸重排一次，避免沿用旧状态
+            // 团子开着就跟着当前页走（它的可拖范围是页面区域）
+            if (_blobWanted)
+            {
+                AttachBlobToPage(i);
+                if (_blobOverlay != null && !_blobOverlay.IsDisposed) _blobOverlay.SyncNow();
+            }
         }
 
         // ------------------------------------------------------------ 常驻团子
@@ -4069,6 +4066,7 @@ namespace Vela
         void ShowBlob()
         {
             _blobWanted = true;
+            if (_blobOverlay != null && !_blobOverlay.IsDisposed) _blobOverlay.Suppressed = false;
             if (_homeBlob != null)
             {
                 _homeBlob.Visible = true;
@@ -4084,7 +4082,13 @@ namespace Vela
         void HideBlob()
         {
             _blobWanted = false;
-            EnsureBlobOverlay();     // 里面会把 overlay / 团子 / 提示一起藏起来
+            if (_blobOverlay != null && !_blobOverlay.IsDisposed)
+            {
+                _blobOverlay.Suppressed = true;   // 关键：否则 timer/Activated 会把团子又弹回来
+                _blobOverlay.Hide();
+            }
+            if (_homeBlob != null) _homeBlob.Visible = false;
+            if (_homeBlobHint != null) _homeBlobHint.Visible = false;
         }
 
         FxOverlay EnsureFx()

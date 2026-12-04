@@ -50,6 +50,7 @@ namespace Vela
         Rectangle _area;
         Point _offset;
         bool _pressed, _dragging, _throwing, _snapping;
+        internal bool Suppressed;      // 用户点了「藏起来」：timer/Activated 不要再把它弹回来
         Point _downScreen, _startLoc, _lastScreen;
         int _lastTick;
         double _vx, _vy;
@@ -87,7 +88,7 @@ namespace Vela
             owner.Activated += delegate
             {
                 // 关窗弹窗是模态的，会把主窗和 owned 窗一起禁用；取消后要显式恢复鼠标。
-                if (!Visible || !Enabled) Reactivate();
+                if (!Suppressed && (!Visible || !Enabled)) Reactivate();
             };
             _timer.Tick += delegate { SyncToOwner(); if (!Visible) return; Render(); UpdateMotion(); };
             _timer.Start();
@@ -189,7 +190,7 @@ namespace Vela
             int maxY = Math.Max(0, _area.Height - Height);
             _offset = new Point(Math.Max(0, Math.Min(maxX, _offset.X)), Math.Max(0, Math.Min(maxY, _offset.Y)));
             Location = new Point(_area.Left + _offset.X, _area.Top + _offset.Y);
-            if (!Visible) Show();
+            if (!Suppressed && !Visible) Show();
         }
 
         internal void SyncNow()
@@ -204,7 +205,7 @@ namespace Vela
             Enabled = true;
             if (IsHandleCreated) EnableWindow(Handle, true);
             ContextMenuStrip = _blob.ContextMenuStrip;
-            if (!Visible) Show();
+            if (!Suppressed && !Visible) Show();
             SyncToOwner();
             if (_pressed || _dragging || _throwing || _snapping)
             {
