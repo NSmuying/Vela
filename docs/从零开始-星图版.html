@@ -793,43 +793,95 @@ document.addEventListener('keydown',function(e){
   })(its[z]);
 })();
 
-// ===== 粉色团子：蹲在下一颗要点的星上 =====
+// ===== 粉色团子：蹦过去、落地扬尘、点亮时"耶"、偶尔歪头 =====
 (function(){
   var st=document.createElement('style');
   st.textContent=
-   '#buddy{position:fixed;z-index:2147483644;pointer-events:none;width:46px;height:40px;will-change:transform}'+
+   '#buddy{position:fixed;z-index:2147483644;pointer-events:none;width:46px;height:40px;'+
+   'transform-origin:50% 100%;will-change:transform;transition:opacity .25s}'+
    '#buddy .blob{position:absolute;inset:0;border-radius:50% 50% 46% 46%;'+
    'background:radial-gradient(circle at 34% 30%,#FFD9E4 0%,#F8B7CB 45%,#EFA0BC 100%);'+
-   'box-shadow:0 6px 14px rgba(240,150,180,.35),inset 0 -4px 8px rgba(200,120,150,.25)}'+
-   '#buddy .eye{position:absolute;top:15px;width:5px;height:7px;border-radius:3px;background:#4A2A36}'+
+   'box-shadow:0 6px 14px rgba(240,150,180,.35),inset 0 -4px 8px rgba(200,120,150,.25);'+
+   'transform-origin:50% 100%;transition:border-radius .1s linear}'+
+   '#buddy .eye{position:absolute;top:15px;width:5px;height:7px;border-radius:3px;background:#4A2A36;transition:height .1s}'+
    '#buddy .e1{left:12px}#buddy .e2{right:12px}'+
-   '#buddy .blush{position:absolute;top:23px;width:9px;height:5px;border-radius:50%;'+
-   'background:rgba(240,120,150,.45)}#buddy .b1{left:7px}#buddy .b2{right:7px}'+
-   '#buddy .mouth{position:absolute;left:50%;top:24px;transform:translateX(-50%);'+
-   'font:9px/1 sans-serif;color:#4A2A36;white-space:nowrap}'+
+   '#buddy .blush{position:absolute;top:23px;width:9px;height:5px;border-radius:50%;background:rgba(240,120,150,.45)}'+
+   '#buddy .b1{left:7px}#buddy .b2{right:7px}'+
+   '#buddy .mouth{position:absolute;left:50%;top:23px;transform:translateX(-50%);font:9px/1 sans-serif;color:#4A2A36}'+
+   '#buddy .yay{position:absolute;left:50%;top:-20px;transform:translateX(-50%);white-space:nowrap;'+
+   'font:700 11px/1 "Microsoft YaHei",sans-serif;color:#FFE1A8;text-shadow:0 0 8px rgba(255,200,120,.8);opacity:0;transition:opacity .12s}'+
+   '#buddy.yay .yay{opacity:1}'+
    '#buddy.hide{opacity:0}'+
-   '#buddy .blob{transition:border-radius .09s linear,transform .09s linear}';
+   '.puff{position:fixed;z-index:2147483643;pointer-events:none;border-radius:50%;'+
+   'border:2px solid rgba(255,225,235,.75);animation:puff .62s ease-out forwards}'+
+   '@keyframes puff{0%{width:6px;height:6px;margin:-3px 0 0 -3px;opacity:.95}'+
+   '100%{width:46px;height:46px;margin:-23px 0 0 -23px;opacity:0}}';
   document.head.appendChild(st);
+
   var d=document.createElement('div'); d.id='buddy'; d.className='hide';
-  d.innerHTML='<div class="blob"><div class="eye e1"></div><div class="eye e2"></div>'+
+  d.innerHTML='<div class="yay">耶！</div><div class="blob"><div class="eye e1"></div><div class="eye e2"></div>'+
               '<div class="blush b1"></div><div class="blush b2"></div><div class="mouth">‿</div></div>';
   document.body.appendChild(d);
-  var blob=d.querySelector('.blob'), mouth=d.querySelector('.mouth');
-  var FACES=['‿','ᴗ','ω','◡','o','︶'], t0=performance.now(), last=-1;
+  var blob=d.querySelector('.blob'), mouth=d.querySelector('.mouth'), eyes=d.querySelectorAll('.eye');
+
+  var FACES=['‿','ᴗ','ω','◡','o','︶'], t0=performance.now();
+  var cur={x:-999,y:-999}, last=-1, litCount=-1, yayUntil=0, tiltUntil=0, nextTilt=2400, moving=0;
+
+  function puff(x,y){
+    for(var i=0;i<3;i++){
+      (function(k){
+        var e=document.createElement('div'); e.className='puff';
+        var ang=k*Math.PI*2/3, r=10+k*4;
+        e.style.left=(x+Math.cos(ang)*r)+'px'; e.style.top=(y+6)+'px';
+        document.body.appendChild(e); setTimeout(function(){ e.remove(); },700);
+      })(i);
+    }
+  }
+
   function loop(now){
-    var v=window.__V; if(v && v.buddy){
-      var p=null; try{ p=v.buddy(); }catch(e){}
-      if(p){
-        var t=(now-t0)/1000, hop=Math.abs(Math.sin(t*3.1)), sq=1-hop*0.22;
-        d.classList.remove('hide');
-        d.style.transform='translate('+(p.x-23)+'px,'+(p.y-40-hop*16)+'px)';
-        blob.style.borderRadius=(46+sq*6)+'% '+(46+sq*6)+'% '+(42-hop*8)+'% '+(42-hop*8)+'%';
-        blob.style.transform='scaleX('+(1+hop*.10)+') scaleY('+(1-hop*.14)+')';
+    var v=window.__V;
+    if(!v || !v.buddy){ requestAnimationFrame(loop); return; }
+    var p=null; try{ p=v.buddy(); }catch(e){}
+    var t=(now-t0)/1000;
+
+    if(p){
+      // 点亮计数变化 → "耶"
+      try{
+        var c=0, su=v.S.subs; for(var a=0;a<su.length;a++) for(var b=0;b<su[a].length;b++) if(su[a][b]) c++;
+        if(litCount>=0 && c>litCount){ yayUntil=now+780; }
+        litCount=c;
+      }catch(e){}
+
+      if(cur.x<-900){ cur.x=p.x; cur.y=p.y; }
+      var tx=p.x-23, ty=p.y-40;
+      var dx=tx-cur.x, dy=ty-cur.y, dist=Math.sqrt(dx*dx+dy*dy);
+      var speed=Math.min(dist, 9.5);            // 每帧最多挪 9.5px → 看起来是蹦过去
+      if(dist>1.2){ cur.x+=dx/dist*speed; cur.y+=dy/dist*speed; moving=Math.min(1,moving+0.15); }
+      else { if(moving>0.25){ puff(cur.x+23, cur.y+40); } moving=Math.max(0,moving-0.12); cur.x=tx; cur.y=ty; }
+
+      var hop=Math.abs(Math.sin(t*3.4))*(0.35+0.65*moving);
+      var sq=1-hop*0.20;
+      d.classList.remove('hide');
+      d.style.transform='translate('+cur.x+'px,'+(cur.y-hop*15)+'px)';
+      blob.style.transform='scaleX('+(1+hop*0.13)+') scaleY('+(1-hop*0.17)+')';
+      blob.style.borderRadius=(46+sq*5)+'% '+(46+sq*5)+'% '+(42-hop*9)+'% '+(42-hop*9)+'%';
+
+      // 歪头
+      if(now>nextTilt){ tiltUntil=now+900; nextTilt=now+3200+Math.random()*2600; }
+      var tilt=(now<tiltUntil)? (7*Math.sin((now-(tiltUntil-900))/900*Math.PI)) : 0;
+      d.style.rotate=tilt+'deg';
+
+      // 表情 / 耶
+      if(now<yayUntil){
+        d.classList.add('yay');
+        mouth.textContent='‿'; eyes[0].style.height='4px'; eyes[1].style.height='4px';
+      } else {
+        d.classList.remove('yay');
         var f=Math.floor(t*2.2)%FACES.length;
         if(f!==last){ last=f; mouth.textContent=FACES[f]; }
-        d.style.opacity = p.z? 0.95 : 0.9;
-      } else { d.classList.add('hide'); }
-    }
+        eyes[0].style.height='7px'; eyes[1].style.height='7px';
+      }
+    } else { d.classList.add('hide'); cur.x=-999; }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
