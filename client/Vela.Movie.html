@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vela 的名字 · 一段会动的故事</title>
+<style>
+html,body{margin:0;height:100%;background:#04060c;overflow:hidden;font-family:"Microsoft YaHei",system-ui,sans-serif}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;left:0;right:0;bottom:0;padding:18px 34px 20px;color:#8fa0bb;font-size:13px;
+  display:flex;align-items:center;gap:14px;background:linear-gradient(180deg,transparent,rgba(4,6,12,.85) 55%)}
+#dots{display:flex;gap:7px}
+#dots i{width:22px;height:3px;border-radius:2px;background:rgba(255,255,255,.16);transition:all .3s}
+#dots i.on{background:#7fb2ff;box-shadow:0 0 10px #7fb2ff}
+#hud .sp{flex:1}
+#hint{opacity:.7}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="dots"></div><div class="sp"></div><div id="hint">自动播放 · 全程约 1 分钟</div></div>
+<script>
+(function(){
+var cv=document.getElementById('c'),g=cv.getContext('2d'),W=0,H=0,DPR=1;
+var T=0, last=0, scene=0, sceneT=0, playing=true, ended=false;
+var DUR=[7600,7600,7800,8000,8200,8600,9000];
+var TITLE=[
+ ['起初，是两点之间的一段空白','Nsmuying 在这里，另一个人在很远的那头'],
+ ['它们找了一个都能到达的地方','一台一直亮着的服务器 · 不存你的数据，只负责递信'],
+ ['于是它们有了只有彼此知道的暗号','组名 + 密码 · 服务器只是门牌，真正的加密在两台机器上'],
+ ['线，织成了网','每台机器里多了一张看不见的网卡 · 它们分到 10.99.7.x'],
+ ['有些夜晚打不通，就绕着走','直连优先；打不通时由服务器转交 · 慢一点，但一定到'],
+ ['后来，他们给这件事起了个名字','Vela · 船帆座，南天一片很淡的星'],
+ ['一颗星不构成星座，两个人不构成网络','已连接 · 像在同一张内网里']
+];
+var stars=[];
+function rs(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  W=cv.width=Math.floor(innerWidth*DPR); H=cv.height=Math.floor(innerHeight*DPR);
+  cv.style.width=innerWidth+'px'; cv.style.height=innerHeight+'px';
+  g.setTransform(DPR,0,0,DPR,0,0); W=innerWidth; H=innerHeight;
+  stars=[]; for(var i=0;i<260;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.4+.2,p:Math.random()*6.28,s:.4+Math.random()*.7});
+}
+window.addEventListener('resize',rs); rs();
+
+function lerp(a,b,t){return a+(b-a)*t}
+function ease(t){return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2}
+function clamp01(t){return t<0?0:t>1?1:t}
+function fade(t,a,b){return clamp01((t-a)/(b-a))}
+
+function sky(t){
+  var bg=g.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,'#070b15'); bg.addColorStop(.55,'#04060c'); bg.addColorStop(1,'#0a1220');
+  g.fillStyle=bg; g.fillRect(0,0,W,H);
+  for(var i=0;i<stars.length;i++){var s=stars[i];
+    var a=.25+.6*Math.abs(Math.sin(t*.0011*s.s+s.p));
+    g.beginPath(); g.arc(s.x,s.y,s.r,0,6.283); g.fillStyle='rgba(180,205,255,'+a+')'; g.fill();}
+}
+function text(s,x,y,size,color,alpha,weight){
+  g.save(); g.globalAlpha=alpha===undefined?1:alpha;
+  g.fillStyle=color; g.font=(weight||'400')+' '+size+'px "Microsoft YaHei",sans-serif';
+  g.textAlign='center'; g.textBaseline='middle'; g.fillText(s,x,y); g.restore();
+}
+function mochi(x,y,sc,pink,blink,eyes){
+  g.save(); g.translate(x,y); g.scale(sc,sc);
+  var grad=g.createLinearGradient(-30,-40,30,20);
+  if(pink){grad.addColorStop(0,'#fbd3dd');grad.addColorStop(1,'#e2a0b6');}
+  else{grad.addColorStop(0,'#cfe0f7');grad.addColorStop(1,'#8fb0dc');}
+  g.beginPath();
+  g.moveTo(-44,16); g.bezierCurveTo(-46,-40,-26,-52,0,-52);
+  g.bezierCurveTo(26,-52,46,-40,44,16);
+  g.bezierCurveTo(40,24,-40,24,-44,16); g.closePath();
+  g.fillStyle=grad; g.fill();
+  g.strokeStyle='rgba(255,255,255,.22)'; g.lineWidth=1.6; g.stroke();
+  g.fillStyle=pink?'rgba(232,140,166,.45)':'rgba(150,175,220,.35)';
+  g.beginPath(); g.arc(-22,6,7,0,6.283); g.fill();
+  g.beginPath(); g.arc(22,6,7,0,6.283); g.fill();
+
+  // 表情：每约 2.7 秒换一种，两只错开相位；另有约 4 秒一次的眨眼
+  var sd = (x*0.013 + (pink?0:0.5));
+  var expr = Math.floor((T/2700 + sd) % 5);
+  var blinkOn = ((T/4100 + sd*3) % 1) > 0.955;
+  var bob = Math.sin(T*0.0016 + x*0.02) * 1.6;
+  g.translate(0,bob);
+
+  g.strokeStyle='#2a2230'; g.lineWidth=4.2; g.lineCap='round';
+  var lx=-15, rx=6, ey=-8;
+  if(blinkOn){                                  // 眨眼：两道短横
+    g.beginPath(); g.moveTo(lx-3,ey+2); g.lineTo(lx+5,ey+2); g.stroke();
+    g.beginPath(); g.moveTo(rx-3,ey+2); g.lineTo(rx+5,ey+2); g.stroke();
+  } else if(expr===0){                          // 常态
+    if(pink){
+      g.beginPath(); g.moveTo(lx,-14); g.lineTo(lx+3,2); g.stroke();
+      g.beginPath(); g.moveTo(rx,-14); g.lineTo(rx+3,2); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(lx-2,-16); g.lineTo(lx+2,-6); g.lineTo(lx-2,2); g.stroke();
+      g.beginPath(); g.moveTo(rx+2,-16); g.lineTo(rx-2,-6); g.lineTo(rx+2,2); g.stroke();
+    }
+  } else if(expr===1){                          // 开心：弯成 ^ ^
+    g.beginPath(); g.arc(lx+2,ey+4,6,Math.PI*1.15,Math.PI*1.85); g.stroke();
+    g.beginPath(); g.arc(rx+2,ey+4,6,Math.PI*1.15,Math.PI*1.85); g.stroke();
+    g.beginPath(); g.arc(0,10,5,0.15*Math.PI,0.85*Math.PI); g.stroke();
+  } else if(expr===2){                          // 惊讶：圆眼 + 小 O 嘴
+    g.fillStyle='#2a2230';
+    g.beginPath(); g.arc(lx+2,ey+2,4.2,0,6.283); g.fill();
+    g.beginPath(); g.arc(rx+2,ey+2,4.2,0,6.283); g.fill();
+    g.beginPath(); g.arc(0,13,3.4,0,6.283); g.stroke();
+  } else if(expr===3){                          // 眯眼：两条短横
+    g.beginPath(); g.moveTo(lx-2,ey+2); g.lineTo(lx+6,ey+2); g.stroke();
+    g.beginPath(); g.moveTo(rx-2,ey+2); g.lineTo(rx+6,ey+2); g.stroke();
+  } else {                                      // 侧看：眼珠偏向一侧
+    g.fillStyle='#2a2230';
+    g.beginPath(); g.arc(lx+5,ey+2,3.6,0,6.283); g.fill();
+    g.beginPath(); g.arc(rx+5,ey+2,3.6,0,6.283); g.fill();
+    g.beginPath(); g.moveTo(-4,12); g.quadraticCurveTo(0,16,4,12); g.stroke();
+  }
+  g.restore();
+}
+function dashLine(x1,y1,x2,y2,dash,color,alpha,off){
+  g.save(); g.globalAlpha=alpha===undefined?1:alpha; g.strokeStyle=color; g.lineWidth=1.8;
+  g.setLineDash(dash); g.lineDashOffset=off||0;
+  g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke(); g.restore();
+}
+function dot(x,y,r,c,glow){ if(glow){var rg=g.createRadialGradient(x,y,0,x,y,r*6);rg.addColorStop(0,c);rg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=rg;g.beginPath();g.arc(x,y,r*6,0,6.283);g.fill();}
+  g.beginPath(); g.arc(x,y,r,0,6.283); g.fillStyle=c; g.fill(); }
+
+function scene1(t){
+  var a=ease(fade(t,0,.28));
+  var cx=W/2, cy=H*.52, span=W*.30*a;
+  mochi(cx-span, cy, 1.15, true, false);
+  mochi(cx+span, cy, 1.15, false, false);
+  text('Nsmuying', cx-span, cy+78, 15, '#f4b8c8', a*.95);
+  text('另一个人', cx+span, cy+78, 15, '#a9c4ea', a*.95);
+  var la=fade(t,.30,.5);
+  dashLine(cx-span+48*a, cy, cx+span-48*a, cy, [5,9], 'rgba(250,120,120,'+(.55*la)+')', 1, -T*0.05);
+  if(t>.46){ var xa=fade(t,.46,.56);
+    var mx=cx, my=cy-4;
+    g.save(); g.globalAlpha=xa; g.strokeStyle='#ff6b6b'; g.lineWidth=3.4; g.lineCap='round';
+    g.beginPath(); g.moveTo(mx-9,my-9); g.lineTo(mx+9,my+9); g.moveTo(mx+9,my-9); g.lineTo(mx-9,my+9); g.stroke(); g.restore();
+    text('直连 · 被 NAT 与运营商挡住', cx, cy-40, 14, '#ff8b8b', xa*.95);
+  }
+  text('两点之间，没有一条现成的路', cx, H*.19, 15, '#7f8ea6', fade(t,.55,.8));
+}
+function scene2(t){
+  var cx=W/2, cy=H*.52;
+  var lx=cx-W*.26, rx=cx+W*.26, sy=cy-64;
+  mochi(lx,cy,1.0,true,false); mochi(rx,cy,1.0,false,false);
+  var sa=ease(fade(t,.05,.35));
+  dot(cx,sy,5+4*sa,'#ffd479',true);
+  g.save(); g.globalAlpha=sa*.9; g.strokeStyle='rgba(255,212,121,.5)'; g.lineWidth=1.4;
+  for(var i=1;i<=2;i++){g.beginPath();g.arc(cx,sy,26*i+10*Math.sin(T*.002+i),0,6.283);g.stroke();}
+  g.restore();
+  var la=ease(fade(t,.28,.72));
+  dashLine(lx+42,cy-24, cx,sy+16,[6,8],'rgba(255,212,121,.75)',la,-T*.05);
+  dashLine(rx-42,cy-24, cx,sy+16,[6,8],'rgba(255,212,121,.75)',la,-T*.05);
+  text('一台一直亮着的服务器', cx, sy-58, 15, '#ffd479', la);
+  text('它不保存你们的数据，只负责告诉对方「你在哪」', cx, H*.86, 14, '#7f8ea6', fade(t,.6,.85));
+}
+function scene3(t){
+  var cx=W/2, cy=H*.52, lx=cx-W*.18, rx=cx+W*.18;
+  var la=ease(fade(t,.05,.4));
+  mochi(lx,cy,1.0,true,false); mochi(rx,cy,1.0,false,false);
+  dot(cx,cy,3+2*la,'#7ff0d0',true);
+  var k=ease(fade(t,.15,.7));
+  g.save(); g.globalAlpha=k; g.strokeStyle='#7ff0d0'; g.lineWidth=2;
+  for(var i=0;i<3;i++){ g.beginPath(); g.arc(cx,cy,18+i*16, T*.0016+i, T*.0016+i+1.9); g.stroke(); }
+  g.restore();
+  text('组名 + 密码', cx, cy+96, 15, '#7ff0d0', k);
+  text('服务器只是门牌 · 真正的加密，在你们两台机器上', cx, H*.86, 14, '#7f8ea6', k);
+}
+function scene4(t){
+  var cx=W/2, cy=H*.54, r=Math.min(W,H)*.20;
+  var pts=[], i;
+  for(i=0;i<5;i++){var a=-Math.PI/2+i*2*Math.PI/5; pts.push({x:cx+Math.cos(a)*r*1.25,y:cy+Math.sin(a)*r*.85});}
+  var la=ease(fade(t,.05,.6));
+  for(i=0;i<pts.length;i++) for(var j=i+1;j<pts.length;j++){
+    if((i+j)%2===0) dashLine(pts[i].x,pts[i].y,pts[j].x,pts[j].y,[3,7],'rgba(127,178,255,.35)',la*.9,i*3);
+  }
+  var names=['10.99.7.2','10.99.7.3','10.99.7.4','10.99.7.5','10.99.7.6'];
+  for(i=0;i<pts.length;i++){
+    var s=ease(fade(t,.06*i+.05,.35+.06*i));
+    if(s<=0) continue;
+    dot(pts[i].x,pts[i].y,4.5*s,'#dfe9ff',true);
+    text(names[i], pts[i].x, pts[i].y+26, 12, '#6f8098', s*.95);
+    if(i<2) mochi(pts[i].x, pts[i].y-52, .62, i===0, false);
+  }
+  text('看不见的网卡，把它们放进同一张地图', cx, H*.88, 14, '#7f8ea6', fade(t,.55,.85));
+}
+function scene5(t){
+  var cx=W/2, cy=H*.52, lx=W*.20, rx=W*.80;
+  mochi(lx,cy,1.0,true,false); mochi(rx,cy,1.0,false,false);
+  // 墙
+  var wa=ease(fade(t,.1,.3));
+  g.save(); g.globalAlpha=wa*.5; g.fillStyle='rgba(255,120,120,.12)';
+  g.fillRect(rx-70,cy-120,16,190); g.restore();
+  text('墙', rx-62, cy-128, 12, '#ff8b8b', wa);
+  // 绕行
+  var p=ease(fade(t,.25,.85));
+  var arcY=cy-120;
+  g.save(); g.globalAlpha=.9; g.strokeStyle='rgba(255,212,121,.85)'; g.lineWidth=2; g.setLineDash([7,8]); g.lineDashOffset=-T*.06;
+  g.beginPath(); g.moveTo(lx+46,cy-18); g.quadraticCurveTo(cx,arcY,rx-52,cy-18); g.stroke(); g.restore();
+  // 移动的包
+  var q=p, x=(1-q)*(1-q)*(lx+46)+2*(1-q)*q*cx+q*q*(rx-52);
+  var y=(1-q)*(1-q)*(cy-18)+2*(1-q)*q*arcY+q*q*(cy-18);
+  dot(x,y,4,'#ffd479',true);
+  text('直连优先；打不通时，由服务器转交', cx, H*.14, 15, '#ffd479', fade(t,.45,.7));
+  text('慢一点，但一定到', cx, H*.90, 14, '#7f8ea6', fade(t,.6,.85));
+}
+var VELA=[[0,0,1,1],[0,0,0,1]];
+function scene6(t){
+  var cx=W/2, cy=H*.50, s=Math.min(W,H)*.30;
+  // 船帆座：六个点连成一张帆
+  var P=[[-.5,.55],[-.34,-.42],[-.06,.16],[.10,-.52],[.40,-.10],[.48,.52]];
+  var pts=P.map(function(p){return {x:cx+p[0]*s*1.5,y:cy+p[1]*s*1.2};});
+  var E=[[0,1],[1,2],[2,3],[3,4],[2,4],[4,5],[0,5]];
+  var la=ease(fade(t,.08,.75));
+  for(var i=0;i<E.length;i++){
+    var e=E[i], a=pts[e[0]], b=pts[e[1]];
+    var k=ease(clamp01(la*E.length-i));
+    if(k<=0) continue;
+    g.save(); g.globalAlpha=.9; g.strokeStyle='rgba(180,205,255,.55)'; g.lineWidth=1.4;
+    g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(lerp(a.x,b.x,k),lerp(a.y,b.y,k)); g.stroke(); g.restore();
+  }
+  for(i=0;i<pts.length;i++){ var sa=ease(clamp01(la*6-i)); if(sa>0) dot(pts[i].x,pts[i].y,3.6+2*sa,'#eaf1ff',true); }
+  var ta=fade(t,.5,.85);
+  g.save(); g.globalAlpha=ta;
+  g.font='700 '+Math.round(Math.min(W,H)*.13)+'px "Microsoft YaHei",sans-serif';
+  g.textAlign='center'; g.textBaseline='middle';
+  var gr=g.createLinearGradient(cx-120,0,cx+120,0);
+  gr.addColorStop(0,'#9fc4ff'); gr.addColorStop(.55,'#e5b8ff'); gr.addColorStop(1,'#8ff0d6');
+  g.fillStyle=gr; g.fillText('Vela',cx,cy+s*.95); g.restore();
+  text('船帆座 · 南天一片很淡的星，单独看几乎认不出', cx, cy+s*.95+Math.min(W,H)*.10, 13, '#7f8ea6', ta);
+}
+function scene7(t){
+  var cx=W/2, cy=H*.52, gap=W*.10;
+  var k=ease(fade(t,.05,.55));
+  var gx=lerp(W*.30,gap,k);
+  mochi(cx-gx,cy,1.15,true,false);
+  mochi(cx+gx,cy,1.15,false,false);
+  var la=ease(fade(t,.30,.75));
+  g.save(); g.globalAlpha=la; g.strokeStyle='#7ff0d0'; g.lineWidth=2.4; g.setLineDash([]);
+  g.beginPath(); g.moveTo(cx-gx+46,cy-6); g.lineTo(cx+gx-46,cy-6); g.stroke(); g.restore();
+  var pa=.5+.5*Math.sin(T*.004);
+  dot(cx,cy-6,3+3*pa,'#ffffff',true);
+  text('Nsmuying', cx-gx, cy+86, 15, '#f4b8c8', la);
+  text('另一个人', cx+gx, cy+86, 15, '#a9c4ea', la);
+  text('已连接 · 像在同一张内网里', cx, H*.86, 16, '#7ff0d0', la);
+  text('一颗星不构成星座，两个人不构成网络', cx, H*.17, 15, '#cfdcf2', fade(t,.45,.8));
+}
+var DRAW=[scene1,scene2,scene3,scene4,scene5,scene6,scene7];
+
+function endMusic(){
+  if(!AC) return;
+  try{
+    if(bellTimer) clearInterval(bellTimer);
+    master.gain.cancelScheduledValues(AC.currentTime);
+    master.gain.setTargetAtTime(0.0001, AC.currentTime, 1.4);
+  }catch(e){}
+}
+function frame(now){
+  if(!last) last=now;
+  var dt=Math.min(60, now-last); last=now; T+=dt;
+  if(playing){ sceneT+=dt; if(sceneT>DUR[scene]){
+    if(scene<DRAW.length-1){ scene++; sceneT=0; }
+    else { sceneT=DUR[scene]; if(!ended){ ended=true; endMusic(); } }
+  } }
+  sky(T);
+  var t=clamp01(sceneT/DUR[scene]);
+  DRAW[scene](t);
+  // 场景标题
+  var tt=TITLE[scene];
+  var ta=fade(t,.02,.16)*(1-fade(t,.88,1));
+  text(tt[0], W/2, H*.085, Math.max(15,Math.min(W,H)*.023), '#eaf1ff', ta, '600');
+  text(tt[1], W/2, H*.085+Math.max(22,Math.min(W,H)*.033), Math.max(11,Math.min(W,H)*.014), '#7f8ea6', ta*.95);
+  // 进度
+  var i, els=document.getElementById('dots').children;
+  for(i=0;i<els.length;i++) els[i].className = (i===scene?'on':'');
+  requestAnimationFrame(frame);
+}
+function buildDots(){
+  var d=document.getElementById('dots');
+  for(var i=0;i<DRAW.length;i++) d.appendChild(document.createElement('i'));
+}
+function goto(s){ scene=Math.max(0,Math.min(DRAW.length-1,s)); sceneT=0; }
+
+// ——— 背景音乐：程序合成，无外部文件 ———
+var AC=null, master=null, padGain=null, started=false, chord=0, bellTimer=null;
+var CHORDS=[[220.00,277.18,329.63],[174.61,220.00,261.63],[196.00,246.94,293.66],[164.81,207.65,246.94]];
+var BELLS=[523.25,587.33,659.25,783.99,880.00,987.77];
+function audioBoot(){
+  if(AC) { if(AC.state==='suspended') AC.resume(); return; }
+  var C=window.AudioContext||window.webkitAudioContext; if(!C) return;
+  AC=new C();
+  master=AC.createGain(); master.gain.value=0.0001; master.connect(AC.destination);
+  master.gain.exponentialRampToValueAtTime(0.16, AC.currentTime+2.5);
+  padGain=AC.createGain(); padGain.gain.value=0.0; padGain.connect(master);
+  var lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1400; lp.Q.value=.6;
+  lp.connect(padGain);
+  // 长尾延迟，做出"星尘"空间感
+  var dl=AC.createDelay(2.0); dl.delayTime.value=.46;
+  var fb=AC.createGain(); fb.gain.value=.34;
+  var dlf=AC.createBiquadFilter(); dlf.type='lowpass'; dlf.frequency.value=2600;
+  dl.connect(fb); fb.connect(dl); dl.connect(dlf); dlf.connect(master);
+  var dl2=AC.createDelay(1.2); dl2.delayTime.value=.28; dl2.connect(dl);
+  var padRef={lp:lp,dl2:dl2};
+  function pad(){
+    var now=AC.currentTime, ch=CHORDS[chord%CHORDS.length];
+    for(var i=0;i<ch.length;i++){
+      var o=AC.createOscillator(), gg=AC.createGain();
+      o.type = i===0?'sine':'triangle';
+      o.frequency.value=ch[i]*(i===2?2:1);
+      o.detune.value=(i-1)*6;
+      gg.gain.setValueAtTime(0.0001, now);
+      gg.gain.exponentialRampToValueAtTime(0.10/(i+1), now+2.2);
+      gg.gain.exponentialRampToValueAtTime(0.0001, now+7.4);
+      o.connect(gg); gg.connect(padRef.lp); o.start(now); o.stop(now+7.8);
+    }
+    chord++;
+  }
+  pad(); setInterval(pad, 7200);
+  bellTimer=setInterval(function(){
+    if(Math.random()<0.45) return;
+    var f=BELLS[Math.floor(Math.random()*BELLS.length)], now=AC.currentTime;
+    var o=AC.createOscillator(), gg=AC.createGain();
+    o.type='sine'; o.frequency.value=f;
+    gg.gain.setValueAtTime(0.0001, now);
+    gg.gain.exponentialRampToValueAtTime(0.055, now+0.02);
+    gg.gain.exponentialRampToValueAtTime(0.0001, now+2.6);
+    o.connect(gg); gg.connect(master); gg.connect(padRef.dl2);
+    o.start(now); o.stop(now+2.8);
+  }, 1500);
+  started=true;
+}
+// 浏览器要求有用户手势才允许出声：尝试直接起，不行就在第一次任何操作时起（不打断播放）
+audioBoot();
+['pointerdown','keydown','touchstart','wheel'].forEach(function(ev){
+  addEventListener(ev, function(){ audioBoot(); }, {passive:true});
+});
+buildDots(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

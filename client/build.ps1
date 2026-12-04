@@ -76,13 +76,20 @@ $resArg = @()
 $docDir = Join-Path (Split-Path $here -Parent) 'docs'
 $docAnime  = Join-Path $docDir '从零开始-易理解按步骤动画.html'
 $docDetail = Join-Path $docDir '从零开始-详细建立连接教程.html'
+$docMovie  = Join-Path $docDir 'Vela的名字-动画故事.html'
 if ((Test-Path $docAnime) -and (Test-Path $docDetail)) {
     # 必须同目录 + 纯文件名：带子目录（build/xxx）时 csc 在当前环境会静默不嵌入
     Copy-Item -Force $docAnime  (Join-Path $here 'Vela.Tutorial.anime.html')
     Copy-Item -Force $docDetail (Join-Path $here 'Vela.Tutorial.detail.html')
+    if (Test-Path $docMovie) { Copy-Item -Force $docMovie (Join-Path $here 'Vela.Movie.html') }
     $resArg = @('/resource:Vela.Tutorial.anime.html,Vela.Tutorial.anime.html',
                 '/resource:Vela.Tutorial.detail.html,Vela.Tutorial.detail.html')
-    Write-Host "  内嵌教程: 动画版 + 详细版"
+    if (Test-Path $docMovie) {
+        $resArg += '/resource:Vela.Movie.html,Vela.Movie.html'
+        Write-Host "  内嵌教程: 动画版 + 详细版 + 故事动画"
+    } else {
+        Write-Host "  内嵌教程: 动画版 + 详细版"
+    }
 } else {
     Write-Warning "教程文档不存在，跳过内嵌: $docSrc"
 }

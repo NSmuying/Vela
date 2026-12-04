@@ -3995,8 +3995,10 @@ namespace Vela
             logo.Click += delegate { ShowBlob(); };
             c.Controls.Add(logo);
 
-            var abTitle = new T.BrandTitle { TitleF = T.HupoFont(30f), Location = new Point(120, 24) };
+            var abTitle = new T.BrandTitle { TitleF = T.HupoFont(30f), Location = new Point(120, 24), Cursor = Cursors.Hand };
             abTitle.OnDrag = delegate { }; abTitle.OnDbl = delegate { };
+            // 点「Vela」这几个字：播放《Vela 的名字》动画故事
+            abTitle.Click += delegate { Tutorial.Open(this, Tutorial.Movie); };
             c.Controls.Add(abTitle);
             abTitle.AutoFit();
 

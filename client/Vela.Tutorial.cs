@@ -15,14 +15,19 @@ namespace Vela
     {
         public const string Anime  = "anime";
         public const string Detail = "detail";
+        public const string Movie  = "movie";
 
         static string ResOf(string which)
         {
-            return which == Anime ? "Vela.Tutorial.anime.html" : "Vela.Tutorial.detail.html";
+            if (which == Anime)  return "Vela.Tutorial.anime.html";
+            if (which == Movie)  return "Vela.Movie.html";
+            return "Vela.Tutorial.detail.html";
         }
         static string FileOf(string which)
         {
-            return which == Anime ? "from-zero-anime.html" : "from-zero-detail.html";
+            if (which == Anime)  return "from-zero-anime.html";
+            if (which == Movie)  return "vela-movie.html";
+            return "from-zero-detail.html";
         }
 
         public static string Extract(string which = Detail, string dir = null)
