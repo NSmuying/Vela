@@ -25,7 +25,7 @@ var cv=document.getElementById('c'),g=cv.getContext('2d'),W=0,H=0,DPR=1;
 var T=0, last=0, scene=0, sceneT=0, playing=true, ended=false;
 var DUR=[7600,7600,7800,8000,8200,8600,9000];
 var TITLE=[
- ['起初，是两点之间的一段空白','Nsmuying 在这里，另一个人在很远的那头'],
+ ['起初，是两点之间的一段空白','NSmuying 在这里，另一个人在很远的那头'],
  ['它们找了一个都能到达的地方','一台一直亮着的服务器 · 不存你的数据，只负责递信'],
  ['于是它们有了只有彼此知道的暗号','组名 + 密码 · 服务器只是门牌，真正的加密在两台机器上'],
  ['线，织成了网','每台机器里多了一张看不见的网卡 · 它们分到 10.99.7.x'],
@@ -129,7 +129,7 @@ function scene1(t){
   var cx=W/2, cy=H*.52, span=W*.30*a;
   mochi(cx-span, cy, 1.15, true, false);
   mochi(cx+span, cy, 1.15, false, false);
-  text('Nsmuying', cx-span, cy+78, 15, '#f4b8c8', a*.95);
+  text('NSmuying', cx-span, cy+78, 15, '#f4b8c8', a*.95);
   text('另一个人', cx+span, cy+78, 15, '#a9c4ea', a*.95);
   var la=fade(t,.30,.5);
   dashLine(cx-span+48*a, cy, cx+span-48*a, cy, [5,9], 'rgba(250,120,120,'+(.55*la)+')', 1, -T*0.05);
@@ -242,7 +242,7 @@ function scene7(t){
   g.beginPath(); g.moveTo(cx-gx+46,cy-6); g.lineTo(cx+gx-46,cy-6); g.stroke(); g.restore();
   var pa=.5+.5*Math.sin(T*.004);
   dot(cx,cy-6,3+3*pa,'#ffffff',true);
-  text('Nsmuying', cx-gx, cy+86, 15, '#f4b8c8', la);
+  text('NSmuying', cx-gx, cy+86, 15, '#f4b8c8', la);
   text('另一个人', cx+gx, cy+86, 15, '#a9c4ea', la);
   text('已连接 · 像在同一张内网里', cx, H*.86, 16, '#7ff0d0', la);
   text('一颗星不构成星座，两个人不构成网络', cx, H*.17, 15, '#cfdcf2', fade(t,.45,.8));
