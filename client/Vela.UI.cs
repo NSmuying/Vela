@@ -1485,6 +1485,7 @@ namespace Vela
         Label _homeBlobHint;
         NoticeForm _notice;
         BlobOverlay _blobOverlay;
+        bool _blobWanted;            // 团子是否被“唤醒”：默认 false，只有菜单/关于页图标能打开
         Label _lblUpdateBanner;
 
         // 连接页
@@ -2488,6 +2489,16 @@ namespace Vela
                 _navs[i] = n;
             }
 
+            // 第 8 项：捏捏团子（不进页面栈，只做彩蛋入口）
+            var blobNav = new Nav
+            {
+                Glyph = "\uE899",
+                Text = "团子",
+                Bounds = new Rectangle(6, 10 + glyphs.Length * 56, NavW - 12, 54)
+            };
+            blobNav.Click += delegate { ShowBlob(); };
+            strip.Controls.Add(blobNav);
+
             var foot = new Label
             {
                 Text = "MIT · 开源自建",
@@ -2748,6 +2759,10 @@ namespace Vela
             blobMenu.Items.Add(miColor);
             blobMenu.Items.Add(new ToolStripSeparator());
             blobMenu.Items.Add(miSound);
+            blobMenu.Items.Add(new ToolStripSeparator());
+            var miHide = new ToolStripMenuItem("藏起来") { ForeColor = T.Text };
+            miHide.Click += delegate { HideBlob(); };
+            blobMenu.Items.Add(miHide);
             _homeBlob.ContextMenuStrip = blobMenu;
             _homeBlobHint = new Label
             {
@@ -3811,6 +3826,8 @@ namespace Vela
                     e.Graphics.DrawImage(ib, new Rectangle((76 - w) / 2, (76 - h) / 2, w, h));
                 }
             };
+            logo.Cursor = Cursors.Hand;
+            logo.Click += delegate { ShowBlob(); };
             c.Controls.Add(logo);
 
             var abTitle = new T.BrandTitle { TitleF = T.HupoFont(30f), Location = new Point(120, 24) };
@@ -3896,6 +3913,7 @@ namespace Vela
 
             var notes = new[]
             {
+                "1.7.5   团子改为隐藏彩蛋（导航「团子」或关于页图标唤出，切主题不重置）；甩出速度减半",
                 "1.7.4   修复：不勾保存密码时连不上（写回配置时把输入框清空导致密码为空）",
                 "1.7.3   修复：收件人下拉选择不生效/点空处闪退、失败原因显示不全、拖放落点受限",
                 "1.7.2   修复：切主题会重复连接、丢「保存密码」勾选、窗口自动缩小",
@@ -4031,6 +4049,13 @@ namespace Vela
 
         BlobOverlay EnsureBlobOverlay()
         {
+            if (!_blobWanted)
+            {
+                if (_homeBlob != null) _homeBlob.Visible = false;
+                if (_homeBlobHint != null) _homeBlobHint.Visible = false;
+                if (_blobOverlay != null && !_blobOverlay.IsDisposed) _blobOverlay.Hide();
+                return null;
+            }
             if (_homeBlob == null || !IsHandleCreated) return null;
             if (_blobOverlay == null || _blobOverlay.IsDisposed)
             {
@@ -4039,6 +4064,28 @@ namespace Vela
                 _blobOverlay.Show();
             }
             return _blobOverlay;
+        }
+
+        // 唤起团子：重复调用无副作用（已经在就只前置一次），避免反复点导致多份/抖动
+        void ShowBlob()
+        {
+            _blobWanted = true;
+            if (_homeBlob != null)
+            {
+                _homeBlob.Visible = true;
+                AttachBlobToPage(_page);
+                _homeBlob.Wake();
+            }
+            var ov = EnsureBlobOverlay();
+            if (ov == null) return;
+            if (!ov.Visible) ov.Show();
+            ov.RefreshNow();
+        }
+
+        void HideBlob()
+        {
+            _blobWanted = false;
+            EnsureBlobOverlay();     // 里面会把 overlay / 团子 / 提示一起藏起来
         }
 
         FxOverlay EnsureFx()

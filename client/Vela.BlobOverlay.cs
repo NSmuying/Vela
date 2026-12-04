@@ -386,8 +386,8 @@ namespace Vela
             int dt = Math.Max(1, now - _lastTick);
             if (dt <= 40)
             {
-                _vx = (p.X - _lastScreen.X) / (double)dt;
-                _vy = (p.Y - _lastScreen.Y) / (double)dt;
+                _vx = (p.X - _lastScreen.X) / (double)dt * 0.5;   // 甩出去的手感：速度减半
+                _vy = (p.Y - _lastScreen.Y) / (double)dt * 0.5;
             }
             _lastScreen = p;
             _lastTick = now;
