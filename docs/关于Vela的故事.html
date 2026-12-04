@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vela 的故事 · 两只团子如何织出一片星空</title>
+<style>
+:root{--ink:#eaf1ff;--sub:#8fa0bb;--pink:#f4b8c8;--blue:#a9c4ea;--gold:#ffd479;--mint:#7ff0d0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#05070d;color:var(--ink);font-family:"Microsoft YaHei",system-ui,sans-serif}
+#sky{position:fixed;inset:0;z-index:0}
+.wrap{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:80px 28px 120px}
+h1{font-size:clamp(30px,5vw,54px);line-height:1.25;margin:0 0 10px;
+   background:linear-gradient(90deg,#9fc4ff,#e5b8ff 55%,#8ff0d6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--sub);font-size:clamp(15px,1.6vw,18px);line-height:2;margin:0 0 60px}
+section{margin:0 0 88px}
+h2{font-size:clamp(20px,2.6vw,26px);margin:0 0 18px;color:#fff}
+h2 small{display:block;font-size:13px;font-weight:400;color:#6f8098;margin-top:6px;letter-spacing:.4px}
+p{font-size:clamp(15px,1.55vw,17px);line-height:2.1;color:#cfdcf2;margin:0 0 18px}
+b{color:#fff}
+.pink{color:var(--pink)}.blue{color:var(--blue)}.gold{color:var(--gold)}.mint{color:var(--mint)}
+.stage{position:relative;height:190px;margin:26px 0 6px}
+.stage svg{width:100%;height:100%;overflow:visible}
+.mochi{position:absolute;width:86px;height:56px;border-radius:44px 44px 12px 12px;top:60px;
+  box-shadow:0 10px 26px rgba(0,0,0,.5) inset,0 0 0 2px rgba(255,255,255,.12) inset}
+.m1{left:12%;background:linear-gradient(160deg,#fbd3dd,#e8a7bb)}
+.m2{right:12%;background:linear-gradient(160deg,#cfe0f7,#93b4e0)}
+.eye{position:absolute;top:18px;width:5px;height:16px;border-radius:3px;background:#2a2230}
+.m1 .eye:nth-child(1){left:26px}.m1 .eye:nth-child(2){left:46px}
+.m2 .eye:nth-child(1){left:30px;transform:rotate(-14deg)}.m2 .eye:nth-child(2){left:52px;transform:rotate(14deg)}
+.dot{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 14px var(--gold);top:88px}
+.d1{left:44%}.d2{left:52%}.d3{left:60%}
+.note{color:#7f8ea6;font-size:14px;line-height:1.9;border-left:2px solid rgba(127,178,255,.4);padding:2px 0 2px 14px;margin:26px 0 0}
+footer{color:#5b6a80;font-size:13px;text-align:center;margin-top:40px}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="wrap">
+  <h1>两只团子，织出一片星空</h1>
+  <p class="lead">Vela 不是一个"软件"的名字。它是从很远的两点之间，慢慢长出来的一根线。</p>
+
+  <section>
+    <h2>一 · 星海里的两只团子<small>2026 年冬 · 隔着两千公里</small></h2>
+    <div class="stage">
+      <div class="mochi m1"><i class="eye"></i><i class="eye"></i></div>
+      <div class="mochi m2"><i class="eye"></i><i class="eye"></i></div>
+      <svg viewBox="0 0 600 190" preserveAspectRatio="none">
+        <path d="M120 88 C240 20,360 20,480 88" fill="none" stroke="rgba(250,120,120,.45)" stroke-width="1.6" stroke-dasharray="4 8"/>
+        <text x="300" y="34" text-anchor="middle" font-size="12" fill="#6f8098">直连 …… 被运营商、被 NAT 挡住了</text>
+      </svg>
+    </div>
+    <p>粉色那只叫 <b class="pink">Rolinn</b>，蓝色那只没有名字——它只是"另一头"。它们想在同一间游戏房间里说话，想传一个 30 MB 的模型文件，想看见对方屏幕上那台机器的桌面。</p>
+    <p>可每一次尝试，都撞在一堵看不见的墙上：<b>你们之间没有一条路</b>。墙不是谁修的，是这个世界默认就这样。</p>
+  </section>
+
+  <section>
+    <h2>二 · 一颗被点亮的星<small>第一台服务器</small></h2>
+    <p>团子们想到一个笨办法：既然两点之间不能直线相连，那就先去一个<b class="gold">两人都能到达的地方</b>。</p>
+    <p>那是一台小小的云服务器，在运营商机房里，24 小时亮着。它不需要强大，只要<b>一直在线</b>、有一个外面能访问到的地址。</p>
+    <div class="note">这就是 Vela 的第一个部件：<b>服务端</b>。它不保存你的数据——只负责告诉你"对方现在在哪里"、以及在你俩打不通时帮你把包递过去。</div>
+  </section>
+
+  <section>
+    <h2>三 · 一条只有你们懂的暗号<small>组名与密钥</small></h2>
+    <p>但服务器不能替你们做决定。团子们约定了一组只有双方知道的东西：<b class="pink">一个组名</b>、<b class="blue">一串密码</b>。</p>
+    <p>服务器只是把它当门牌。真正的加密发生在两端：每一个包都被封成一个只有同组人才能拆开的盒子，服务器即使想看，看到的也只是乱码。</p>
+    <p>于是"在同一个组里"不再是一个权限设置，而是<b>一根只有你们两只能解的绳子</b>。</p>
+  </section>
+
+  <section>
+    <h2>四 · 把线织成网<small>虚拟 IP · 虚拟网卡</small></h2>
+    <p>光有"通"还不够。游戏、文件共享、远程桌面，它们只知道一种语言：<b>IP 地址</b>。</p>
+    <p>团子们于是在每台机器里放了一张<b class="mint">看不见的网卡</b>。它没有插在墙上，却能被系统认成一块真正的网卡；每只团子分到一个 <span class="mint">10.99.7.x</span> 的地址——于是两台远在千里之外的机器，从此像插在同一台路由器的两个口上。</p>
+    <p>这就是 Vela 的形状：<b>一张由很多条线织成的网</b>，而网的每一根线，起点和终点都是一个人。</p>
+  </section>
+
+  <section>
+    <h2>五 · 灯塔，与那些打不通的夜晚<small>直连与中继</small></h2>
+    <p>最好的情况，是两只团子<b>直接</b>说话，一个包都不经过别人。Vela 会先去试探：能不能直连？打洞成不成？</p>
+    <p>但有些夜晚注定打不通——有人在 CGNAT 后面，有人被防火墙挡着。那时候，服务器就从"指路的人"变成"<b class="gold">递信的人</b>"：所有包绕着它转一圈，慢一点，但一定到。</p>
+    <p>Vela 不会骗你：界面上会写清楚现在是<b class="mint">直连</b>还是<b class="gold">中转</b>，延迟多少，丢包多少。你随时知道自己在走哪条路。</p>
+  </section>
+
+  <section>
+    <h2>六 · 灯火相连<small>为什么叫 Vela</small></h2>
+    <p><b>Vela</b> 是船帆座的名字——南天一片很淡的星，单独看几乎认不出，连起来才像一张帆。</p>
+    <p>它提醒我们：<b>一颗星不构成星座，两个人不构成网络</b>。所谓虚拟局域网，从来不是技术名词，而是"我和你，终于能在同一张地图上"。</p>
+    <p>所以 Vela 长成现在这个样子：一只粉色团子，一只蓝色团子，中间隔着一段有时直、有时弯的路。它们不聪明，也不漂亮，但它们<b>总能找到对方</b>。</p>
+    <div class="stage">
+      <div class="mochi m1" style="left:32%"><i class="eye"></i><i class="eye"></i></div>
+      <div class="mochi m2" style="right:32%"><i class="eye"></i><i class="eye"></i></div>
+      <svg viewBox="0 0 600 190" preserveAspectRatio="none">
+        <path d="M210 88 L390 88" stroke="#7ff0d0" stroke-width="2"/>
+        <circle cx="300" cy="88" r="4" fill="#fff"><animate attributeName="r" values="3;7;3" dur="1.6s" repeatCount="indefinite"/></circle>
+        <text x="300" y="126" text-anchor="middle" font-size="12" fill="#8fa0bb">已连接 · 像在同一张内网里</text>
+      </svg>
+    </div>
+  </section>
+
+  <footer>Vela · 让异地的设备，像在同一张内网里。MIT 开源。</footer>
+</div>
+<script>
+(function(){
+  var c=document.getElementById('sky'),g=c.getContext('2d'),W=0,H=0,st=[];
+  function rs(){W=c.width=innerWidth;H=c.height=innerHeight;
+    st=[];for(var i=0;i<220;i++)st.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.3+.2,p:Math.random()*6.28,s:.15+Math.random()*.5});}
+  rs();addEventListener('resize',rs);
+  (function loop(t){
+    g.clearRect(0,0,W,H);
+    var bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#070b14');bg.addColorStop(.55,'#05070d');bg.addColorStop(1,'#0a0f1a');
+    g.fillStyle=bg;g.fillRect(0,0,W,H);
+    for(var i=0;i<st.length;i++){var s=st[i];var a=.35+.65*Math.abs(Math.sin(t*.0006*s.s+s.p));
+      g.beginPath();g.arc(s.x,s.y,s.r,0,6.283);g.fillStyle='rgba(180,205,255,'+a+')';g.fill();}
+    requestAnimationFrame(loop);
+  })(0);
+})();
+</script>
+</body>
+</html>
