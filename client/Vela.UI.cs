@@ -2504,6 +2504,16 @@ namespace Vela
             _foot = foot;
         }
 
+        // 丢包显示口径：没有样本、或本来就不丢，一律显示 0%；永远不出现负数或 —
+        static string LossText(double l)
+        {
+            if (double.IsNaN(l) || l <= 0) return "0%";
+            int v = (int)Math.Round(l * 100);
+            if (v < 0) v = 0;
+            if (v > 100) v = 100;
+            return v + "%";
+        }
+
         void Navigate(int i)
         {
             if (_galaxyFx != null && !_galaxyFx.IsDisposed && _navs != null && _pages != null &&
@@ -4184,7 +4194,7 @@ namespace Vela
                     it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
                     it.SubItems.Add(p.Direct ? "直连" : "中转");
                     it.SubItems.Add(RttText(p));
-                    it.SubItems.Add(p.Loss < 0 ? "—" : (p.Loss * 100).ToString("0") + "%");
+                    it.SubItems.Add(LossText(p.Loss));
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                     _lvPeers.Items.Add(it);
                 }
@@ -4201,7 +4211,7 @@ namespace Vela
                     it.SubItems[1].Text = p.Vip == null ? "-" : p.Vip.ToString();
                     it.SubItems[2].Text = p.Direct ? "直连" : "中转";
                     it.SubItems[3].Text = RttText(p);
-                    it.SubItems[4].Text = p.Loss < 0 ? "—" : (p.Loss * 100).ToString("0") + "%";
+                    it.SubItems[4].Text = LossText(p.Loss);
                     it.ForeColor = p.Direct ? T.Ok : T.Sub;
                 }
             }
@@ -4674,7 +4684,7 @@ namespace Vela
                 {
                     foreach (var p in _link.Peers())
                         peerLines.Add(p.Vip + "  " + p.Mac + "  " + (p.Direct ? "直连" : "中转") +
-                                      "  " + p.Rtt.ToString("0") + "ms  丢包 " + (p.Loss < 0 ? "—" : p.Loss.ToString("0") + "%"));
+                                      "  " + p.Rtt.ToString("0") + "ms  丢包 " + LossText(p.Loss));
                 }
                 string text = ReportMaker.Build(
                     Brand.Version,

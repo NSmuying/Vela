@@ -843,7 +843,9 @@ namespace Vela
             {
                 if (Probes < 3) return -1;                 // 样本太少：界面显示「—」，不要瞎报百分比
                 double l = 1.0 - (double)ProbeAcks / Probes;
-                return l < 0 ? 0 : (l > 1 ? 1 : l);
+                if (l < 0) l = 0;          // ACK 晚到可能让分子超过分母，夹到 0，绝不出现 -x%
+                if (l > 1) l = 1;
+                return l;
             }
         }
     }
@@ -1891,8 +1893,9 @@ namespace Vela
                         // 中转期间仍定期试一次直连，打通了就自动升级
                         if (!peer.Direct && peer.Ep != null && _srv != null && (t % 8) == 0)
                         {
+                            // 直连试探只用于“能否打洞”，不计入丢包分母：
+                            // 在中转场景下它注定失败，算进去会平白贡献 10%+ 的假丢包。
                             SendPacketTo(K.TProbe, _myMac, peer.Mac, H.Rand(8), peer.Ep);
-                            peer.Probes++;
                         }
                         // 丢得厉害就走中转（用探测口径，不用数据帧）
                         if (peer.Loss > 0.2 && peer.Direct) peer.RelayUntil = DateTime.UtcNow.AddSeconds(30);
