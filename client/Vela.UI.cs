@@ -1449,6 +1449,7 @@ namespace Vela
 
         // 页面主卡片（用于自适应重排）
         Card _cNic, _cAdmin, _cDrv, _cGuide, _cFaq;
+        Control _tutPanel;
         Card _cConnLeft, _cConnSteps, _cConnMembers;
         LvScrollHook _lvHook;
         Card _cXferLeft, _cXferRight;
@@ -2047,7 +2048,14 @@ namespace Vela
             _cNic.Bounds = new Rectangle(10, 88, cw, 112);
             _cAdmin.Bounds = new Rectangle(10 + cw + gap, 88, cw, 112);
             _cDrv.Bounds = new Rectangle(10 + 2 * (cw + gap), 88, cw, 112);
-            if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(240, w - 20), 140);
+            if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(240, w - 296), 140);
+            // 首屏右侧「两种说明」入口：延迟到布局时再创建，保证它在 z 序最上层，不被卡片盖住
+            if (_tutPanel == null && _cGuide != null && _cGuide.Parent != null)
+            {
+                try { _tutPanel = new TutPanel(); _cGuide.Parent.Controls.Add(_tutPanel); }
+                catch { _tutPanel = null; }
+            }
+            if (_tutPanel != null) _tutPanel.Bounds = new Rectangle(Math.Max(10, w - 276), 208, 266, 140);
             if (_cFaq != null) _cFaq.Bounds = new Rectangle(10, 356, Math.Max(240, w - 20), Math.Max(90, h - 364));
             if (_btnRescan != null) _btnRescan.Bounds = new Rectangle(Math.Max(20, w - 112), 4, 100, 36);
         }
@@ -2613,9 +2621,9 @@ namespace Vela
 
             public TutPanel()
             {
-                DoubleBuffered = true; BackColor = Color.Transparent;
                 SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer
                        | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
+                DoubleBuffered = true; BackColor = Color.Transparent;
                 _t.Interval = 90;
                 _t.Tick += delegate { try { _ph += 1f; Invalidate(); } catch { } };
             }
@@ -2645,10 +2653,10 @@ namespace Vela
                 using (var p = Round(card, 10)) using (var b = new Pen(T.Line)) g.DrawPath(b, p);
                 using (var f = new Font("Microsoft YaHei", 9.6f, FontStyle.Bold))
                 using (var b = new SolidBrush(T.Text))
-                    g.DrawString("不会配置服务端？两种说明", f, b, 12, 8);
+                    g.DrawString("不会配服务端？", f, b, 12, 8);
                 using (var f = new Font("Microsoft YaHei", 8.2f))
                 using (var b = new SolidBrush(T.Sub))
-                    g.DrawString("点下面任意一个，按你的习惯来", f, b, 12, 31);
+                    g.DrawString("两种说明，点哪个都行", f, b, 12, 31);
                 _rA = new Rectangle(12, 54, 112, Height - 66);
                 _rB = new Rectangle(132, 54, Width - 144, Height - 66);
                 if (_hot == 0) using (var p = Round(_rA, 8)) using (var b = new SolidBrush(Color.FromArgb(28, T.Accent))) g.FillPath(b, p);
@@ -2678,7 +2686,7 @@ namespace Vela
                     g.DrawString("星图动画", f, b, r.X + (r.Width - g.MeasureString("星图动画", f).Width) / 2, cy + 22);
                 using (var f = new Font("Microsoft YaHei", 7.4f))
                 using (var b = new SolidBrush(T.Sub))
-                    g.DrawString("一步步演示", f, b, r.X + (r.Width - g.MeasureString("一步步演示", f).Width) / 2, cy + 40);
+                    g.DrawString("分步演示", f, b, r.X + (r.Width - g.MeasureString("一步步演示", f).Width) / 2, cy + 40);
             }
 
             void DrawCode(Graphics g, Rectangle r)
@@ -2705,7 +2713,7 @@ namespace Vela
                     using (var b = new SolidBrush(T.Text))
                         g.DrawString("乱码字符", bold, b, r.X + 4, r.Y + 6 + lines * lh);
                     using (var b = new SolidBrush(T.Sub))
-                        g.DrawString("详细步骤 · 小白最全", sub, b, r.X + 4, r.Y + 20 + lines * lh);
+                        g.DrawString("详细 · 最全", sub, b, r.X + 4, r.Y + 20 + lines * lh);
                 }
             }
 
@@ -2734,12 +2742,7 @@ namespace Vela
                 Bounds = new Rectangle(8, 2, 640, 34)
             });
 
-            try
-            {
-                var tut = new TutPanel { Bounds = new Rectangle(620, 154, 268, 150) };
-                host.Controls.Add(tut);
-            }
-            catch { }
+
             host.Controls.Add(new Label
             {
                 Text = "一条加密的虚拟网线，把异地设备接成同一个内网 —— 联机、共享文件、远程访问都行。",
