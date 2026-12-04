@@ -247,6 +247,12 @@
   }
 
   /* ---------- 星座 ---------- */
+  function hslRgb(h,sa,li){ sa/=100; li/=100;
+    var k=function(n){ return (n+h/30)%12; }, a=sa*Math.min(li,1-li);
+    var f=function(n){ return li-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1))); };
+    return [f(0),f(8),f(4)].map(function(v){ return Math.round(v*255); }).join(','); }
+  function hslOf(h,sa,li){ return {col:'hsl('+h+','+sa+'%,'+li+'%)', rgb:hslRgb(h,sa,li)}; }
+
   function drawFamily(i,alpha,force,inter){
     var s=STEPS[i], lit=S.subs[i], n=s.acts.length, nlit=0;
     for(var q=0;q<n;q++) if(lit[q]) nlit++;
@@ -272,9 +278,9 @@
     }
     for(var k=0;k<n;k++){
       var p=get(k), isL=force||lit[k], isN=!isL&&k===nextSub(i);
+      var cS=hslOf((isL?152:isN?36:208)+(k*17+3)%26, isL?58:(isN?84:52), isL?74:(isN?68:70));
       star(p.x,p.y, isL?6.4:5.2, {pulse:isN&&inter, glow:isL?1.0:(isN?.7:.28),
-        col:isL?'#BFE9DA':(isN?'#FFDFA8':'#A9BBD6'),
-        rgb:isL?'91,214,162':(isN?'240,179,91':'140,165,200'), seed:k*1.9, ring:isL});
+        col:cS.col, rgb:cS.rgb, seed:k*1.9, ring:isL});
     }
   }
 
@@ -381,8 +387,9 @@
 
     for(var i2=0;i2<NS;i2++){
       var p=mainPos(i2), isNext=(S.step===i2&&!stepDone(i2)), isD=stepDone(i2);
+      var cM=hslOf((isD?150:isNext?36:210)+(i2*11+7)%26, isD?60:(isNext?82:54), isD?74:(isNext?66:72));
       star(p.x,p.y, isNext?15:12.5, {pulse:isNext, ring:isD, glow:isD?1.15:(isNext?1:.55),
-        col:isD?'#B8F2DA':'#C3D6F5', rgb:isD?'91,214,162':(isNext?'240,179,91':'150,190,255'), seed:i2*.9});
+        col:cM.col, rgb:cM.rgb, seed:i2*.9});
     }
 
     // 团子
@@ -577,14 +584,33 @@ document.addEventListener('keydown',function(e){
 // ===== 外部补丁（通过 window.__V 访问内部状态）=====
 (function(){
   function V(){ return window.__V; }
-  // 终章兜底：六族都完成后必定触发
-  setInterval(function(){
+
+  var st=document.createElement('style');
+  st.textContent=
+    '.cmdbox{position:fixed;right:22px;bottom:22px;z-index:2147483646;width:min(430px,41vw);'+
+    'background:rgba(12,16,24,.93);border:1px solid rgba(120,160,220,.28);border-radius:12px;'+
+    'padding:12px 14px 10px;color:#CFDCEE;font:12px/1.6 Consolas,"Microsoft YaHei",monospace;'+
+    'box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(8px);display:none}'+
+    '.cmdhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}'+
+    '.cmdhd b{color:#9FC4F0;font-size:12px}'+
+    '.cmdall{cursor:pointer;color:#7FD1A6;font-size:12px}'+
+    '.cmdrow{padding:3px 7px;margin:2px 0;border-radius:6px;cursor:pointer;white-space:pre-wrap;'+
+    'word-break:break-all;color:#B8CBE4;border-left:2px solid transparent;transition:background .12s}'+
+    '.cmdrow:hover{background:rgba(120,170,240,.12);color:#E6F0FF}'+
+    '.cmdrow.hot{color:#FFD79A;background:rgba(240,179,91,.13);border-left-color:#F0B35B;'+
+    'animation:cmdb 1s ease-in-out infinite}'+
+    '.cmdrow.hot:hover{background:rgba(240,179,91,.24)}'+
+    '@keyframes cmdb{0%,100%{transform:translateX(0);box-shadow:0 0 0 rgba(240,179,91,0)}'+
+    '50%{transform:translateX(4px);box-shadow:0 0 12px rgba(240,179,91,.35)}}';
+  document.head.appendChild(st);
+
+  function tickCheck(){
     var v=V(); if(!v) return;
     try{ if(!v.S.allDone && v.S.step>=v.NS) v.finishAll(); }catch(e){}
     if(v.S.allDone && v.S.hop<1) v.S.hop=Math.min(1,v.S.hop+0.014);
-  },240);
+  }
+  setInterval(tickCheck,240);
 
-  // 上一步：独立悬浮按钮
   var b=document.createElement('button');
   b.textContent='← 上一步';
   b.style.cssText='position:fixed;left:26px;bottom:28px;z-index:2147483647;padding:10px 18px;border-radius:10px;'+
@@ -597,7 +623,6 @@ document.addEventListener('keydown',function(e){
   };
   setInterval(function(){ var v=V(); if(!v) return; b.style.display=(v.S.mode==='sky')?'none':'block'; },200);
 
-  // 每步可复制命令
   var CMDS=[
     ['# 记下这几串值（示例）','公网 IP：203.0.113.10','端口：9528（UDP）','组名：mygroup','密码：MyPass123'],
     ['# 云控制台：安全组/防火墙 → 入站规则 → 允许 UDP 9528','# 机器内若还有防火墙：','sudo ufw allow 9528/udp','sudo firewall-cmd --add-port=9528/udp --permanent && sudo firewall-cmd --reload'],
@@ -606,28 +631,46 @@ document.addEventListener('keydown',function(e){
     ['cd /opt/vela','sudo python3 manage-groups.py add "friendgroup:Pass123"','sudo python3 manage-groups.py list'],
     ['# 客户端「连接」页填：','服务器：203.0.113.10:9528','组名：mygroup  密码：MyPass123','虚拟 IP：10.99.7.2']
   ];
-  var box=document.createElement('div');
-  box.style.cssText='position:fixed;right:22px;bottom:22px;z-index:2147483646;width:min(420px,40vw);'+
-    'background:rgba(12,16,24,.92);border:1px solid rgba(120,160,220,.28);border-radius:12px;'+
-    'padding:12px 14px 10px;color:#CFDCEE;font:12px/1.7 Consolas,"Microsoft YaHei",monospace;'+
-    'box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(8px);display:none';
-  document.body.appendChild(box);
-  var cur=-1;
+
+  var box=document.createElement('div'); box.className='cmdbox'; document.body.appendChild(box);
+  var cur=-1, curHot=-1;
+
+  function copy(txt,el){
+    try{ navigator.clipboard.writeText(txt); }catch(e){
+      var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+      ta.select(); try{document.execCommand('copy');}catch(_){} document.body.removeChild(ta);
+    }
+    if(el){ var old=el.textContent; el.textContent='已复制 ✓'; setTimeout(function(){ el.textContent=old; },900); }
+  }
+
   function render(){
     var v=V(); if(!v) return;
-    var i=(v.S.mode==='sky')?Math.min(v.S.step,CMDS.length-1):Math.max(0,v.S.si);
-    if(i===cur && box.style.display!=='none') return;
-    cur=i; box.style.display='block';
-    box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'+
-      '<b style="color:#9FC4F0;font-size:12px">第 '+(i+1)+' 步 · 可复制命令</b>'+
-      '<span id="cp8" style="cursor:pointer;color:#7FD1A6;font-size:12px">复制全部</span></div>'+
-      '<pre style="margin:0;white-space:pre-wrap;word-break:break-all;color:#B8CBE4">'+CMDS[i].join('\n')+'</pre>';
-    box.querySelector('#cp8').onclick=function(){
-      try{ navigator.clipboard.writeText(CMDS[i].join('\n')); this.textContent='已复制 ✓';
-           var el=this; setTimeout(function(){ el.textContent='复制全部'; },1200); }catch(e){}
-    };
+    var S=v.S, i=(S.mode==='sky')?Math.min(S.step,CMDS.length-1):Math.max(0,S.si);
+    var lines=CMDS[i], hot=-1;
+    if(S.mode!=='sky' && S.mode!=='star'){
+      var acts=S.subs[i].length, cmdLines=lines.length-1;   // 末行通常是参数说明
+      var k=Math.max(0,Math.min(S.k,acts-1));
+      hot=Math.min(cmdLines-1, Math.round(k*cmdLines/Math.max(1,acts-1)));
+      if(hot<0) hot=0;
+    }
+    if(i===cur && hot===curHot && box.style.display!=='none') return;
+    cur=i; curHot=hot; box.style.display='block';
+    var html='<div class="cmdhd"><b>第 '+(i+1)+' 步 · 命令（点任意一行即复制）</b>'+
+             '<span class="cmdall">复制全部</span></div>';
+    for(var L=0;L<lines.length;L++){
+      html+='<div class="cmdrow'+(L===hot?' hot':'')+'" data-i="'+L+'">'+lines[L].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>';
+    }
+    box.innerHTML=html;
+    var all=box.querySelector('.cmdall');
+    all.onclick=function(){ copy(lines.join('\n'), all); };
+    var rows=box.querySelectorAll('.cmdrow');
+    for(var r=0;r<rows.length;r++){
+      (function(row){
+        row.onclick=function(){ copy(lines[+row.getAttribute('data-i')], row); };
+      })(rows[r]);
+    }
   }
-  setInterval(render,300);
+  setInterval(render,280);
 })();
 </script>
 </body>
