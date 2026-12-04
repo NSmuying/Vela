@@ -1674,6 +1674,11 @@ namespace Vela
         void RebuildUi()
         {
             SetRedraw(false);
+            // 主题切换会重建全部控件：先把窗口几何与连接态记下来，重建后原样恢复
+            bool wasMax = (WindowState == FormWindowState.Maximized);
+            Size oldSize = Size;
+            Point oldLoc = Location;
+            string oldState = _link != null ? _link.State : "未连接";
             string vServer = _tbServer != null ? _tbServer.Text : "";
             string vGroup = _tbGroup != null ? _tbGroup.Text : "";
             string vPass = _tbPass != null ? _tbPass.Text : "";
@@ -1710,6 +1715,12 @@ namespace Vela
             Invalidate(true);
             RefreshPeers();
             Rescan();
+            // 恢复窗口尺寸/位置：控件清空重排时 ClientSize 会被系统重算，不还原就会“窗口自己变小”
+            if (wasMax) { Size = oldSize; WindowState = FormWindowState.Maximized; }
+            else { Size = oldSize; Location = oldLoc; }
+            // 恢复连接态显示：重建后控件是新的，不重新播一次就会显示成“未连接”
+            try { SetState(oldState); } catch (Exception) { }
+            LayoutAll();
             SetRedraw(true);
         }
 
