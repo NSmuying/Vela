@@ -49,7 +49,7 @@
   /* 每个大步骤：标题 + 一串「动作」（点亮一颗子星 = 完成一个动作） */
   var STEPS=[
     {t:'记下服务器的两串值',
-     acts:['打开云厂商控制台','找到这台服务器的公网 IP','把 IP 抄到便签','找到端口 '+PORT,'确认这个端口没被占用','记住它们是 UDP'],
+     acts:['打开云厂商控制台','找到这台服务器的公网 IP','把 IP 抄到便签','在云控制台「防火墙 / 安全组」里看端口：默认 '+PORT+'（UDP）','在同页确认没有别的规则占用 '+PORT,'记住它们是 UDP'],
      pts:[[-150,-70],[-60,-118],[40,-96],[128,-40],[96,52],[-14,86],[-120,40]],
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[1,5],[2,4]]},
 
@@ -64,7 +64,7 @@
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[2,6],[3,5]]},
 
     {t:'安装并确认服务已经跑起来',
-     acts:['进入解压出来的目录','执行部署脚本','终端里出现 listening','确认已设为开机自启','检查端口处于监听状态','从本机试连一次'],
+     acts:['进入解压出来的目录','执行部署脚本','看终端输出：出现 Vela server listening on 0.0.0.0:'+PORT,'确认已设为开机自启','执行 ss -lunp | grep '+PORT+'，看到 *:'+PORT+' 就是通的','从本机试连一次'],
      pts:[[-150,-70],[-60,-118],[40,-96],[128,-40],[96,52],[-14,86],[-120,40]],
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[1,5],[2,4]]},
 
@@ -74,13 +74,13 @@
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[1,5],[2,6]]},
 
     {t:'打开客户端，把它连上',
-     acts:['启动 Vela 客户端','填服务器地址','填组名','填密码','填自己的虚拟 IP','点「连接」','状态出现「已连接」'],
+     acts:['启动 Vela 客户端','填服务器地址','填组名','填密码','填自己的虚拟 IP','点「连接」','看客户端左下角状态条变成「已连接」'],
      pts:[[-170,-46],[-96,-108],[-2,-134],[90,-100],[166,-34],[110,58],[2,100],[-108,58]],
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[2,6],[1,5]]}
   ];
   var NS=5, NT=6;
 
-  var S={step:0, subs:STEPS.map(function(s){return s.acts.map(function(){return false;});}),
+  var S={step:0, hop:0, subs:STEPS.map(function(s){return s.acts.map(function(){return false;});}),
          mode:'sky', si:-1, k:0, flash:0,
          focus:-1, zoom:0, lastFocus:null, mochiIn:0, collide:0, allDone:false, t:0};
   function stepDone(i){ return S.subs[i].every(Boolean); }
@@ -105,8 +105,8 @@
   }
   addEventListener('resize',fit); fit();
 
-  function center(){ return {x:W/2,y:H*0.355}; }
-  function R(){ return Math.min(W*0.37,H*0.27); }
+  function center(){ return {x:W/2,y:H*0.47}; }
+  function R(){ return Math.min(W*0.37,H*0.26); }
   function mainPos(i){
     var c=center(), r=R(), a=-Math.PI/2 + (i-(NS-1)/2)*(Math.PI*2/(NS*1.62));
     return {x:c.x+Math.cos(a)*r, y:c.y+Math.sin(a)*r};
@@ -342,8 +342,11 @@
     }
     if(S.allDone){
       var bob2=Math.sin(S.t*2)*3, gap=44*(1-ease(S.collide));
-      drawMochi(mp.l.x+gap,mp.l.y+bob2,32,'pink',.05*Math.sin(S.t*3));
-      drawMochi(mp.r.x-gap,mp.r.y+bob2,32,'blue',-.05*Math.sin(S.t*3));
+      var h=ease(Math.min(1,S.hop));
+      var drop=(1-h)*H*0.62 - Math.abs(Math.sin(h*Math.PI*3.2))*46*(1-h);
+      var spread=(1-h)*W*0.30;
+      drawMochi(mp.l.x-spread+gap,mp.l.y+drop+bob2,32,'pink',.10*Math.sin(h*9));
+      drawMochi(mp.r.x+spread-gap,mp.r.y+drop+bob2,32,'blue',-.10*Math.sin(h*9));
       if(S.collide>0){
         if(Math.random()<.5) spawnArc({x:mp.l.x+gap+32,y:mp.l.y+bob2-4},{x:mp.r.x-gap-32,y:mp.r.y+bob2-4});
         arcs.forEach(function(a){ a.life-=.05;
@@ -375,11 +378,19 @@ var typing=false;
 
 function typeLine(text,cls,cb){
   var d=document.createElement('div'); if(cls) d.className=cls; lines.appendChild(d);
-  var i=0; typing=true;
+  var G='░▒▓#$%&*+=<>/\\|';
+  var n=0; typing=true;
   (function step(){
-    if(i<=text.length){ d.textContent=text.slice(0,i); d.className=(cls||'')+' cur';
-      if(i>0&&i%2===0) tick(); i++; setTimeout(step,13); }
-    else { d.className=cls||''; typing=false; lines.scrollTop=lines.scrollHeight; cb&&cb(); }
+    if(n>=text.length){ d.textContent=text; d.className=cls||''; typing=false;
+      lines.scrollTop=lines.scrollHeight; cb&&cb(); return; }
+    var tail=Math.min(text.length,n+4), out='';
+    for(var q=0;q<text.length;q++){
+      if(q<n) out+=text[q];
+      else if(q<tail) out+=G[Math.floor(Math.random()*G.length)];
+    }
+    d.textContent=out; d.className=(cls||'')+' cur';
+    n++; if(n%2===0) tick();
+    setTimeout(step,15);
   })();
 }
 function showTerm(on){ if(on){term.classList.add('on');esc.classList.add('on');} else {term.classList.remove('on');esc.classList.remove('on');} }
@@ -449,9 +460,10 @@ function backToSky(adv){
 
 function finishAll(){
   showTerm(false); S.mode='sky'; S.focus=-1; S.si=-1;
-  S.allDone=true; S.mochiIn=1; S.collide=.001;
+  S.allDone=true; S.mochiIn=1; S.collide=0; S.hop=0.001;
   fanfare(); S.flash=1;
-  var iv=setInterval(function(){ S.collide=Math.min(1,S.collide+.02); if(S.collide>=1) clearInterval(iv); },16);
+  var iv=setInterval(function(){ S.hop=Math.min(1,S.hop+.012);
+    if(S.hop>=1){ S.collide=Math.min(1,S.collide+.02); if(S.collide>=1) clearInterval(iv); } },16);
   setTimeout(function(){ arcs=[]; },5000);
 }
 
