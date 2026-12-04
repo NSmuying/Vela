@@ -352,13 +352,17 @@
 
     var ringOn=S.allDone, segs=ringOn?NS:NS-1;
     for(var li=0;li<segs;li++){
-      var lb=(li+1)%NS, on=ringOn||(stepDone(li)&&stepDone(lb));
-      if(!on) continue;
+      var lb=(li+1)%NS, dA=stepDone(li), dB=stepDone(lb);
+      var solid=ringOn||(dA&&dB);
+      var guide=!solid && ((dA&&lb===S.step)||(dB&&li===S.step));
+      if(!solid && !guide) continue;
       var a1=mainPos(li), b1=mainPos(lb);
       g.save();
-      g.setLineDash([]);
-      g.strokeStyle='rgba(150,210,245,'+((ringOn?0.30:0.24)+0.10*Math.sin(S.t*2+li))+')';
-      g.lineWidth=ringOn?1.8:1.5;
+      if(guide){ g.setLineDash([6,8]); g.lineDashOffset=-S.t*18;
+                 g.strokeStyle='rgba(240,179,91,'+(0.30+0.18*Math.sin(S.t*2.6))+')'; g.lineWidth=1.6; }
+      else { g.setLineDash([]);
+             g.strokeStyle='rgba(150,210,245,'+((ringOn?0.30:0.22)+0.10*Math.sin(S.t*2+li))+')';
+             g.lineWidth=ringOn?1.8:1.5; }
       g.beginPath(); g.moveTo(a1.x,a1.y); g.lineTo(b1.x,b1.y); g.stroke(); g.restore();
     }
     if(S.allDone) for(var q2=0;q2<NT;q2++) drawFamily(q2,1,true,false);
@@ -605,6 +609,56 @@ setInterval(function(){ btnBack.style.display=(S.mode==='sky')?'none':''; },150)
     if(S.si>0) openMain(S.si-1); else closeStep();
   });
   setInterval(function(){ b.style.display=(S.mode==='sky')?'none':'block'; },180);
+})();
+
+// ===== v8：终章兜底 + 上一步 + 每步可复制命令 =====
+(function(){
+  function tickCheck(){
+    try{ if(!S.allDone && S.step>=NS && typeof finishAll==='function') finishAll(); }catch(e){}
+    if(S.allDone && S.hop<1) S.hop=Math.min(1,S.hop+0.014);
+  }
+  setInterval(tickCheck,240);
+
+  var b=document.createElement('button');
+  b.textContent='← 上一步';
+  b.style.cssText='position:fixed;left:26px;bottom:28px;z-index:2147483647;padding:10px 18px;'+
+    'border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(20,26,38,.92);'+
+    'color:#E6EEFB;font:600 13px/1 "Microsoft YaHei",sans-serif;cursor:pointer;display:none';
+  document.body.appendChild(b);
+  b.onclick=function(ev){ ev.preventDefault(); ev.stopPropagation();
+    try{ if(S.si>0) openMain(S.si-1); else closeStep(); }catch(e){}
+  };
+  setInterval(function(){ b.style.display=(S.mode==='sky')?'none':'block'; },200);
+
+  var CMDS=[
+    ['# 记下这两串值（示例）','服务器公网 IP：203.0.113.10','端口：9528 UDP','组名：mygroup','密码：MyPass123'],
+    ['# 云控制台：安全组/防火墙 → 入站规则 → 允许 UDP 9528','# 若机器内还有防火墙：','sudo ufw allow 9528/udp    # Ubuntu','sudo firewall-cmd --add-port=9528/udp --permanent && sudo firewall-cmd --reload  # CentOS'],
+    ['cd ~','curl -fLO https://github.com/NSmuying/Vela/releases/latest/download/Vela-server.zip','ls -lh Vela-server.zip'],
+    ['unzip -o Vela-server.zip -d vela-server && cd vela-server','sudo bash deploy.sh --port 9528 --group "mygroup:MyPass123"','systemctl status vela --no-pager | head -5'],
+    ['cd /opt/vela','sudo python3 manage-groups.py add "friendgroup:Pass123"','sudo python3 manage-groups.py list'],
+    ['# 客户端：连接页填','服务器：203.0.113.10:9528','组名：mygroup    密码：MyPass123','虚拟 IP：10.99.7.2']
+  ];
+  var box=document.createElement('div');
+  box.style.cssText='position:fixed;right:22px;bottom:22px;z-index:2147483646;width:min(420px,40vw);'+
+    'background:rgba(12,16,24,.92);border:1px solid rgba(120,160,220,.28);border-radius:12px;'+
+    'padding:12px 14px 10px;color:#CFDCEE;font:12px/1.7 Consolas,"Microsoft YaHei",monospace;'+
+    'box-shadow:0 10px 30px rgba(0,0,0,.45);backdrop-filter:blur(8px);display:none';
+  document.body.appendChild(box);
+  var cur=-1;
+  function render(){
+    var i=Math.min(S.step,CMDS.length-1);
+    if(S.mode==='sky' && i===cur) return;
+    if(S.mode!=='sky' && S.si>=0) i=S.si;
+    if(i===cur && box.style.display!=='none') return;
+    cur=i; box.style.display='block';
+    box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'+
+      '<b style="color:#9FC4F0;font-size:12px">第 '+(i+1)+' 步 · 可复制命令</b>'+
+      '<span id="cp8" style="cursor:pointer;color:#7FD1A6;font-size:12px">复制全部</span></div>'+
+      '<pre style="margin:0;white-space:pre-wrap;word-break:break-all;color:#B8CBE4">'+CMDS[i].join('\n')+'</pre>';
+    var c=box.querySelector('#cp8');
+    c.onclick=function(){ try{ navigator.clipboard.writeText(CMDS[i].join('\n')); c.textContent='已复制 ✓'; setTimeout(function(){c.textContent='复制全部';},1200);}catch(e){} };
+  }
+  setInterval(render,300);
 })();
 </script>
 </body>
