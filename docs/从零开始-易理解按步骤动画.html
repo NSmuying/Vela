@@ -725,6 +725,19 @@ document.addEventListener('keydown',function(e){
     ]},
     {t:'第 6 步 · 客户端连接', w:'在哪做：不需要终端。打开你自己电脑上的 Vela 客户端，左侧点「连接」，把下面的参数填进去再点连接。', tag:'客户端窗口', items:[
       ['（这一步没有命令）','在客户端「连接」页填写：服务器 IP:端口、组名、密码、虚拟 IP（每人不同，建议 .2/.3/.4）。']
+    ]},
+    {t:'第 6 步 · 启动 / 重启 / 停止 / 卸载', w:'在哪做：全部在「SSH 终端」（Linux）或「PowerShell（管理员）」（Windows）里敲，不是在客户端里。', tag:'SSH 终端', items:[
+      ['sudo systemctl start vela','启动服务端。装完通常已自动启动，重启机器后一般也会自动起。'],
+      ['sudo systemctl restart vela','改完配置（比如加减组）后重启，新配置才生效。'],
+      ['sudo systemctl stop vela','临时停掉服务端 —— 组内所有人会立刻断线。'],
+      ['sudo systemctl status vela','看现在跑没跑：出现 active (running) 就是正常。'],
+      ['sudo journalctl -u vela -n 100 --no-pager','看最近 100 行日志，排错第一步。'],
+      ['sudo systemctl disable --now vela','卸载第 1 步：停止并取消开机自启。'],
+      ['sudo rm -rf /opt/vela /etc/systemd/system/vela.service','卸载第 2 步：删掉程序与 service 文件。'],
+      ['Restart-Service VelaServer','Windows：重启服务端（计划任务里跑的那个）。'],
+      ['Stop-Service VelaServer','Windows：停止服务端。'],
+      ['Unregister-ScheduledTask -TaskName VelaServer -Confirm:$false','Windows：卸载时删除计划任务。'],
+      ['Remove-Item C:\\Vela -Recurse -Force','Windows：卸载时删除安装目录（C:\\Vela）。']
     ]}
   ];
 
@@ -885,6 +898,50 @@ document.addEventListener('keydown',function(e){
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
+})();
+</script>
+
+<style>
+#vintro{position:fixed;inset:0;z-index:2147483600;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,9,16,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  opacity:1;transition:opacity .35s ease;}
+#vintro.off{opacity:0;pointer-events:none;}
+#vintro .card{width:min(880px,88vw);padding:44px 52px 38px;border-radius:22px;
+  background:linear-gradient(180deg,rgba(24,30,44,.96),rgba(16,21,32,.98));
+  border:1px solid rgba(140,175,255,.22);box-shadow:0 30px 90px rgba(0,0,0,.6);
+  color:#eaf1ff;font-family:"Microsoft YaHei",system-ui,sans-serif;}
+#vintro h2{margin:0 0 8px;font-size:30px;letter-spacing:.5px;
+  background:linear-gradient(90deg,#9fc4ff,#e5b8ff 55%,#8ff0d6);-webkit-background-clip:text;background-clip:text;color:transparent;}
+#vintro .sub{margin:0 0 26px;font-size:15px;color:#8fa0bb;}
+#vintro ul{margin:0 0 30px;padding:0;list-style:none;}
+#vintro li{position:relative;padding-left:30px;margin:14px 0;font-size:17px;line-height:1.75;color:#cfdcf2;}
+#vintro li:before{content:"";position:absolute;left:6px;top:11px;width:9px;height:9px;border-radius:50%;
+  background:#7fb2ff;box-shadow:0 0 12px #7fb2ff;}
+#vintro li b{color:#fff;font-weight:600;}
+#vintro .go{display:inline-block;padding:15px 44px;border-radius:14px;font-size:19px;cursor:pointer;
+  background:linear-gradient(135deg,#7fb2ff,#b08cff);color:#0b1220;font-weight:700;border:0;
+  box-shadow:0 10px 30px rgba(127,178,255,.35);}
+#vintro .tip{margin-top:16px;font-size:13.5px;color:#76869f;}
+</style>
+<div id="vintro"><div class="card">
+  <h2>点亮星图，就能把服务端搭好</h2>
+  <p class="sub">这是一张可以点的星图，不是视频，也不是幻灯片。</p>
+  <ul>
+    <li><b>点一颗主星</b>，镜头会贴近它，出现一串要做的事；做完一件，点亮一颗子星。</li>
+    <li><b>右侧「指令包」</b>里有每一步要敲的命令，写清了「在哪敲」，<b>点任意一行就直接复制</b>。</li>
+    <li><b>跟着琥珀色虚线和粉色团子走</b>：它们在指向你下一步该点的那颗星。</li>
+    <li><b>一整族星全亮</b>这幅星座就完成；五族做完团子出现，带你走最后一步。</li>
+  </ul>
+  <button class="go" id="vgo">知道了，开始</button>
+  <div class="tip">随时按 Esc 关掉这个说明；点错了也不会丢进度。</div>
+</div></div>
+<script>
+(function(){
+  var o=document.getElementById('vintro'); if(!o) return;
+  function close(){ o.classList.add('off'); setTimeout(function(){ o.style.display='none'; },380); }
+  document.getElementById('vgo').onclick=close;
+  o.addEventListener('click',function(e){ if(e.target===o) close(); });
+  addEventListener('keydown',function(e){ if(e.key==='Escape') close(); });
 })();
 </script>
 </body>
