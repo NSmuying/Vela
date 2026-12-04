@@ -7,7 +7,7 @@ namespace Vela
     {
         public const string Name = "Vela";
         public const string CnName = "维拉";
-        public const string Version = "1.7.0";
+        public const string Version = "1.7.1";
 
         /// <summary>构建时注入的默认更新镜像（仓库里恒为空，由 CI 变量 VELA_MIRROR 写入）。</summary>
         public static string DefaultMirror = BuildInfo.Mirror;

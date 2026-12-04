@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -289,8 +289,8 @@ namespace Vela
             Font fQ = T.FB(9.4f);
             Font fS = T.F(8.4f);
 
-            TocCard = new Card { Bounds = new Rectangle(10, 6, 186, h - 12), Title = "目录", Hint = "点击跳到对应章节" };
-            BodyCard = new Card { Bounds = new Rectangle(206, 6, w - 216, h - 12), Title = "使用帮助", Hint = "离线文档，可按关键字搜索" };
+            TocCard = new Card { Bounds = new Rectangle(10, 64, 186, Math.Max(240, h - 72)), Title = "目录", Hint = "点击跳到对应章节" };
+            BodyCard = new Card { Bounds = new Rectangle(206, 64, Math.Max(320, w - 216), Math.Max(240, h - 72)), Title = "使用帮助", Hint = "离线文档，可按关键字搜索" };
 
             Search = new TextBox
             {
@@ -338,10 +338,23 @@ namespace Vela
                 Padding = new Padding(0, 0, 6, 0)
             };
 
-            Flow.ClientSizeChanged += delegate { Reflow(); };
+            Flow.ClientSizeChanged += delegate
+            {
+                Reflow();
+                MiniScrollHost.HideNativeBars(Flow);
+                if (_flowRail != null) _flowRail.RefreshFromHost();
+            };
+            Flow.HandleCreated += delegate
+            {
+                MiniScrollHost.HideNativeBars(Flow);
+                if (_flowRail != null) _flowRail.RefreshFromHost();
+            };
             BodyCard.Controls.Add(_searchCard);
             BodyCard.Controls.Add(_tip);
             BodyCard.Controls.Add(Flow);
+            _flowRail = new MiniScrollHost(Flow, true);
+            BodyCard.Controls.Add(_flowRail);
+            _flowRail.BringToFront();
             BodyCard.Controls.Add(TocCard);
 
             Build(fH, fP, fQ, fS);
@@ -552,9 +565,11 @@ namespace Vela
         public void Layout(int w, int h)
         {
             if (w <= 0 || h <= 0) return;
-            TocCard.Bounds = new Rectangle(10, 6, 186, h - 12);
-            BodyCard.Bounds = new Rectangle(206, 6, Math.Max(320, w - 216), h - 12);
-            Flow.Bounds = new Rectangle(16, 58, Math.Max(200, BodyCard.Width - 32), Math.Max(80, BodyCard.Height - 70));
+            TocCard.Bounds = new Rectangle(10, 6, 186, Math.Max(240, h - 12));
+            BodyCard.Bounds = new Rectangle(206, 6, Math.Max(320, w - 216), Math.Max(240, h - 12));
+            Flow.Bounds = new Rectangle(16, 58, Math.Max(200, BodyCard.Width - 48), Math.Max(80, BodyCard.Height - 70));
+            if (_flowRail != null)
+                _flowRail.Bounds = new Rectangle(Math.Max(120, BodyCard.Width - 26), 58, 12, Math.Max(60, BodyCard.Height - 70));
             _searchCard.Bounds = new Rectangle(Math.Max(120, BodyCard.Width - 268), 12, 252, 32);
             Search.Bounds = new Rectangle(12, 6, 224, 20);
             _tip.Bounds = new Rectangle(16, 20, Math.Max(60, BodyCard.Width - 300), 20);
@@ -572,6 +587,9 @@ namespace Vela
                 var b = _blocks[i] as IHelpBlock;
                 if (b != null) b.SetWidth(inner);
             }
+            Flow.PerformLayout();
+            MiniScrollHost.HideNativeBars(Flow);
+            if (_flowRail != null) _flowRail.RefreshFromHost();
         }
 
         void Apply(string q)
@@ -586,6 +604,10 @@ namespace Vela
             }
             _tip.Text = q.Length == 0 ? "" : ("匹配 " + shown + " 段");
             Flow.PerformLayout();
+            MiniScrollHost.HideNativeBars(Flow);
+            if (_flowRail != null) _flowRail.RefreshFromHost();
         }
+
+        MiniScrollHost _flowRail;
     }
 }

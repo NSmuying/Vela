@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Net.NetworkInformation;
@@ -68,6 +68,9 @@ namespace Vela
                     e.Graphics.DrawString(e.SubItem.Text, f, b, e.Bounds.X + 8, e.Bounds.Y + 5);
             };
             Body.Controls.Add(_lv);
+            _lvScroll = new MiniListScroll(_lv, true) { Bounds = new Rectangle(18 + 564 - 12, 78, 12, 250) };
+            Body.Controls.Add(_lvScroll);
+            _lvScroll.BringToFront();
 
             _btnRefresh = new Btn { Text = "重新扫描", Kind = Btn.Style.Soft, Bounds = new Rectangle(18, 344, 84, 32), Font = T.F(8.8f) };
             _btnRefresh.Click += delegate { Reload(current); };
@@ -90,6 +93,8 @@ namespace Vela
             Reload(current);
         }
 
+        MiniListScroll _lvScroll;
+
         void Reload(string current)
         {
             _items = Tap.List();
@@ -111,6 +116,7 @@ namespace Vela
             if (sel >= 0) { _lv.Items[sel].Selected = true; _lv.Items[sel].Focused = true; }
             if (_items.Count == 0)
                 _hint.Text = "没有找到任何 TAP 虚拟网卡。请先安装虚拟网卡驱动（客户端目录下 tools\\安装虚拟网卡.bat）。";
+            if (_lvScroll != null) _lvScroll.RefreshFromList();
         }
     }
 }

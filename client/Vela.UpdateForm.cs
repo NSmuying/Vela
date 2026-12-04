@@ -74,6 +74,30 @@ namespace Vela
             }
         }
 
+        /// <summary>弹窗正文的星海底：极淡渐变 + 稀疏星点，保持文字可读。</summary>
+        void DialogBodyPaint(object sender, PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = Body.ClientRectangle;
+            if (r.Width <= 0 || r.Height <= 0) return;
+            Color top = Pink ? (T.Light ? Color.FromArgb(252, 246, 250) : Color.FromArgb(40, 34, 45))
+                             : (T.Light ? Color.FromArgb(249, 251, 255) : Color.FromArgb(14, 19, 31));
+            Color bottom = T.Light ? Color.FromArgb(236, 242, 252) : T.Mix(top, Color.Black, 0.18f);
+            using (var lg = new System.Drawing.Drawing2D.LinearGradientBrush(
+                new Rectangle(0, 0, Math.Max(1, r.Width), Math.Max(1, r.Height)), top, bottom, 90f))
+                g.FillRectangle(lg, r);
+            int stars = T.Light ? 16 : 24;
+            for (int i = 0; i < stars; i++)
+            {
+                int x = (i * 137 + 23) % Math.Max(1, r.Width);
+                int y = (i * 83 + 17) % Math.Max(1, r.Height);
+                int a = T.Light ? 18 : 34;
+                using (var b = new SolidBrush(Color.FromArgb(a, T.Light ? T.Accent : Color.White)))
+                    g.FillEllipse(b, x, y, i % 5 == 0 ? 2 : 1, i % 5 == 0 ? 2 : 1);
+            }
+        }
+
         void DragWindow(MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
@@ -212,14 +236,17 @@ namespace Vela
             var box = new TextBox();
             box.Multiline = true;
             box.ReadOnly = true;
-            box.ScrollBars = ScrollBars.Vertical;
+            box.ScrollBars = ScrollBars.None;
             box.BorderStyle = BorderStyle.None;
             box.BackColor = T.Light ? T.Card2 : T.Card;
             box.ForeColor = T.Text;
             box.Font = new Font(T.MonoFont, 8.8f);
-            box.Bounds = new Rectangle(16, 56, 448, 156);
+            box.Bounds = new Rectangle(16, 56, 436, 156);
             box.Text = string.IsNullOrEmpty(info.Notes) ? "（该版本没有提供说明）" : info.Notes;
             card.Controls.Add(box);
+            var rail = new MiniScroll(box, !T.Light) { Bounds = new Rectangle(452, 58, 12, 152) };
+            card.Controls.Add(rail);
+            rail.BringToFront();
 
             _chk = new Tick();
             _chk.Text = "本版本不再提醒";
@@ -345,6 +372,8 @@ namespace Vela
         Label _hint;
         Label _empty;
 
+        MiniListScroll _lvScroll;
+
         public VersionsForm()
             : base("历史版本", 640, 420)
         {
@@ -390,6 +419,9 @@ namespace Vela
                 using (var b = new SolidBrush(fg)) e.Graphics.DrawString(e.SubItem.Text, T.F(8.8f), b, e.Bounds.X + 8, e.Bounds.Y + 6);
             };
             Body.Controls.Add(_lv);
+            _lvScroll = new MiniListScroll(_lv, true) { Bounds = new Rectangle(20 + 600 - 12, 74, 12, 238) };
+            Body.Controls.Add(_lvScroll);
+            _lvScroll.BringToFront();
             Body.Paint += delegate (object s2, PaintEventArgs e2)
             {
                 if (_items != null && _items.Count > 0) return;
@@ -460,6 +492,7 @@ namespace Vela
                 _lv.Items.Add(it);
             }
             _lv.Visible = _items.Count > 0;
+            if (_lvScroll != null) _lvScroll.RefreshFromList();
             Body.Invalidate();
         }
 

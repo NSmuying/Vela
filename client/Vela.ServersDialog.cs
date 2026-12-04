@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -58,6 +58,9 @@ namespace Vela
                     g.DrawString(text, T.F(8.9f), b, e.Bounds.X + 8, e.Bounds.Y + 5);
             };
             Body.Controls.Add(_lv);
+            _lvScroll = new MiniListScroll(_lv, true) { Bounds = new Rectangle(18 + 584 - 12, 78, 12, 218) };
+            Body.Controls.Add(_lvScroll);
+            _lvScroll.BringToFront();
 
             _lblEmpty = new Label
             {
@@ -99,6 +102,7 @@ namespace Vela
             Reload();
         }
 
+        MiniListScroll _lvScroll;
         string _nameHint = "备注（可留空）";
         string _addrHint = "服务器地址，如 1.2.3.4:9528";
 
@@ -163,6 +167,7 @@ namespace Vela
             bool empty = _lv.Items.Count == 0;
             if (_lblEmpty != null) _lblEmpty.Visible = empty;
             _lv.Visible = !empty;
+            if (_lvScroll != null) _lvScroll.RefreshFromList();
         }
 
         void FillInputs()

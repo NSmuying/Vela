@@ -46,7 +46,7 @@ using System.Reflection;
 [System.IO.File]::WriteAllText($asmInfo, $asmCs, (New-Object System.Text.UTF8Encoding($true)))
 Write-Host "  (程序集信息: Vela $ver)"
 
-$src = 'Vela.Brand.cs', (Join-Path $buildDir 'Vela.BuildInfo.cs'), (Join-Path $buildDir 'Vela.AssemblyInfo.cs'), 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Versions.cs', 'Vela.UpdateForm.cs', 'Vela.Transfer.cs', 'Vela.Servers.cs', 'Vela.ServersDialog.cs', 'Vela.TapPicker.cs', 'Vela.Help.cs', 'Vela.Mirror.cs', 'Vela.UI.cs'
+$src = 'Vela.Brand.cs', (Join-Path $buildDir 'Vela.BuildInfo.cs'), (Join-Path $buildDir 'Vela.AssemblyInfo.cs'), 'Vela.Core.cs', 'Vela.Update.cs', 'Vela.Versions.cs', 'Vela.UpdateForm.cs', 'Vela.Transfer.cs', 'Vela.Servers.cs', 'Vela.ServersDialog.cs', 'Vela.TapPicker.cs', 'Vela.Help.cs', 'Vela.Mirror.cs', 'Vela.Effects.cs', 'Vela.Splash.cs', 'Vela.FxOverlay.cs', 'Vela.Scroll.cs', 'Vela.Audio.cs', 'Vela.Blob.cs', 'Vela.BlobOverlay.cs', 'Vela.Galaxy.cs', , 'Vela.UI.cs'
 $ref = '/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll'
 
 # 若上一次的 exe 还开着（客户端正在运行），先改名让出句柄，编译完再清理

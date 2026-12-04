@@ -21,7 +21,7 @@ namespace Vela
     {
         public static bool Light;
         public static Color Bg, Nav, Card, Card2, Line, Text, Sub, Dim;
-        public static Color Accent, Accent2, Ok, Warn, Bad, Soft, Hover, Input, CapHover, CapClose, SelBg, SelFg, SelLine, Bar;
+        public static Color Accent, Accent2, Ok, Warn, Bad, Soft, Hover, Input, CapHover, CapClose, SelBg, SelFg, SelLine, Bar, Cyan, Violet, Pink, Gold;
 
         static T() { Apply(false); }
 
@@ -30,23 +30,27 @@ namespace Vela
             Light = light;
             if (light)
             {
-                Bg = Color.FromArgb(243, 245, 250);
+                Bg = Color.FromArgb(238, 242, 250);
                 Nav = Color.FromArgb(255, 255, 255);
                 Card = Color.FromArgb(255, 255, 255);
-                Card2 = Color.FromArgb(240, 243, 249);
-                Line = Color.FromArgb(219, 224, 234);
-                Text = Color.FromArgb(26, 30, 40);
-                Sub = Color.FromArgb(90, 99, 117);
-                Dim = Color.FromArgb(142, 150, 168);
-                Accent = Color.FromArgb(76, 118, 240);
-                Accent2 = Color.FromArgb(140, 94, 246);
-                Ok = Color.FromArgb(30, 158, 108);
-                Warn = Color.FromArgb(190, 128, 16);
-                Bad = Color.FromArgb(212, 72, 86);
-                Soft = Color.FromArgb(236, 239, 246);
-                Hover = Color.FromArgb(228, 233, 243);
-                Input = Color.FromArgb(247, 249, 253);
-                Bar = Color.FromArgb(233, 237, 245);
+                Card2 = Color.FromArgb(242, 245, 252);
+                Line = Color.FromArgb(219, 226, 240);
+                Text = Color.FromArgb(24, 31, 48);
+                Sub = Color.FromArgb(84, 96, 120);
+                Dim = Color.FromArgb(136, 147, 170);
+                Accent = Color.FromArgb(215, 124, 156);
+                Accent2 = Color.FromArgb(93, 138, 194);
+                Ok = Color.FromArgb(30, 150, 108);
+                Warn = Color.FromArgb(184, 126, 24);
+                Bad = Color.FromArgb(206, 72, 88);
+                Soft = Color.FromArgb(235, 240, 249);
+                Hover = Color.FromArgb(226, 233, 245);
+                Input = Color.FromArgb(247, 250, 255);
+                Bar = Color.FromArgb(232, 237, 247);
+                Cyan = Color.FromArgb(41, 153, 180);
+                Violet = Color.FromArgb(124, 107, 214);
+                Pink = Color.FromArgb(215, 124, 156);
+                Gold = Color.FromArgb(185, 137, 53);
                 SelBg = Color.FromArgb(223, 233, 255);
                 SelFg = Color.FromArgb(40, 78, 190);
                 SelLine = Color.FromArgb(140, 170, 240);
@@ -55,23 +59,27 @@ namespace Vela
             }
             else
             {
-                Bg = Color.FromArgb(17, 19, 25);
-                Nav = Color.FromArgb(21, 24, 32);
-                Card = Color.FromArgb(28, 32, 43);
-                Card2 = Color.FromArgb(24, 28, 38);
-                Line = Color.FromArgb(44, 50, 65);
-                Text = Color.FromArgb(233, 237, 246);
-                Sub = Color.FromArgb(138, 148, 168);
-                Dim = Color.FromArgb(96, 104, 122);
-                Accent = Color.FromArgb(94, 138, 255);
-                Accent2 = Color.FromArgb(158, 108, 255);
-                Ok = Color.FromArgb(66, 200, 145);
-                Warn = Color.FromArgb(245, 183, 78);
-                Bad = Color.FromArgb(240, 104, 116);
-                Soft = Color.FromArgb(36, 41, 54);
-                Hover = Color.FromArgb(28, 32, 43);
-                Input = Color.FromArgb(24, 28, 38);
-                Bar = Color.FromArgb(22, 25, 33);
+                Bg = Color.FromArgb(5, 7, 15);
+                Nav = Color.FromArgb(8, 11, 20);
+                Card = Color.FromArgb(18, 23, 36);
+                Card2 = Color.FromArgb(12, 17, 28);
+                Line = Color.FromArgb(34, 43, 64);
+                Text = Color.FromArgb(233, 237, 247);
+                Sub = Color.FromArgb(154, 166, 192);
+                Dim = Color.FromArgb(107, 119, 148);
+                Accent = Color.FromArgb(224, 143, 174);
+                Accent2 = Color.FromArgb(127, 166, 217);
+                Ok = Color.FromArgb(91, 214, 166);
+                Warn = Color.FromArgb(240, 201, 135);
+                Bad = Color.FromArgb(242, 122, 138);
+                Soft = Color.FromArgb(28, 36, 56);
+                Hover = Color.FromArgb(32, 42, 64);
+                Input = Color.FromArgb(15, 20, 33);
+                Bar = Color.FromArgb(8, 12, 22);
+                Cyan = Color.FromArgb(127, 224, 240);
+                Violet = Color.FromArgb(169, 156, 255);
+                Pink = Color.FromArgb(224, 143, 174);
+                Gold = Color.FromArgb(240, 201, 135);
                 SelBg = Color.FromArgb(48, 70, 122);
                 SelFg = Color.FromArgb(230, 238, 255);
                 SelLine = Color.FromArgb(96, 132, 214);
@@ -357,6 +365,10 @@ namespace Vela
         public bool Lift;                  // 允许「悬停浮起」的立体反馈
         public bool ClampBottom;           // 画之前把自己压回父容器的可见范围，避免底部压到外框
         public Color LiftTint = Color.Empty;
+        public Color RailColor = Color.Empty;   // 左侧 2px 状态条；空 = 不画
+        public bool RestShadow = true;          // 静止时的微投影；logo 等不需要
+        public bool NoHighlight;                // 不画顶部 1px 内高光（logo 卡等）
+        public int IconKind;                    // 0 = 无，1 = 时钟，2 = 帮助
 
         float _z;                          // 0 = 平放，1 = 浮起
         int _target;
@@ -365,8 +377,9 @@ namespace Vela
         public Card()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            BackColor = T.Bg;
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw |
+                     ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
         }
 
         protected override void OnControlAdded(ControlEventArgs e)
@@ -404,7 +417,9 @@ namespace Vela
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Back.IsEmpty ? T.SolidBack(Parent) : Back);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            if (Back.IsEmpty) base.OnPaintBackground(e);
+            else g.Clear(Back);
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             Color face = FillColor.HasValue ? FillColor.Value : T.Card;
             Color line = BorderColor.HasValue ? BorderColor.Value : T.Line;
@@ -416,16 +431,41 @@ namespace Vela
                 line = T.Mix(line, LiftTint.IsEmpty ? T.Accent : LiftTint, (T.Light ? 0.62f : 0.40f) * _z);
             }
 
-            T.Fill(g, r, Radius, face);
+            // 极淡的竖向渐变：顶部干净、底部略沉，卡面不再是一块纯色
+            using (var path = T.Round(r, Radius))
+            {
+                if (FillColor.HasValue)
+                {
+                    using (var b = new SolidBrush(face)) g.FillPath(b, path);
+                }
+                else
+                {
+                    Color bottom = T.Light ? T.Mix(face, T.Bg, 0.16f) : T.Mix(face, Color.Black, 0.14f);
+                    int alpha = 255;
+                    Color topC = Color.FromArgb(alpha, face);
+                    Color botC = Color.FromArgb(Math.Max(180, alpha - 10), bottom);
+                    using (var lg = new System.Drawing.Drawing2D.LinearGradientBrush(
+                        new Rectangle(0, 0, Math.Max(1, Width), Math.Max(1, Height)), topC, botC, 90f))
+                        g.FillPath(lg, path);
+                }
+            }
+
+            // 顶部 1px 内高光 + 底部 1px 内阴影，厚度感来自这两条线，不改色阶
+            if (!NoHighlight)
+            using (var p = new Pen(Color.FromArgb(T.Light ? 105 : 38, 255, 255, 255), 1f))
+                g.DrawLine(p, r.X + Radius, r.Y + 1, r.Right - Radius, r.Y + 1);
+            using (var p = new Pen(Color.FromArgb(T.Light ? 11 : 34, 20, 30, 50), 1f))
+                g.DrawLine(p, r.X + 14, r.Bottom - 1, r.Right - 14, r.Bottom - 1);
+
             T.Stroke(g, r, Radius, line);
 
-            if (_z > 0.01f)
+            // 左侧状态条（2px，短于卡高，不贯穿到圆角）
+            if (!RailColor.IsEmpty && Height > 44)
             {
-                // 顶面一圈很淡的反光，强化「立起来」的观感
-                var hl = new Rectangle(r.X + 2, r.Y + 1, r.Width - 4, r.Height - 2);
-                using (var path = T.Round(hl, Math.Max(2, Radius - 1)))
-                using (var p = new Pen(Color.FromArgb((int)(52 * _z), 255, 255, 255), 1f))
-                    g.DrawPath(p, path);
+                var rail = new Rectangle(1, 18, 2, Math.Max(8, Height - 36));
+                using (var rp = T.Round(rail, 1))
+                using (var b = new SolidBrush(Color.FromArgb(225, RailColor)))
+                    g.FillPath(b, rp);
             }
         }
 
@@ -435,10 +475,18 @@ namespace Vela
         /// <summary>由父容器调用，把投影画在卡片外面（父级坐标系）。</summary>
         public void PaintShadow(Graphics g)
         {
-            float a = _z;
-            if (a < 0.01f) return;
-            int dy = (int)(1 + 5 * a);
             Color ink = T.Light ? Color.FromArgb(60, 72, 96) : Color.Black;
+            if (_z < 0.01f)
+            {
+                if (!RestShadow) return;
+                // 静止微投影：只负责让卡从背景里“浮”出来一点，不抢内容
+                var rr = new Rectangle(Left, Top + 2, Width, Height);
+                T.Fill(g, rr, Radius + 1, Color.FromArgb(T.Light ? 9 : 20, ink));
+                return;
+            }
+
+            float a = _z;
+            int dy = (int)(1 + 5 * a);
             int baseAlpha = T.Light ? 28 : 92;
             for (int k = 1; k >= 0; k--)
             {
@@ -463,13 +511,73 @@ namespace Vela
             }
             base.OnPaint(e);
             if (Title.Length == 0) return;
+            int tx = IconKind > 0 ? 54 : 18;
+            if (IconKind > 0) DrawIconChip(e.Graphics);
             using (var f = T.FB(10.5f))
             using (var b = new SolidBrush(T.Text))
-                e.Graphics.DrawString(Title, f, b, 18, 14);
+                e.Graphics.DrawString(Title, f, b, tx, 14);
             if (Hint.Length > 0)
                 using (var f = T.F(8.5f))
                 using (var b = new SolidBrush(T.Dim))
-                    e.Graphics.DrawString(Hint, f, b, 18, 36);
+                    e.Graphics.DrawString(Hint, f, b, tx, 36);
+        }
+
+        void DrawIconChip(Graphics g)
+        {
+            var chip = new Rectangle(18, 14, 26, 26);
+            using (var p = T.Round(chip, 9))
+            using (var b = new SolidBrush(T.Mix(T.Card, T.Accent, T.Light ? 0.08f : 0.12f)))
+                g.FillPath(b, p);
+            using (var p = T.Round(chip, 9))
+            using (var pen = new Pen(T.Mix(T.Card, T.Accent, T.Light ? 0.24f : 0.30f), 1f))
+                g.DrawPath(pen, p);
+
+            if (IconKind == 1)
+            {
+                using (var pen = new Pen(T.Accent, 1.5f))
+                {
+                    g.DrawEllipse(pen, 25, 21, 12, 12);
+                    g.DrawLine(pen, 31, 24, 31, 27);
+                    g.DrawLine(pen, 31, 27, 34, 29);
+                }
+            }
+            else
+            {
+                using (var f = T.FB(10f))
+                using (var b = new SolidBrush(T.Accent))
+                {
+                    var sz = g.MeasureString("?", f);
+                    g.DrawString("?", f, b, 31 - sz.Width / 2f, 26 - sz.Height / 2f);
+                }
+            }
+        }
+    }
+
+    /// <summary>步骤圆标：18px 小圆里放序号，不抢标题。</summary>
+    class StepBadge : Control
+    {
+        public int Number;
+        public StepBadge()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            Size = new Size(18, 18);
+            Cursor = Cursors.Default;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(T.Mix(T.Card, T.Accent, T.Light ? 0.12f : 0.16f)))
+                g.FillEllipse(b, 0, 0, 17, 17);
+            using (var f = T.FB(7.8f))
+            using (var b = new SolidBrush(T.Accent))
+            {
+                var s = Number.ToString();
+                var sz = g.MeasureString(s, f);
+                g.DrawString(s, f, b, (18 - sz.Width) / 2f, (18 - sz.Height) / 2f - 0.5f);
+            }
         }
     }
 
@@ -509,13 +617,45 @@ namespace Vela
         }
     }
 
+    // 首页标题：恢复 Hupo 字体 + 粉蓝渐变的「特效」，仍画在纯背景上
+    sealed class HomeTitle : Control
+    {
+        public HomeTitle()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw |
+                     ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using (var f = T.HupoFont(24f))
+            {
+                var sz = g.MeasureString(Text, f, PointF.Empty, StringFormat.GenericTypographic);
+                var r = new RectangleF(0, 2, Math.Max(1f, Math.Min(Width, sz.Width)), Math.Max(1f, Height - 2));
+                using (var lg = new LinearGradientBrush(r, T.Pink, T.Accent2, LinearGradientMode.Horizontal))
+                    g.DrawString(Text, f, lg, 0, 2, StringFormat.GenericTypographic);
+            }
+        }
+    }
+
     class PagePanel : Panel
     {
+        public int PageIndex;
         public PagePanel()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             BackColor = T.Bg;
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -525,7 +665,6 @@ namespace Vela
             {
                 var card = c as Card;
                 if (card == null || !card.Visible) continue;
-                if (card.LiftAmount < 0.01f) continue;
                 card.PaintShadow(e.Graphics);
             }
             base.OnPaint(e);
@@ -715,6 +854,7 @@ namespace Vela
         public bool Toggled;            // 分段按钮里的“当前选中”
         public bool Busy;               // 忙碌态：显示转圈
         public string BusyText = "";
+        public bool Success;            // 成功态：绿色 + 勾，连接成功后保持
 
         bool _hot, _down;
         float _press;                   // 0..1 按下深度（弹性用）
@@ -781,6 +921,15 @@ namespace Vela
             {
                 case Style.Primary:
                 {
+                    if (Success)
+                    {
+                        Color s1 = T.Ok;
+                        Color s2 = T.Mix(T.Ok, Color.Black, 0.16f);
+                        if (!_down && _hot) { s1 = T.Mix(s1, Color.White, 0.12f); s2 = T.Mix(s2, Color.White, 0.12f); }
+                        T.FillGrad(g, r, Radius, s1, s2);
+                        text = Color.White;
+                        break;
+                    }
                     Color c1 = on ? T.Accent : T.Soft;
                     Color c2 = on ? T.Accent2 : T.Soft;
                     if (!_down && _hot && on) { c1 = T.Mix(c1, Color.White, 0.16f); c2 = T.Mix(c2, Color.White, 0.16f); }
@@ -813,6 +962,7 @@ namespace Vela
             }
 
             string label = Busy && BusyText.Length > 0 ? BusyText : Text;
+            if (Success && !Busy) label = "✓  " + label;
             var tr = new Rectangle(textLeft, r.Y, Math.Max(2, r.Right - textLeft), r.Height);
             TextRenderer.DrawText(g, label, Font, tr, text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -823,7 +973,9 @@ namespace Vela
             bool close = Text == "\uE8BB";
             Color bg = close ? (_hot ? T.CapClose : Color.Transparent)
                              : (_down ? T.Mix(T.CapHover, Color.Black, 0.06f) : (_hot ? T.CapHover : Color.Transparent));
-            if (bg.A != 0) using (var b = new SolidBrush(bg)) g.FillRectangle(b, r);
+            if (bg.A != 0)
+            using (var path = T.Round(r, Radius))
+            using (var b = new SolidBrush(bg)) g.FillPath(b, path);
 
             Color fg = close && _hot ? Color.White : T.Text;
             using (var f = T.Ico(close ? 10.5f : 11.5f))
@@ -851,6 +1003,19 @@ namespace Vela
         public string Glyph = "";
         public bool Selected;
         bool _hot;
+        int _constPage = -1;
+        int _constStart;
+        System.Windows.Forms.Timer _constTimer;
+        static readonly float[][] ConstShapes =
+        {
+            new[]{ .50f,.15f, .70f,.30f, .50f,.50f, .28f,.34f, .42f,.68f, .62f,.72f },
+            new[]{ .20f,.28f, .38f,.16f, .50f,.34f, .66f,.18f, .80f,.32f, .68f,.60f, .46f,.55f, .30f,.62f },
+            new[]{ .28f,.18f, .50f,.30f, .72f,.16f, .64f,.46f, .42f,.58f, .24f,.44f, .36f,.70f, .58f,.72f },
+            new[]{ .50f,.10f, .72f,.32f, .50f,.50f, .28f,.34f, .44f,.64f, .58f,.76f },
+            new[]{ .16f,.30f, .34f,.16f, .50f,.28f, .66f,.12f, .82f,.30f, .68f,.56f, .48f,.64f, .28f,.60f },
+            new[]{ .22f,.20f, .40f,.34f, .28f,.52f, .50f,.28f, .68f,.16f, .78f,.42f, .60f,.60f, .40f,.70f },
+            new[]{ .50f,.14f, .70f,.40f, .58f,.62f, .34f,.56f, .24f,.32f, .40f,.20f, .52f,.38f }
+        };
 
         public Nav()
         {
@@ -862,6 +1027,64 @@ namespace Vela
 
         protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
+
+        public void PlayConstellation(int page)
+        {
+            _constPage = page;
+            _constStart = Environment.TickCount;
+            if (_constTimer == null)
+            {
+                _constTimer = new System.Windows.Forms.Timer { Interval = 16 };
+                _constTimer.Tick += delegate
+                {
+                    if (_constPage < 0 || Environment.TickCount - _constStart > 1500)
+                    {
+                        _constPage = -1;
+                        _constTimer.Stop();
+                    }
+                    Invalidate();
+                };
+            }
+            _constTimer.Start();
+            Invalidate();
+        }
+
+        void PaintConstellation(Graphics g)
+        {
+            if (_constPage < 0) return;
+            float age = (Environment.TickCount - _constStart) / 1000f;
+            if (age > 1.5f) { _constPage = -1; return; }
+            float fade = age < .9f ? 1f : Math.Max(0f, 1f - (age - .9f) / .6f);
+            float[] pts = ConstShapes[_constPage % ConstShapes.Length];
+            Color c = GalaxyArt.PageColor(_constPage);
+            float ox = 7f, oy = 5f, sx = Width - 14f, sy = 26f;
+            using (var p = new Pen(Color.FromArgb((int)(120 * fade), c), 1f))
+            {
+                for (int i = 0; i + 3 < pts.Length; i += 2)
+                {
+                    float seg = (age - .10f - i * .025f) / .18f;
+                    if (seg <= 0f) continue;
+                    if (seg > 1f) seg = 1f;
+                    float x1 = ox + pts[i] * sx, y1 = oy + pts[i + 1] * sy;
+                    float x2 = ox + pts[i + 2] * sx, y2 = oy + pts[i + 3] * sy;
+                    g.DrawLine(p, x1, y1, x1 + (x2 - x1) * seg, y1 + (y2 - y1) * seg);
+                }
+            }
+            for (int i = 0; i + 1 < pts.Length; i += 2)
+            {
+                float lit = (age - .08f - i * .03f) / .12f;
+                if (lit <= 0f) continue;
+                if (lit > 1f) lit = 1f;
+                float x = ox + pts[i] * sx, y = oy + pts[i + 1] * sy;
+                int a = (int)(235 * lit * fade);
+                using (var b = new SolidBrush(Color.FromArgb(a, c)))
+                    g.FillEllipse(b, x - 1.2f, y - 1.2f, 2.4f, 2.4f);
+                using (var p = new Pen(Color.FromArgb((int)(70 * lit * fade), c), .8f))
+                    g.DrawLine(p, x - 3.2f, y, x + 3.2f, y);
+                using (var b = new SolidBrush(Color.FromArgb((int)(22 * lit * fade), c)))
+                    g.FillEllipse(b, x - 6, y - 6, 12, 12);
+            }
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -876,6 +1099,7 @@ namespace Vela
                     T.Fill(g, new Rectangle(-6, Height / 2 - 12, 6, 24), 3, T.Accent);
                 }
             }
+            PaintConstellation(g);
             var c = Selected ? T.Text : (_hot ? T.Sub : T.Dim);
             using (var fi = T.Ico(15f))
             using (var b = new SolidBrush(c))
@@ -887,8 +1111,14 @@ namespace Vela
             using (var b = new SolidBrush(Selected ? T.Text : T.Sub))
             {
                 var sf = new StringFormat { Alignment = StringAlignment.Center };
-                g.DrawString(Text, f, b, new RectangleF(0, 38, Width, 18), sf);
+                g.DrawString(Text, f, b, new RectangleF(0, 36, Width, 17), sf);
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _constTimer != null) { _constTimer.Stop(); _constTimer.Dispose(); }
+            base.Dispose(disposing);
         }
     }
 
@@ -1220,6 +1450,8 @@ namespace Vela
         LvScrollHook _lvHook;
         Card _cXferLeft, _cXferRight;
         Card _cDiag, _cLog, _cAboutTop, _cAboutBottom;
+        RichTextBox _aboutNotes;
+        MiniScroll _aboutNotesScroll;
         Btn _btnNat;
         NatView _natView;
         NatResult _natLast;
@@ -1239,9 +1471,16 @@ namespace Vela
         Label _lblState, _lblRight;
         Label _dot;
 
+        // 动效层：波纹 / 探头 / 粒子 / 卡片闪光 / 状态栏光带 / toast
+        FxOverlay _fx;
+        GalaxyOverlay _galaxyFx;
+
         // 首页
         Label _lblNicState, _lblNicDetail, _lblAdminState, _lblAdminDetail, _lblDrvState, _lblDrvDetail;
         Btn _btnReAdmin, _btnTapHelp, _btnRescan;
+        PinkBlob _homeBlob;
+        Label _homeBlobHint;
+        BlobOverlay _blobOverlay;
         Label _lblUpdateBanner;
 
         // 连接页
@@ -1253,6 +1492,7 @@ namespace Vela
         readonly List<Label[]> _stepRows = new List<Label[]>();
         readonly Dictionary<string, Label[]> _stepMap = new Dictionary<string, Label[]>();
         ListView _lvPeers;
+        MiniListScroll _lvPeersScroll;
         Label _lblConnHint, _lblMyAddr;
         Btn _btnAboutUpd;
 
@@ -1260,6 +1500,7 @@ namespace Vela
         TransferHub _hub;
         TxList _txList;
         Panel _peerBar;
+        Btn _btnTo;
         readonly Dictionary<string, Btn> _peerChips = new Dictionary<string, Btn>();
         string _selPeer = "";
         string _peerSig = "\u0001";
@@ -1275,18 +1516,20 @@ namespace Vela
 
         // 诊断页
         RichTextBox _tbDiag;
+        MiniScroll _diagScroll;
         Btn _btnDiag, _btnDiagSave, _btnDiagCopy;
         Label _lblDiagHint;
 
         // 日志页
         RichTextBox _tbLog;
+        MiniScroll _logScroll;
         int _logLevel = 0;
         const string FindPlaceholder = "输入关键字过滤…";
         Label _lblLogEmpty;
         Label _lblDiagEmpty;
         Font _logBold, _logNorm;
         Btn[] _segBtns = new Btn[4];
-        Btn _btnTheme;
+        ThemeToggle _btnTheme;
         System.Windows.Forms.Timer _spin, _upd;
         TextBox _tbFind;
         Btn _btnSrvPick;
@@ -1387,8 +1630,6 @@ namespace Vela
 
             BuildTray();
             Navigate(0);
-            Rescan();
-            StartSilentUpdateCheck();
             Shown += delegate
             {
                 Activate();
@@ -1402,8 +1643,24 @@ namespace Vela
         {
             if (T.Light == light) return;
             T.Apply(light);
+            GalaxyArt.ClearCache();
             ClientPrefs.Set("theme", light ? "light" : "dark");
+            if (_fx != null) { _fx.Close(); _fx = null; }
+            if (_blobOverlay != null) { _blobOverlay.Dispose(); _blobOverlay = null; }
+            if (_homeBlob != null) { _homeBlob.Dispose(); _homeBlob = null; }
             RebuildUi();
+        }
+
+        void SwitchTheme()
+        {
+            // 直接重建一次；旧版的快照覆盖/淡出会和 ApplyTheme 的重绘叠成两次明暗跳变。
+            ApplyTheme(!T.Light);
+        }
+
+        GalaxyOverlay EnsureGalaxy()
+        {
+            if (_galaxyFx == null || _galaxyFx.IsDisposed) _galaxyFx = GalaxyOverlay.Attach(this);
+            return _galaxyFx;
         }
 
         void SetRedraw(bool on)
@@ -1447,6 +1704,7 @@ namespace Vela
 
             LayoutAll();
             Navigate(_page);
+            EnsureBlobOverlay();
             ResumeLayout(true);
             Invalidate(true);
             RefreshPeers();
@@ -1592,8 +1850,8 @@ namespace Vela
             // WM_NCHITTEST 发给子控件，窗体收不到，四边与四角就拖不动。
             int M = EdgeMargin;
             int bw = w - M * 2, bh = h - M * 2;
-            int contentW = Math.Max(320, bw - NavW - 16);
-            int contentH = Math.Max(280, bh - BarH - StatusH - 12);
+            int contentW = Math.Max(320, w - M * 2 - NavW - 16);
+            int contentH = Math.Max(280, h - M * 2 - BarH - StatusH - 12);
 
             if (_bar != null) _bar.Bounds = new Rectangle(M, M, bw, BarH);
             if (_navStrip != null) _navStrip.Bounds = new Rectangle(M, M + BarH, NavW, bh - BarH - StatusH);
@@ -1614,7 +1872,19 @@ namespace Vela
             if (_cAboutTop != null)
                 _cAboutTop.Bounds = new Rectangle(10, 6, Math.Max(240, contentW - 20), 276);
             if (_cAboutBottom != null)
+            {
                 _cAboutBottom.Bounds = new Rectangle(10, 290, Math.Max(240, contentW - 20), Math.Max(90, contentH - 296));
+                // 关于页下半卡在 BuildAbout 时的高度不一定是最终高度；内容框必须跟着重排，
+                // 否则富文本会伸出卡片底边，滚到底时最后一行被裁。
+                int nh = Math.Max(56, _cAboutBottom.Height - 100);
+                if (_aboutNotes != null)
+                    _aboutNotes.Bounds = new Rectangle(18, 56, Math.Max(200, _cAboutBottom.Width - 48), nh);
+                if (_aboutNotesScroll != null)
+                {
+                    _aboutNotesScroll.Bounds = new Rectangle(_cAboutBottom.Width - 30, 58, 12, Math.Max(20, nh - 4));
+                    _aboutNotesScroll.RefreshFromBox();
+                }
+            }
             if (_help != null) _help.Layout(contentW, contentH);
 
             if (_cLog != null && _lblLogEmpty != null)
@@ -1624,7 +1894,13 @@ namespace Vela
             {
                 int iw = Math.Max(200, _cDiag.Width - 36);
                 int ih = Math.Max(120, _cDiag.Height - 122);
-                _tbDiag.Bounds = new Rectangle(18, 104, iw, ih);
+                int diagBoxW = Math.Max(120, iw - 12);
+                _tbDiag.Bounds = new Rectangle(18, 104, diagBoxW, ih);
+                if (_diagScroll != null)
+                {
+                    _diagScroll.Bounds = new Rectangle(18 + diagBoxW, 106, 12, Math.Max(20, ih - 4));
+                    _diagScroll.RefreshFromBox();
+                }
                 if (_lblDiagEmpty != null) _lblDiagEmpty.Bounds = new Rectangle(18, 104, iw, ih);
                 if (_natView != null) _natView.Bounds = new Rectangle(18, 104, iw, ih);
             }
@@ -1645,7 +1921,12 @@ namespace Vela
             int h = Math.Max(260, _cXferLeft.ClientSize.Height);
             int inner = Math.Max(160, w - 36);
 
-            if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 118, inner, 124);
+            if (_peerBar != null)
+            {
+                _peerBar.Bounds = new Rectangle(18, 80, inner, 32);
+                if (_btnTo != null) _btnTo.Bounds = new Rectangle(0, 0, inner, 30);
+            }
+            if (_dropZone != null) _dropZone.Bounds = new Rectangle(18, 118, inner, 118);
             if (_btnPick != null) _btnPick.Bounds = new Rectangle(18, 244, 112, 32);
             if (_btnPickDir != null) _btnPickDir.Bounds = new Rectangle(136, 244, 104, 32);
             if (_btnOpenDir != null) _btnOpenDir.Bounds = new Rectangle(246, 244, 108, 32);
@@ -1674,9 +1955,23 @@ namespace Vela
 
         void Fill(Card c, int w, int h)
         {
-            if (c != null) c.Bounds = new Rectangle(10, 6, Math.Max(240, w - 20), Math.Max(200, h - 12));
+            if (c == _cDiag || c == _cLog)
+            {
+                if (c != null) c.Bounds = new Rectangle(10, 6, Math.Max(240, w - 20), Math.Max(200, h - 12));
+            }
+            else if (c != null) c.Bounds = new Rectangle(10, 6, Math.Max(240, w - 20), Math.Max(200, h - 12));
             if (c == _cLog && _tbLog != null && c != null)
-                _tbLog.Bounds = new Rectangle(18, 96, c.Width - 36, Math.Max(80, c.Height - 118));
+            {
+                int logW = Math.Max(160, c.Width - 36);
+                int logH = Math.Max(80, c.Height - 118);
+                int logBoxW = Math.Max(120, logW - 12);
+                _tbLog.Bounds = new Rectangle(18, 96, logBoxW, logH);
+                if (_logScroll != null)
+                {
+                    _logScroll.Bounds = new Rectangle(18 + logBoxW, 98, 12, Math.Max(20, logH - 4));
+                    _logScroll.RefreshFromBox();
+                }
+            }
         }
 
         void LayHome(int w, int h)
@@ -1687,27 +1982,26 @@ namespace Vela
             _cNic.Bounds = new Rectangle(10, 88, cw, 112);
             _cAdmin.Bounds = new Rectangle(10 + cw + gap, 88, cw, 112);
             _cDrv.Bounds = new Rectangle(10 + 2 * (cw + gap), 88, cw, 112);
-            if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(320, w - 20), 140);
-            if (_cFaq != null) _cFaq.Bounds = new Rectangle(10, 356, Math.Max(320, w - 20), Math.Max(60, h - 364));
-            if (_btnRescan != null) _btnRescan.Bounds = new Rectangle(Math.Max(20, w - 112), 2, 92, 28);
+            if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(240, w - 20), 140);
+            if (_cFaq != null) _cFaq.Bounds = new Rectangle(10, 356, Math.Max(240, w - 20), Math.Max(90, h - 364));
+            if (_btnRescan != null) _btnRescan.Bounds = new Rectangle(Math.Max(20, w - 112), 4, 100, 36);
         }
 
         void LayConnect(int w, int h)
         {
             if (_cConnLeft == null) return;
-            _cConnLeft.Bounds = new Rectangle(10, 6, 330, Math.Max(320, h - 12));
-            int rx = 352;
-            int rw = Math.Max(280, w - rx - 10);
-            int mTop = Math.Max(220, h - 180);
+            _cConnLeft.Bounds = new Rectangle(8, 6, 360, Math.Max(380, h - 12));
+            int rx = 380;
+            int rw = Math.Max(300, w - rx - 8);
             if (_cConnSteps != null)
-                _cConnSteps.Bounds = new Rectangle(rx, 6, rw, Math.Max(120, mTop - 18));
+                _cConnSteps.Bounds = new Rectangle(rx, 6, rw, 250);
             if (_cConnMembers != null)
-                _cConnMembers.Bounds = new Rectangle(rx, mTop, rw, 160);
+                _cConnMembers.Bounds = new Rectangle(rx, 266, rw, Math.Max(140, h - 274));
             if (_lvPeers != null)
             {
                 int cw = Math.Max(120, _cConnMembers.Width - 28);
                 if (_peersHead != null) _peersHead.Bounds = new Rectangle(14, 44, cw, 26);
-                int lh = Math.Max(40, _cConnMembers.Height - 72 - 30);
+                int lh = Math.Max(40, _cConnMembers.Height - 100);
                 _lvPeers.Bounds = new Rectangle(14, 72, cw, lh);
                 FitLastColumn();
             }
@@ -1722,12 +2016,14 @@ namespace Vela
             if (w - lw - 20 < 250) lw = Math.Max(330, w - 270);
             int lcH = Math.Max(360, h - 12);
             _cXferLeft.Bounds = new Rectangle(10, 6, lw, lcH);
-
             SyncXferChildren();
-
             int rx = _cXferLeft.Right + 10;
             int rw = Math.Max(250, w - rx - 10);
-            if (_cXferRight != null) _cXferRight.Bounds = new Rectangle(rx, 6, rw, Math.Max(220, h - 12));
+            int rh = Math.Max(220, h - 12);
+            if (_cXferRight != null) _cXferRight.Bounds = new Rectangle(rx, 6, rw, rh);
+            if (_txList != null) _txList.Bounds = new Rectangle(14, 56, Math.Max(120, rw - 28), Math.Max(160, rh - 110));
+            if (_btnTxClear != null) _btnTxClear.Bounds = new Rectangle(14, rh - 52, 88, 30);
+            if (_lblTxSelf != null) _lblTxSelf.Bounds = new Rectangle(112, rh - 36, Math.Max(80, rw - 160), 18);
         }
 
         // 桌面过小时自动收缩到可用区域
@@ -1826,7 +2122,11 @@ namespace Vela
 
             using (var dlg = new CloseDialog())
             {
-                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                if (dlg.ShowDialog(this) != DialogResult.OK)
+                {
+                    if (_blobOverlay != null) _blobOverlay.Reactivate();
+                    return;
+                }
                 if (dlg.Result == 1) HideToTray(); else ExitApp();
             }
         }
@@ -1970,6 +2270,15 @@ namespace Vela
         {
             base.OnShown(e);
             LayoutAll();      // 窗口真正显示后再排一次，防止“布局早于最终窗口尺寸”
+            EnsureFx();
+            EnsureGalaxy();
+            EnsureBlobOverlay();
+            // 开屏期间不跑网卡检测/更新检查；首帧画完再补，避免主界面刚出来就卡一下
+            BeginInvoke((Action)delegate
+            {
+                Rescan();
+                StartSilentUpdateCheck();
+            });
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -2010,7 +2319,6 @@ namespace Vela
             bar.Paint += delegate (object s0, PaintEventArgs e0)
             {
                 var g = e0.Graphics;
-                using (var p = new Pen(T.Line)) g.DrawLine(p, 0, BarH - 1, bar.Width, BarH - 1);
                 var r = new Rectangle(0, BarH - 1, bar.Width, 1);
                 using (var b = new LinearGradientBrush(r,
                     Color.FromArgb(T.Light ? 120 : 150, T.Accent),
@@ -2020,22 +2328,8 @@ namespace Vela
             bar.MouseDown += delegate (object s, MouseEventArgs e) { Drag(e); };
             Controls.Add(bar);
 
-            var logo = new Card { Bounds = new Rectangle(12, 5, 38, 38), Radius = 10, FillColor = T.Bg, BorderColor = T.Bg };
-            logo.Paint += delegate (object s, PaintEventArgs e)
-            {
-                var ib = T.AppLogoFit(38);
-                if (ib != null)
-                {
-                    var g0 = e.Graphics;
-                    g0.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    g0.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-                    g0.DrawImage(ib, new Rectangle(0, 0, 38, 38));   // 铺满方框，视觉上居中且更大
-                }
-            };
-            bar.Controls.Add(logo);
-
             // 「Vela」双色：Ve 粉、la 淡蓝，对应图标里两只团子的配色
-            var title = new T.BrandTitle { TitleF = T.HupoFont(21f), Location = new Point(58, 8) };
+            var title = new T.BrandTitle { TitleF = T.HupoFont(25f), Location = new Point(28, 6) };
             title.OnDrag = delegate (MouseEventArgs e) { Drag(e); };
             title.OnDbl = delegate { ToggleMax(); };
             bar.Controls.Add(title);
@@ -2049,7 +2343,7 @@ namespace Vela
                 ForeColor = T.Warn,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(title.Right + 12, 18),
+                Location = new Point(title.Right + 150, 20),
                 Cursor = Cursors.Hand
             };
             _lblNewVer.Click += delegate { Navigate(5); };
@@ -2063,35 +2357,30 @@ namespace Vela
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = T.Bg,
-                Location = new Point(W - 166, 7),
+                Location = new Point(W - 166, 10),
                 Margin = new Padding(0),
                 Padding = new Padding(0)
             };
             bar.Controls.Add(_winGroup);
 
-            _btnMin = new Btn { Text = "\uE921", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 0, Back = T.Bg };
+            _btnMin = new Btn { Text = "\uE921", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 14, Back = T.Bg };
             _btnMin.Click += delegate { WindowState = FormWindowState.Minimized; };
             _winGroup.Controls.Add(_btnMin);
 
-            _btnMax = new Btn { Text = "\uE922", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 0, Back = T.Bg };
+            _btnMax = new Btn { Text = "\uE922", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 14, Back = T.Bg };
             _btnMax.Click += delegate { ToggleMax(); };
             _winGroup.Controls.Add(_btnMax);
 
-            _btnClose = new Btn { Text = "\uE8BB", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 0, Back = T.Bg };
+            _btnClose = new Btn { Text = "\uE8BB", Kind = Btn.Style.Caption, Size = new Size(46, 32), Margin = new Padding(0), Radius = 14, Back = T.Bg };
             _btnClose.Click += delegate { Close(); };
             _winGroup.Controls.Add(_btnClose);
 
-            _btnTheme = new Btn
+            _btnTheme = new ThemeToggle
             {
-                Text = T.Light ? "\uE708" : "\uE706",
-                Kind = Btn.Style.Ghost,
                 Size = new Size(32, 28),
-                Location = new Point(W - 306, 9),
-                Font = T.Ico(10f),
-                Back = T.Bg,
-                Radius = 8
+                Location = new Point(W - 306, 12)
             };
-            _btnTheme.Click += delegate { ApplyTheme(!T.Light); };
+            _btnTheme.OnToggle = delegate { SwitchTheme(); };
             bar.Controls.Add(_btnTheme);
         }
 
@@ -2112,10 +2401,10 @@ namespace Vela
                 {
                     Glyph = glyphs[i],
                     Text = names[i],
-                    Bounds = new Rectangle(10, 12 + i * 64, NavW - 20, 58)
+                    Bounds = new Rectangle(6, 10 + i * 56, NavW - 12, 54)
                 };
                 int idx = i;
-                n.Click += delegate { Navigate(idx); };
+                n.Click += delegate { n.PlayConstellation(idx); Navigate(idx); };
                 strip.Controls.Add(n);
                 _navs[i] = n;
             }
@@ -2136,6 +2425,14 @@ namespace Vela
 
         void Navigate(int i)
         {
+            if (_galaxyFx != null && !_galaxyFx.IsDisposed && _navs != null && _pages != null &&
+                i >= 0 && i < _navs.Length && i < _pages.Length)
+            {
+                var nr = ClientRect(_navs[i]);
+                var pr = ClientRect(_pages[i]);
+                _galaxyFx.Warp(new Point(nr.Left + nr.Width / 2, nr.Top + nr.Height / 2),
+                    new Point(pr.Left + pr.Width / 2, pr.Top + 40), GalaxyArt.PageColor(i));
+            }
             _page = i;
             for (int k = 0; k < _navs.Length; k++) { _navs[k].Selected = (k == i); _navs[k].Invalidate(); }
             for (int k = 0; k < _pages.Length; k++) _pages[k].Visible = (k == i);
@@ -2149,6 +2446,43 @@ namespace Vela
             if (i == 2) SyncXferChildren();   // 进入传输页时按当前尺寸重排一次，避免沿用旧状态
         }
 
+        // ------------------------------------------------------------ 常驻团子
+        void AttachBlobToPage(int pageIndex)
+        {
+            if (_homeBlob == null || _pages == null || pageIndex < 0 || pageIndex >= _pages.Length) return;
+            var p = _pages[pageIndex];
+            // 团子由顶层 BlobOverlay 绘制/交互；这里不再把透明子控件加到页面，
+            // 否则会和 overlay 叠成两个团子，点击/右键也容易落到被盖住的那个上。
+            if (_homeBlob.Parent != null) _homeBlob.Parent.Controls.Remove(_homeBlob);
+            if (_homeBlobHint != null && _homeBlobHint.Parent != p)
+            {
+                if (_homeBlobHint.Parent != null) _homeBlobHint.Parent.Controls.Remove(_homeBlobHint);
+                p.Controls.Add(_homeBlobHint);
+            }
+            _homeBlob.DockArea = new Rectangle(6, 6, p.Width - 12, p.Height - 12);
+            if (_homeBlobHint != null) _homeBlobHint.Visible = false;
+            PositionBlobHint();
+        }
+
+        void PositionBlobHint()
+        {
+            if (_homeBlob == null || _homeBlobHint == null || _homeBlob.Parent == null) return;
+            int x = _homeBlob.Right + 6;
+            int y = _homeBlob.Top + 16;
+            int maxX = _homeBlob.Parent.ClientSize.Width - _homeBlobHint.Width - 6;
+            if (x > maxX) x = _homeBlob.Left - _homeBlobHint.Width - 6;
+            int maxY = _homeBlob.Parent.ClientSize.Height - _homeBlobHint.Height - 6;
+            if (y > maxY) y = _homeBlob.Bottom - _homeBlobHint.Height - 4;
+            _homeBlobHint.Location = new Point(Math.Max(6, x), Math.Max(6, y));
+        }
+
+        void SaveBlobPos()
+        {
+            if (_homeBlob == null) return;
+            ClientPrefs.Set("blobX", _homeBlob.Left.ToString());
+            ClientPrefs.Set("blobY", _homeBlob.Top.ToString());
+        }
+
         // ------------------------------------------------------------ 页面容器
         void BuildPages()
         {
@@ -2157,8 +2491,9 @@ namespace Vela
             {
                 var p = new PagePanel
                 {
-                    Bounds = new Rectangle(NavW + 8, BarH + 6, W - NavW - 16, H - BarH - StatusH - 12),
-                    BackColor = T.Bg
+                    Bounds = new Rectangle(EdgeMargin + NavW + 8, EdgeMargin + BarH + 6, W - EdgeMargin * 2 - NavW - 16, H - EdgeMargin * 2 - BarH - StatusH - 12),
+                    BackColor = T.Bg,
+                    PageIndex = i
                 };
                 Controls.Add(p);
                 _pages[i] = p;
@@ -2175,33 +2510,31 @@ namespace Vela
         // ============================================================ 首页
         void BuildHome(Panel host)
         {
-            var h1 = new Head
+            host.Controls.Add(new HomeTitle
             {
                 Text = "让异地的设备，像在同一张内网里",
-                Font = T.TitleFont(19.5f),
-                Bounds = new Rectangle(8, 0, 640, 34)
-            };
-            host.Controls.Add(h1);
-
-            var h2 = new Label
+                Bounds = new Rectangle(8, 2, 640, 34)
+            });
+            host.Controls.Add(new Label
             {
                 Text = "一条加密的虚拟网线，把异地设备接成同一个内网 —— 联机、共享文件、远程访问都行。",
                 Font = T.F(9f),
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
                 AutoSize = false,
+                BorderStyle = BorderStyle.None,
+                TabStop = false,
                 Bounds = new Rectangle(12, 40, 660, 22)
-            };
-            host.Controls.Add(h2);
+            });
 
             _lblUpdateBanner = new Label
             {
                 Text = "",
-                Font = T.FB(9f),
+                Font = T.FB(8.5f),
                 ForeColor = T.Warn,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(12, 64, 660, 20),
+                Bounds = new Rectangle(10, 64, 500, 18),
                 Visible = false
             };
             // 只有真的显示「发现新版本」时才可点，避免空白区域吞掉点击
@@ -2213,33 +2546,41 @@ namespace Vela
             host.Controls.Add(_lblUpdateBanner);
 
             // 三张环境卡
-            var c1 = NewCard(10, 88, 250, 112, "虚拟网卡", "点击一次即可完成配置");
-            var c2 = NewCard(272, 88, 250, 112, "运行权限", "配置网卡需管理员权限");
-            var c3 = NewCard(534, 88, 250, 112, "驱动状态", "点此更换虚拟网卡");
+            var c1 = NewCard(10, 236, 250, 104, "虚拟网卡", "点击一次即可完成配置");
+            var c2 = NewCard(272, 236, 250, 104, "运行权限", "配置网卡需管理员权限");
+            var c3 = NewCard(534, 236, 250, 104, "驱动状态", "点此更换虚拟网卡");
             _cNic = c1; _cAdmin = c2; _cDrv = c3;
+            c1.RailColor = T.Ok;
+            c2.RailColor = T.Warn;
+            c3.RailColor = T.Accent;
 
             // 点「驱动状态」整张卡任意位置都能更换虚拟网卡（含卡片内所有子控件）
             c3.Lift = true;
             c3.Cursor = Cursors.Hand;
 
-            _lblNicState = Big(host, c1, 18, 52);
-            _lblNicDetail = Small(host, c1, 18, 78, 214);
-            _btnTapHelp = new Btn { Text = "怎么装？", Kind = Btn.Style.Ghost, Bounds = new Rectangle(160, 46, 72, 26), Font = T.F(8.5f) };
+            _lblNicState = Big(host, c1, 18, 50);
+            _lblNicDetail = Small(host, c1, 18, 76, 214);
+            _btnTapHelp = new Btn { Text = "怎么装？", Kind = Btn.Style.Ghost, Bounds = new Rectangle(158, 38, 72, 26), Font = T.F(8.5f) };
             _btnTapHelp.Click += delegate { ShowTapHelp(); };
             c1.Controls.Add(_btnTapHelp);
 
 
-            _lblAdminState = Big(host, c2, 18, 52);
-            _lblAdminDetail = Small(host, c2, 18, 78, 214);
-            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(140, 46, 92, 26), Font = T.F(8.5f) };
+            _lblAdminState = Big(host, c2, 18, 50);
+            _lblAdminDetail = Small(host, c2, 18, 76, 214);
+            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(138, 38, 92, 26), Font = T.F(8.5f) };
             _btnReAdmin.Click += delegate { RestartAsAdmin(); };
             c2.Controls.Add(_btnReAdmin);
 
-            _lblDrvState = Big(host, c3, 18, 52);
-            _lblDrvDetail = Small(host, c3, 18, 78, 214);
+            _lblDrvState = Big(host, c3, 18, 50);
+            _lblDrvDetail = Small(host, c3, 18, 76, 214);
             ClickThrough(c3, delegate { PickNic(); });
 
-            _btnRescan = new Btn { Text = "重新检测", BusyText = "检测中", Kind = Btn.Style.Soft, Bounds = new Rectangle(688, 2, 92, 40), Back = T.Bg };
+            _btnRescan = new Btn { Text = "重新检测", BusyText = "检测中", Kind = Btn.Style.Soft, Bounds = new Rectangle(682, 4, 100, 36), Back = T.Bg };
+            _btnRescan.MouseDown += delegate (object s, MouseEventArgs e)
+            {
+                var fx = EnsureFx();
+                if (fx != null) fx.Ripple(ClientRect(_btnRescan), e.Location);
+            };
             _btnRescan.Click += delegate
             {
                 _btnRescan.Busy = true;
@@ -2255,22 +2596,105 @@ namespace Vela
                         _btnRescan.Busy = false;
                         _btnRescan.Text = "重新检测";
                         _btnRescan.Invalidate();
+                        var fx = EnsureFx();
+                        if (fx != null)
+                        {
+                            fx.Flash(ClientRect(_btnRescan.Parent), true);
+                            fx.Toast("检测完成 · 状态已更新", 0);
+                        }
                     }
                 };
                 t.Start();
             };
             host.Controls.Add(_btnRescan);
 
-            var c4 = NewCard(10, 208, 774, 140, "约三分钟完成", "首次使用请按下列顺序操作");
+            // 红圈位置：标题/副标题右侧、三张卡上方的空白带，放一颗可点击的粉团。
+            // 现在它是常驻挂件：拖动/甩动/吸附，位置记在 ClientPrefs，切页面时跟着当前页走。
+            int bx = 604, by = 24;
+            int.TryParse(ClientPrefs.Get("blobX", "604"), out bx);
+            int.TryParse(ClientPrefs.Get("blobY", "24"), out by);
+            bx = Math.Max(6, Math.Min(host.Width - 66, bx));
+            by = Math.Max(6, Math.Min(host.Height - 66, by));
+            _homeBlob = new PinkBlob
+            {
+                Bounds = new Rectangle(bx, by, 68, 68),
+                DockArea = new Rectangle(6, 6, host.Width - 12, host.Height - 12)
+            };
+            _homeBlob.Blue = ClientPrefs.Get("homeBlobBlue", "0") == "1";
+            _homeBlob.SoundEnabled = ClientPrefs.Get("homeBlobSound", "1") != "0";
+            _homeBlob.FirstPress += delegate
+            {
+                if (_homeBlobHint != null) _homeBlobHint.Visible = false;
+            };
+            _homeBlob.Moved += delegate { SaveBlobPos(); };
+            _homeBlob.LocationChanged += delegate { PositionBlobHint(); };
+            var blobMenu = new ContextMenuStrip
+            {
+                BackColor = T.Card,
+                ForeColor = T.Text,
+                Font = T.F(9f),
+                ShowImageMargin = false,
+                ShowCheckMargin = false,
+                Renderer = new ToolStripProfessionalRenderer(new VelaMenuColors(T.Light))
+            };
+            var miColor = new ToolStripMenuItem(
+                _homeBlob.Blue ? "切换为粉色团子" : "切换为蓝色团子")
+            {
+                ForeColor = T.Text
+            };
+            miColor.Click += delegate
+            {
+                _homeBlob.Blue = !_homeBlob.Blue;
+                miColor.Text = _homeBlob.Blue ? "切换为粉色团子" : "切换为蓝色团子";
+                ClientPrefs.Set("homeBlobBlue", _homeBlob.Blue ? "1" : "0");
+                _homeBlob.Wake();
+                if (_blobOverlay != null) _blobOverlay.RefreshNow();
+            };
+            var miSound = new ToolStripMenuItem(
+                _homeBlob.SoundEnabled ? "声音      ✓" : "声音")
+            {
+                ForeColor = T.Text
+            };
+            miSound.Click += delegate
+            {
+                _homeBlob.SoundEnabled = !_homeBlob.SoundEnabled;
+                miSound.Text = _homeBlob.SoundEnabled ? "声音      ✓" : "声音";
+                ClientPrefs.Set("homeBlobSound", _homeBlob.SoundEnabled ? "1" : "0");
+            };
+            blobMenu.Opening += delegate
+            {
+                miColor.Text = _homeBlob.Blue ? "切换为粉色团子" : "切换为蓝色团子";
+                miSound.Text = _homeBlob.SoundEnabled ? "声音      ✓" : "声音";
+            };
+            blobMenu.Items.Add(miColor);
+            blobMenu.Items.Add(new ToolStripSeparator());
+            blobMenu.Items.Add(miSound);
+            _homeBlob.ContextMenuStrip = blobMenu;
+            _homeBlobHint = new Label
+            {
+                Text = "点我",
+                Font = T.F(7.8f),
+                ForeColor = T.Dim,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(678, 34, 34, 18),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            PositionBlobHint();
+
+            var c4 = NewCard(10, 352, 382, 138, "约三分钟完成", "首次使用请按下列顺序操作");
             _cGuide = c4;
+            c4.IconKind = 1;
             var lines = new[]
             {
-                "1   在服务器上部署服务端（Linux 执行一条命令 / Windows 运行脚本），记录其公网 IP 与端口",
-                "2   启动客户端，完成虚拟网卡配置，并填写服务器 IP:端口、组名、密码与虚拟 IP",
-                "3   点击「连接」，状态显示「已连接」即接入成功，此后可按同一内网方式互相访问"
+                "服务器部署服务端，记录公网 IP 与端口",
+                "启动客户端，完成虚拟网卡配置",
+                "点击「连接」，显示「已连接」即成功"
             };
             for (int i = 0; i < lines.Length; i++)
             {
+                var badge = new StepBadge { Number = i + 1, Bounds = new Rectangle(18, 52 + i * 24, 18, 18) };
+                c4.Controls.Add(badge);
                 var l = new Label
                 {
                     Text = lines[i],
@@ -2278,18 +2702,20 @@ namespace Vela
                     ForeColor = T.Text,
                     BackColor = Color.Transparent,
                     AutoSize = false,
-                    Bounds = new Rectangle(18, 54 + i * 26, 740, 24)
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Bounds = new Rectangle(44, 49 + i * 24, 320, 22)
                 };
                 c4.Controls.Add(l);
             }
 
-            var c5 = NewCard(10, 356, 774, 130, "常见问题", "可在客户端内查阅，无需访问网页");
+            var c5 = NewCard(402, 352, 382, 138, "常见问题", "可在客户端内查阅，无需访问网页");
             _cFaq = c5;
+            c5.IconKind = 2;
             var faq = new[]
             {
-                "无法连接        →  请在「诊断」页执行「开始自检」，逐项定位失败环节",
-                "可见成员但应用内无房间  →  确认组名与密码一致，且虚拟 IP 不重复",
-                "安全软件拦截    →  参见《安全与杀软误报说明》，属未签名程序的常见误报"
+                "无法连接 → 诊断页逐项定位失败环节",
+                "无房间 → 确认组名/密码一致、IP 不重复",
+                "安全软件拦截 → 参见误报说明"
             };
             for (int i = 0; i < faq.Length; i++)
             {
@@ -2300,10 +2726,14 @@ namespace Vela
                     ForeColor = T.Sub,
                     BackColor = Color.Transparent,
                     AutoSize = false,
-                    Bounds = new Rectangle(18, 52 + i * 24, 740, 20)
+                    Bounds = new Rectangle(54, 50 + i * 22, 314, 20)
                 };
                 c5.Controls.Add(l);
             }
+
+            // 透明 Label 会按父级底色重绘，若不置顶会把团子切成白带
+            if (_homeBlob != null) _homeBlob.BringToFront();
+            if (_homeBlobHint != null) _homeBlobHint.BringToFront();
         }
 
         Card NewCard(int x, int y, int w, int h, string title, string hint)
@@ -2365,25 +2795,25 @@ namespace Vela
         // ============================================================ 连接页
         void BuildConnect(Panel host)
         {
-            var left = new Card { Bounds = new Rectangle(10, 6, 330, 476), Title = "连接设置", Hint = "参数填写正确即可接入" };
+            var left = new Card { Bounds = new Rectangle(8, 64, 360, 430), Title = "连接设置", Hint = "参数填写正确即可接入" };
             _cConnLeft = left;
             host.Controls.Add(left);
 
-            _tbServer = Field(left, 18, 84, 258, "服务器地址", "例如 1.2.3.4:9528");
+            _tbServer = Field(left, 18, 78, 258, "服务器地址", "例如 1.2.3.4:9528");
             _btnSrvPick = new Btn
             {
                 Text = "\uE70D",
                 Kind = Btn.Style.Soft,
-                Bounds = new Rectangle(282, 84, 32, 42),
+                Bounds = new Rectangle(282, 78, 32, 42),
                 Font = T.Ico(11f)
             };
             _btnSrvPick.Click += delegate { PickServer(); };
             left.Controls.Add(_btnSrvPick);
-            _tbGroup = Field(left, 18, 160, 294, "组名", "大家约定的名字，区分大小写");
-            _tbPass = Field(left, 18, 236, 294, "密码", "和服务端配置文件里的一致");
+            _tbGroup = Field(left, 18, 142, 294, "组名", "大家约定的名字，区分大小写");
+            _tbPass = Field(left, 18, 206, 294, "密码", "和服务端配置文件里的一致");
             _tbPass.UseSystemPasswordChar = true;
-            _tbVip = Field(left, 18, 312, 140, "我的虚拟 IP", "10.99.7.7 或 10.99.7.7/24");
-            _tbPort = Field(left, 172, 312, 140, "本地端口", "留 0 自动选");
+            _tbVip = Field(left, 18, 270, 140, "我的虚拟 IP", "10.99.7.7 或 10.99.7.7/24");
+            _tbPort = Field(left, 172, 270, 140, "本地端口", "留 0 自动选");
 
             _cbSavePass = new CheckBox
             {
@@ -2391,7 +2821,7 @@ namespace Vela
                 Font = T.F(8.4f),
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
-                Bounds = new Rectangle(18, 356, 120, 18)
+                Bounds = new Rectangle(18, 318, 120, 18)
             };
             left.Controls.Add(_cbSavePass);
 
@@ -2401,19 +2831,29 @@ namespace Vela
                 Font = T.F(8.8f),
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
-                Bounds = new Rectangle(18, 382, 290, 22)
+                Bounds = new Rectangle(18, 342, 290, 22)
             };
             left.Controls.Add(_cbRelay);
 
-            _btnConn = new Btn { Text = "连接", Bounds = new Rectangle(18, 414, 140, 38) };
+            _btnConn = new Btn { Text = "连接", Bounds = new Rectangle(18, 372, 140, 38) };
+            _btnConn.MouseDown += delegate (object s, MouseEventArgs e)
+            {
+                var fx = EnsureFx();
+                if (fx != null) fx.Ripple(ClientRect(_btnConn), e.Location);
+            };
             _btnConn.Click += delegate { DoConnect(); };
             left.Controls.Add(_btnConn);
 
-            _btnDisc = new Btn { Text = "断开", Kind = Btn.Style.Ghost, Bounds = new Rectangle(168, 414, 80, 38), Enabled = false };
+            _btnDisc = new Btn { Text = "断开", Kind = Btn.Style.Ghost, Bounds = new Rectangle(168, 372, 80, 38), Enabled = false };
+            _btnDisc.MouseDown += delegate (object s, MouseEventArgs e)
+            {
+                var fx = EnsureFx();
+                if (fx != null) fx.Ripple(ClientRect(_btnDisc), e.Location);
+            };
             _btnDisc.Click += delegate { DoDisconnect(); };
             left.Controls.Add(_btnDisc);
 
-            _btnSelfCheck = new Btn { Text = "自检", Kind = Btn.Style.Soft, Bounds = new Rectangle(258, 414, 54, 38), Font = T.F(8.8f) };
+            _btnSelfCheck = new Btn { Text = "自检", Kind = Btn.Style.Soft, Bounds = new Rectangle(258, 372, 54, 38), Font = T.F(8.8f) };
             _btnSelfCheck.Click += delegate { Navigate(3); DoDiagnose(); };
             left.Controls.Add(_btnSelfCheck);
 
@@ -2424,23 +2864,23 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(18, 444, 294, 28)
+                Bounds = new Rectangle(18, 412, 294, 18)
             };
             left.Controls.Add(_lblConnHint);
 
-            var right = new Card { Bounds = new Rectangle(352, 6, 432, 300), Title = "连接过程", Hint = "每一步都验过才算连上" };
+            var right = new Card { Bounds = new Rectangle(380, 64, 414, 250), Title = "连接过程", Hint = "每一步都验过才算连上" };
             _cConnSteps = right;
             host.Controls.Add(right);
-            _stepHost = new Panel { Bounds = new Rectangle(14, 56, 404, 232), BackColor = Color.Transparent, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
+            _stepHost = new Panel { Bounds = new Rectangle(14, 56, 386, 184), BackColor = Color.Transparent, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
             right.Controls.Add(_stepHost);
 
-            var peers = new Card { Bounds = new Rectangle(352, 316, 432, 160), Title = "组内成员", Hint = "" };
+            var peers = new Card { Bounds = new Rectangle(380, 326, 414, 168), Title = "组内成员", Hint = "" };
             _cConnMembers = peers;
             host.Controls.Add(peers);
 
             _lvPeers = new ListView
             {
-                Bounds = new Rectangle(14, 72, 404, 60),
+                Bounds = new Rectangle(14, 72, 386, 60),
                 View = View.Details,
                 FullRowSelect = true,
                 HeaderStyle = ColumnHeaderStyle.None,
@@ -2454,11 +2894,11 @@ namespace Vela
                 // 原生表头本身会跟着横向滚动走，这里只补一个深色主题，免得深色界面里表头发白
                 // 自绘表头：无需系统主题
             };
-            _lvPeers.Columns.Add("成员", 136);
-            _lvPeers.Columns.Add("虚拟 IP", 94);
-            _lvPeers.Columns.Add("方式", 54);
-            _lvPeers.Columns.Add("延迟", 66);
-            _lvPeers.Columns.Add("丢包", 46);
+            _lvPeers.Columns.Add("成员", 132);
+            _lvPeers.Columns.Add("虚拟 IP", 88);
+            _lvPeers.Columns.Add("方式", 48);
+            _lvPeers.Columns.Add("延迟", 58);
+            _lvPeers.Columns.Add("丢包", 44);
             _lvPeers.OwnerDraw = false;   // 交给系统画：系统原生绘制，最稳
             _lvPeers.BackColor = T.Card;
             _lvPeers.ForeColor = T.Text;
@@ -2482,7 +2922,7 @@ namespace Vela
             _peersHead = new PeersHead
             {
                 Source = delegate { return _lvPeers; },
-                Bounds = new Rectangle(14, 44, 404, 26)
+                Bounds = new Rectangle(14, 44, 386, 26)
             };
             peers.Controls.Add(_peersHead);
             _peersHead.BringToFront();
@@ -2506,6 +2946,9 @@ namespace Vela
                     fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             };
             peers.Controls.Add(_lvPeers);
+            _lvPeersScroll = new MiniListScroll(_lvPeers, true) { Bounds = new Rectangle(14 + 386 - 12, 72, 12, 60) };
+            peers.Controls.Add(_lvPeersScroll);
+            _lvPeersScroll.BringToFront();
 
             _lblMyAddr = new Label
             {
@@ -2514,7 +2957,7 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(14, 126, 404, 20)
+                Bounds = new Rectangle(14, 126, 386, 20)
             };
             peers.Controls.Add(_lblMyAddr);
         }
@@ -2587,7 +3030,7 @@ namespace Vela
         // ============================================================ 传输页
         void BuildTransfer(Panel host)
         {
-            var c = new Card { Bounds = new Rectangle(10, 6, 430, 482), Title = "发送文件", Hint = "支持拖拽添加，或使用下方按钮选择" };
+            var c = new Card { Bounds = new Rectangle(10, 64, 430, 430), Title = "发送文件", Hint = "支持拖拽添加，或使用下方按钮选择" };
             _cXferLeft = c;
             host.Controls.Add(c);
 
@@ -2598,13 +3041,16 @@ namespace Vela
                 ForeColor = T.Sub,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(18, 66)
+                Location = new Point(18, 54)
             });
 
-            _peerBar = new Panel { Bounds = new Rectangle(18, 88, 392, 32), BackColor = Color.Transparent };
+            _peerBar = new Panel { Bounds = new Rectangle(18, 80, 392, 32), BackColor = Color.Transparent };
             c.Controls.Add(_peerBar);
+            _btnTo = new Btn { Kind = Btn.Style.Soft, Bounds = new Rectangle(0, 0, 392, 30), Font = T.F(8.6f), Text = "选择收件人…" };
+            _btnTo.Click += delegate { ShowPeerMenu(); };
+            _peerBar.Controls.Add(_btnTo);
 
-            _dropZone = new Card { Bounds = new Rectangle(18, 126, 392, 132), Radius = 14, Back = T.Card, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            _dropZone = new Card { Bounds = new Rectangle(18, 118, 392, 118), Radius = 14, Back = T.Card, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             _dropZone.BorderColor = Color.Transparent;
             _dropZone.AllowDrop = true;
             _dropZone.Paint += delegate (object s2, PaintEventArgs e2)
@@ -2776,7 +3222,7 @@ namespace Vela
             c.Controls.Add(note);
             c.SizeChanged += delegate { SyncXferChildren(); };   // 兜底：父卡片尺寸变化时立即纠正
 
-            var c2 = new Card { Bounds = new Rectangle(450, 6, 334, 476), Title = "传输记录", Hint = "点击已完成记录可直接打开对应文件" };
+            var c2 = new Card { Bounds = new Rectangle(450, 64, 334, 430), Title = "传输记录", Hint = "点击已完成记录可直接打开对应文件" };
             _cXferRight = c2;
             _cbAllowTx = new CheckBox
             {
@@ -2802,7 +3248,7 @@ namespace Vela
             c2.Controls.Add(_txList);
 
             _btnTxClear = new Btn { Text = "清空记录", Kind = Btn.Style.Ghost, Bounds = new Rectangle(14, 428, 88, 30), Font = T.F(8.4f) };
-            _btnTxClear.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            _btnTxClear.Anchor = AnchorStyles.Left;
             _btnTxClear.Click += delegate
             {
                 _hub.ClearFinished();
@@ -2817,9 +3263,9 @@ namespace Vela
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(112, 458, 210, 18),
+                Bounds = new Rectangle(c2.Width - 226, 446, 190, 18),
                 TextAlign = ContentAlignment.MiddleRight,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
+                Anchor = AnchorStyles.Left | AnchorStyles.Right
             };
             c2.Controls.Add(_lblTxSelf);
             RefreshPeerCombo();
@@ -2847,7 +3293,7 @@ namespace Vela
 
         void RefreshPeerCombo()
         {
-            if (_peerBar == null) return;
+            if (_peerBar == null || _btnTo == null) return;
             var want = new List<string>();
             if (_link.State == "已连接")
             {
@@ -2858,68 +3304,70 @@ namespace Vela
             if (sig == _peerSig) return;
             _peerSig = sig;
 
-            _peerBar.Controls.Clear();
-            _peerChips.Clear();
-
             if (want.Count == 0)
             {
-                _peerBar.Controls.Add(new Label
-                {
-                    Text = "暂无其他成员 · 对方加入同一组后将自动显示",
-                    Font = T.F(8.4f),
-                    ForeColor = T.Dim,
-                    BackColor = Color.Transparent,
-                    AutoSize = false,
-                    Bounds = new Rectangle(0, 6, 392, 20)
-                });
                 _selPeer = "";
+                _btnTo.Text = "暂无其他成员 · 对方加入同一组后显示";
+                _btnTo.Enabled = false;
+                _btnTo.Kind = Btn.Style.Soft;
+                _btnTo.Invalidate();
                 return;
             }
+            if (_selPeer.Length == 0 || !want.Contains(_selPeer)) _selPeer = want[0];
+            _btnTo.Enabled = true;
+            UpdateToButton();
+        }
 
-            int x = 0;
-            int shown = 0;
-            foreach (var ip0 in want)
+        void UpdateToButton()
+        {
+            if (_btnTo == null) return;
+            if (_selPeer.Length == 0)
             {
-                if (shown >= 3) break;
-                string ip = ip0;
-                var b = new Btn
+                _btnTo.Text = "选择收件人…";
+                _btnTo.Kind = Btn.Style.Soft;
+            }
+            else
+            {
+                _btnTo.Text = "收件人：" + _selPeer + "    ▾";
+                _btnTo.Kind = Btn.Style.Ghost;
+            }
+            _btnTo.Invalidate();
+        }
+
+        void ShowPeerMenu()
+        {
+            if (_link.State != "已连接") return;
+            var peers = new List<Peer>();
+            foreach (var p in _link.Peers()) if (p.Vip != null) peers.Add(p);
+            if (peers.Count == 0) return;
+
+            var menu = new ContextMenuStrip
+            {
+                ShowImageMargin = false,
+                BackColor = T.Card,
+                ForeColor = T.Text,
+                Font = T.F(8.8f),
+                Renderer = new ToolStripProfessionalRenderer(new VelaMenuColors(T.Light))
+            };
+            foreach (var p in peers)
+            {
+                string ip = p.Vip.ToString();
+                var it = new ToolStripMenuItem(ip + (p.Direct ? "   · 直连" : "   · 中转"))
                 {
-                    Text = ip,
-                    Kind = Btn.Style.Ghost,
-                    Bounds = new Rectangle(x, 0, 104, 30),
-                    Font = T.F(8.4f)
+                    Checked = ip == _selPeer,
+                    CheckOnClick = false
                 };
-                b.Click += delegate { SelectPeer(ip); };
-                _peerBar.Controls.Add(b);
-                _peerChips[ip] = b;
-                x += 110;
-                shown++;
+                it.Click += delegate { SelectPeer(ip); };
+                menu.Items.Add(it);
             }
-            if (want.Count > shown)
-            {
-                _peerBar.Controls.Add(new Label
-                {
-                    Text = "+" + (want.Count - shown),
-                    Font = T.F(8.2f),
-                    ForeColor = T.Dim,
-                    BackColor = Color.Transparent,
-                    AutoSize = false,
-                    Bounds = new Rectangle(x, 8, 30, 18)
-                });
-            }
-
-            string pick = (_selPeer.Length > 0 && _peerChips.ContainsKey(_selPeer)) ? _selPeer : want[0];
-            SelectPeer(pick);
+            menu.Closed += delegate { menu.Dispose(); };
+            menu.Show(_btnTo, new Point(0, _btnTo.Height + 4));
         }
 
         void SelectPeer(string ip)
         {
             _selPeer = ip;
-            foreach (var kv in _peerChips)
-            {
-                kv.Value.Kind = kv.Key == ip ? Btn.Style.Primary : Btn.Style.Ghost;
-                kv.Value.Invalidate();
-            }
+            UpdateToButton();
         }
 
         string PickedPeer()
@@ -3046,7 +3494,7 @@ namespace Vela
         // ============================================================ 诊断页
         void BuildDiag(Panel host)
         {
-            var c = new Card { Bounds = new Rectangle(10, 6, 774, 502), Title = "自检", Hint = "从头到尾跑一遍，哪一步红了就是哪一步的问题" };
+            var c = new Card { Bounds = new Rectangle(10, 64, 774, 430), Title = "自检", Hint = "从头到尾跑一遍，哪一步红了就是哪一步的问题" };
             _cDiag = c;
             host.Controls.Add(c);
 
@@ -3093,16 +3541,21 @@ namespace Vela
 
             _tbDiag = new RichTextBox
             {
-                Bounds = new Rectangle(18, 104, 738, 380),
+                Bounds = new Rectangle(18, 104, 726, 380),
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card2,
                 ForeColor = T.Sub,
                 Font = new Font(T.MonoFont, 9.5f),
                 ReadOnly = true,
                 DetectUrls = false,
-                WordWrap = false
+                WordWrap = false,
+                ScrollBars = RichTextBoxScrollBars.None
             };
             c.Controls.Add(_tbDiag);
+
+            _diagScroll = new MiniScroll(_tbDiag, false);
+            _diagScroll.Bounds = new Rectangle(744, 106, 12, 376);
+            c.Controls.Add(_diagScroll);
             _lblDiagEmpty = new Label
             {
                 Text = "尚未执行自检。\n\n" +
@@ -3127,7 +3580,7 @@ namespace Vela
         // ============================================================ 日志页
         void BuildLog(Panel host)
         {
-            var c = new Card { Bounds = new Rectangle(10, 6, 774, 502), Title = "运行日志", Hint = "排查问题时把这里的内容发出来" };
+            var c = new Card { Bounds = new Rectangle(10, 64, 774, 430), Title = "运行日志", Hint = "排查问题时把这里的内容发出来" };
             _cLog = c;
             host.Controls.Add(c);
 
@@ -3214,16 +3667,21 @@ namespace Vela
 
             _tbLog = new RichTextBox
             {
-                Bounds = new Rectangle(18, 96, 738, 388),
+                Bounds = new Rectangle(18, 96, 726, 388),
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card2,
                 ForeColor = T.Sub,
                 Font = new Font(T.MonoFont, 9f),
                 ReadOnly = true,
                 DetectUrls = false,
-                WordWrap = false
+                WordWrap = false,
+                ScrollBars = RichTextBoxScrollBars.None
             };
             c.Controls.Add(_tbLog);
+
+            _logScroll = new MiniScroll(_tbLog, false);
+            _logScroll.Bounds = new Rectangle(744, 98, 12, 384);
+            c.Controls.Add(_logScroll);
             _lblLogEmpty = new Label
             {
                 Text = "日志将在此处滚动显示。若连接失败，可优先查看以下信息：\n" +
@@ -3256,15 +3714,15 @@ namespace Vela
             _cAboutTop = c;
             host.Controls.Add(c);
 
-            var logo = new Card { Bounds = new Rectangle(22, 18, 84, 84), Radius = 18, FillColor = T.Card, BorderColor = T.Card };
+            var logo = new Card { Bounds = new Rectangle(22, 12, 76, 76), Radius = 18, FillColor = T.Card, BorderColor = T.Card, RestShadow = false, NoHighlight = true };
             logo.Paint += delegate (object s, PaintEventArgs e)
             {
-                var ib = T.AppLogo(84);   // 用整图（含透明边）等比居中，避免宽图被裁成两团
+                var ib = T.AppLogo(76);
                 if (ib != null)
                 {
                     e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    int w = (int)(ib.Width * 1.75f), h = (int)(ib.Height * 1.75f);
-                    e.Graphics.DrawImage(ib, new Rectangle((84 - w) / 2, (84 - h) / 2, w, h));
+                    int w = (int)(ib.Width * 1.55f), h = (int)(ib.Height * 1.55f);
+                    e.Graphics.DrawImage(ib, new Rectangle((76 - w) / 2, (76 - h) / 2, w, h));
                 }
             };
             c.Controls.Add(logo);
@@ -3311,15 +3769,11 @@ namespace Vela
             };
             c.Controls.Add(btnVer);
 
-            var btnDocs = new Btn { Text = "使用帮助", Kind = Btn.Style.Ghost, Bounds = new Rectangle(326, 150, 104, 32), Font = T.F(8.6f) };
-            btnDocs.Click += delegate { Navigate(5); };
-            c.Controls.Add(btnDocs);
-
-            _btnAboutUpd = new Btn { Text = "检查更新", BusyText = "检查中", Kind = Btn.Style.Primary, Bounds = new Rectangle(438, 150, 96, 32), Font = T.F(8.6f) };
+            _btnAboutUpd = new Btn { Text = "检查更新", BusyText = "检查中", Kind = Btn.Style.Primary, Bounds = new Rectangle(326, 150, 96, 32), Font = T.F(8.6f) };
             _btnAboutUpd.Click += delegate { CheckUpdate(true); };
             c.Controls.Add(_btnAboutUpd);
 
-            var btnMirror = new Btn { Text = "更新源", Kind = Btn.Style.Ghost, Bounds = new Rectangle(542, 150, 80, 32), Font = T.F(8.6f) };
+            var btnMirror = new Btn { Text = "更新源", Kind = Btn.Style.Ghost, Bounds = new Rectangle(430, 150, 80, 32), Font = T.F(8.6f) };
             btnMirror.Click += delegate
             {
                 using (var f = new MirrorForm()) f.ShowDialog(this);
@@ -3373,9 +3827,10 @@ namespace Vela
             };
             // 用 RichTextBox 承载（和诊断/日志页同一种控件，那两页显示正常）；
             // 自绘卡片上既不能放透明 Label、Paint 也被卡片自身覆盖，这条最稳。
+            int notesH = Math.Max(56, c2H - 100);   // 高度按卡片算，底部留足空间，避免滚到底最后一行被裁
             var notesBox = new RichTextBox
             {
-                Bounds = new Rectangle(18, 56, 738, Math.Max(60, c2H - 72)),   // 高度按卡片算，底部留 16px 给分隔线
+                Bounds = new Rectangle(18, 56, 726, notesH),
                 BorderStyle = BorderStyle.None,
                 BackColor = T.Card,
                 ForeColor = T.Sub,
@@ -3383,11 +3838,17 @@ namespace Vela
                 ReadOnly = true,
                 DetectUrls = false,
                 WordWrap = false,
-                ScrollBars = RichTextBoxScrollBars.Vertical,
-                Text = string.Join("\n", notes)
+                ScrollBars = RichTextBoxScrollBars.None,
+                Text = string.Join("\n", notes) + "\n\n"
             };
             c2.Controls.Add(notesBox);
             notesBox.BringToFront();
+            _aboutNotes = notesBox;
+
+            var notesScroll = new MiniScroll(notesBox, true);
+            notesScroll.Bounds = new Rectangle(744, 58, 12, Math.Max(20, notesH - 4));
+            c2.Controls.Add(notesScroll);
+            _aboutNotesScroll = notesScroll;
 
             // 正文框底部补一条细线：既收住内容，也告诉用户「这里可以往下滚」
             c2.Paint += delegate (object s0, PaintEventArgs e0)
@@ -3404,7 +3865,8 @@ namespace Vela
             _statusBar = bar;
             bar.Paint += delegate (object s0, PaintEventArgs e0)
             {
-                using (var p = new Pen(T.Line)) e0.Graphics.DrawLine(p, 0, 0, bar.Width, 0);
+                using (var p = new Pen(T.Line))
+                    e0.Graphics.DrawLine(p, 0, 0, bar.Width, 0);
             };
             _status = bar;
             Controls.Add(bar);
@@ -3457,8 +3919,47 @@ namespace Vela
             catch (Exception) { }
         }
 
+        /// <summary>团子可活动的页面区域（主窗客户区坐标）。</summary>
+        public Rectangle BlobArea
+        {
+            get
+            {
+                if (_pages != null && _pages.Length > 0 && _pages[0] != null)
+                    return _pages[0].Bounds;
+                return new Rectangle(NavW, BarH, Width - NavW, Height - BarH - StatusH);
+            }
+        }
+
+        BlobOverlay EnsureBlobOverlay()
+        {
+            if (_homeBlob == null || !IsHandleCreated) return null;
+            if (_blobOverlay == null || _blobOverlay.IsDisposed)
+            {
+                _blobOverlay = new BlobOverlay(this, _homeBlob);
+                _blobOverlay.ContextMenuStrip = _homeBlob.ContextMenuStrip;
+                _blobOverlay.Show();
+            }
+            return _blobOverlay;
+        }
+
+        FxOverlay EnsureFx()
+        {
+            if (_fx == null || _fx.IsDisposed) _fx = FxOverlay.Attach(this);
+            return _fx;
+        }
+
+        // 控件矩形 → 主窗客户区坐标（动效层和主窗客户区同尺寸）
+        Rectangle ClientRect(Control c)
+        {
+            if (c == null || c.IsDisposed) return Rectangle.Empty;
+            Point p = c.PointToScreen(Point.Empty);
+            Point o = PointToScreen(Point.Empty);
+            return new Rectangle(p.X - o.X, p.Y - o.Y, c.Width, c.Height);
+        }
+
         void SetState(string st)
         {
+            string prev = _lblState.Text;
             _lblState.Text = st;
             bool ok = st == "已连接";
             bool bad = st == "连接中断" || st == "连接失败";
@@ -3466,6 +3967,10 @@ namespace Vela
             _lblState.ForeColor = ok ? T.Text : T.Sub;
             _btnConn.Enabled = !ok && st != "连接中";
             _btnDisc.Enabled = ok;
+            _btnConn.Success = ok;
+            if (ok) _btnConn.Text = "已连接";
+            else if (!_btnConn.Busy && st != "连接中") _btnConn.Text = "连接";
+            _btnConn.Invalidate();
             if (ok)
             {
                 ServerBook.Remember(_tbServer != null ? _tbServer.Text : "");
@@ -3479,6 +3984,21 @@ namespace Vela
             else if (st == "未连接" || st == "连接中断" || st == "连接失败")
             {
                 _hub.Stop();
+            }
+
+            // 只在“未连接 → 已连接”的跃迁上播一次成功动效
+            if (ok && prev != "已连接")
+            {
+                var fx = EnsureFx();
+                if (fx != null)
+                {
+                    Rectangle b = ClientRect(_btnConn);
+                    fx.Peek(b);
+                    fx.Burst(b);
+                    fx.Flash(ClientRect(_btnConn.Parent), true);
+                    fx.Glow(ClientRect(_statusBar), true);
+                    fx.Toast("已连接 · 可以开始传文件了", 0);
+                }
             }
         }
 
@@ -3499,6 +4019,7 @@ namespace Vela
             if (_link.State != "已连接")
             {
                 if (_lvPeers.Items.Count > 0) _lvPeers.Items.Clear();
+                if (_lvPeersScroll != null) _lvPeersScroll.RefreshFromList();
                 RefreshPeerCombo();
                 return;
             }
@@ -3547,6 +4068,7 @@ namespace Vela
             _lblMyAddr.Text = "我的虚拟 IP " + (_cfg.Vip.Length > 0 ? _cfg.Vip : "-") +
                               "    直连 " + direct + "/" + total +
                               (total > 0 && direct == 0 ? "    全部经服务器中转（双方在 NAT 后）" : "");
+            if (_lvPeersScroll != null) _lvPeersScroll.RefreshFromList();
         }
 
         static string ShortMac(byte[] mac)
@@ -3645,7 +4167,8 @@ namespace Vela
                 Safe(delegate
                 {
                     SetUpdBusy(false);_busy = false;
-                    _btnConn.Text = "连接";
+                    _btnConn.Success = ok;
+                    _btnConn.Text = ok ? "已连接" : "连接";
                     if (!ok)
                     {
                         SetState("连接失败");
@@ -3655,6 +4178,8 @@ namespace Vela
                     else
                     {
                         _reTries = 0;
+                        // 不依赖链路事件是否先到：主动把界面切到已连接，成功动效只触发一次
+                        SetState("已连接");
                         _lblConnHint.Text = "已连上。现在可以去「传输」传文件，或访问对方的内网服务。";
                     }
                 });
@@ -3668,6 +4193,8 @@ namespace Vela
             // 立刻把界面切成“未连接”，收尾放到后台做 —— 否则 TAP 驱动卡住时整窗会冻十几秒
             SetState("未连接");
             _lblConnHint.Text = "已断开。";
+            var fx = EnsureFx();
+            if (fx != null) fx.Toast("已断开", 0);
             try { _link.Stop(); } catch (Exception) { }
         }
 
@@ -3873,6 +4400,7 @@ namespace Vela
             _tbDiag.AppendText(s + "\n");
             _tbDiag.SelectionStart = _tbDiag.TextLength;
             _tbDiag.ScrollToCaret();
+            if (_diagScroll != null) _diagScroll.RefreshFromBox();
         }
 
         void SaveDiag()
@@ -3947,6 +4475,7 @@ namespace Vela
                 _tbLog.ScrollToCaret();
             }
             _tbLog.ResumeLayout();
+            if (_logScroll != null) _logScroll.RefreshFromBox();
         }
 
         void SetLogLevel(int idx)
@@ -4116,7 +4645,7 @@ namespace Vela
                     bool auto = use == null;
                     if (use == null) use = taps[0];
                     _lblDrvDetail.Text = (auto ? "" : "指定：") + use.ConnName
-                        + "（" + Tap.StatusOf(use) + "）· 点此更换";
+                        + "（" + Tap.StatusOf(use) + "）";
                 }
                 else
                 {
@@ -4382,7 +4911,7 @@ namespace Vela
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             // 任何线程上的未处理异常都先把现场写进 vela-crash.log 再让进程结束，
             // 否则客户端会"自己消失"、什么线索都不留
@@ -4401,7 +4930,9 @@ namespace Vela
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 ExeSwap.Cleanup();                 // 清掉上次更新残留的 .old / .new
-                Application.Run(new MainForm());
+                // 主窗先构造（隐藏），开屏播完再显示；--no-splash 可跳过
+                var main = new MainForm();
+                SplashFlow.Run(main, SplashFlow.HasFlag(args, "--no-splash"));
             }
             catch (Exception e)
             {
