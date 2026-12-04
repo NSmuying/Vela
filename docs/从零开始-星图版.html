@@ -81,6 +81,7 @@
   var NS=5, NT=6;
 
   var S={step:0, subs:STEPS.map(function(s){return s.acts.map(function(){return false;});}),
+         mode:'sky', si:-1, k:0, flash:0,
          focus:-1, zoom:0, lastFocus:null, mochiIn:0, collide:0, allDone:false, t:0};
   function stepDone(i){ return S.subs[i].every(Boolean); }
   function nextSub(i){ for(var k=0;k<S.subs[i].length;k++) if(!S.subs[i][k]) return k; return -1; }
@@ -238,17 +239,21 @@
 
   function applyView(){
     if(S.zoom<=.001) return false;
-    var f=S.focus>=0?S.focus:(S.lastFocus==null?5:S.lastFocus);
-    var tg=f>=NS?center():mainPos(f), e=ease(S.zoom), k=1+1.6*e;
-    g.save(); g.translate(W/2,H*.46); g.scale(k,k); g.translate(-tg.x,-tg.y); return true;
+    var tg=camTarget(), k=camK();
+    g.save(); g.translate(W*AX,H*AY); g.scale(k,k); g.translate(-tg.x,-tg.y); return true;
   }
 
-  var FX=0.30, FY=0.50;
+  var AX=0.27, AY=0.50;
+  function camTarget(){
+    if(S.mode==='sub') return (S.si>=NS?mochiSubPos(S.k):subPos(S.si,S.k));
+    if(S.mode==='star') return (S.si>=NS?center():mainPos(S.si));
+    return center();
+  }
+  function camK(){ return 1+1.35*ease(S.zoom); }
   function toWorld(x,y){
     if(S.zoom<=0.001) return {x:x,y:y};
-    var f=S.focus>=0?S.focus:(S.lastFocus==null?5:S.lastFocus);
-    var tg=f>=NS?center():mainPos(f), k=1+1.6*ease(S.zoom);
-    return {x:(x-W/2)/k+tg.x, y:(y-H*.46)/k+tg.y};
+    var tg=camTarget(), k=camK();
+    return {x:(x-W*AX)/k+tg.x, y:(y-H*AY)/k+tg.y};
   }
   function frame(){
     S.t+=1/60;
@@ -310,14 +315,17 @@
       g.strokeStyle='rgba(139,200,235,'+(0.12+0.10*Math.sin(S.t*1.6+li))+')';
       g.lineWidth=1.2; g.beginPath(); g.moveTo(a1.x,a1.y); g.lineTo(b1.x,b1.y); g.stroke(); g.restore(); } }
     if(S.allDone) for(var q2=0;q2<NT;q2++) drawFamily(q2,1,true,false);
-    if(S.focus>=0 && !S.allDone && S.zoom>.15){
-      var nx=nextSub(S.focus);
-      if(nx>=0){ var pp=(S.focus>=NS?mochiSubPos(nx):subPos(S.focus,nx));
-        var mm=(S.focus>=NS?center():mainPos(S.focus));
+    if((S.mode==='sub'||S.mode==='star') && !S.allDone && S.zoom>.15){
+      var nx=(S.mode==='sub')?S.k:-1;
+      if(nx>=0){
+        var pp=(S.si>=NS?mochiSubPos(nx):subPos(S.si,nx));
+        var mm=(S.si>=NS?center():mainPos(S.si));
         g.save(); g.setLineDash([5,9]); g.lineDashOffset=S.t*16;
-        g.strokeStyle='rgba(240,179,91,'+(0.16+0.16*Math.sin(S.t*2.4))+')';
-        g.lineWidth=1.3; g.beginPath(); g.moveTo(mm.x,mm.y); g.lineTo(pp.x,pp.y); g.stroke(); g.restore(); }
-      drawFamily(S.focus,1,false,true); }
+        g.strokeStyle='rgba(240,179,91,'+(0.18+0.18*Math.sin(S.t*2.4))+')';
+        g.lineWidth=1.4; g.beginPath(); g.moveTo(mm.x,mm.y); g.lineTo(pp.x,pp.y); g.stroke(); g.restore();
+      }
+      drawFamily(S.si,1,S.mode==='star',true);
+    }
 
     for(var i2=0;i2<NS;i2++){
       var p=mainPos(i2), isNext=(S.step===i2&&!stepDone(i2)), isD=stepDone(i2);
@@ -349,6 +357,7 @@
     }
 
     if(zoomed) g.restore();
+    if(S.flash>0){ g.save(); g.globalAlpha=S.flash*.55; g.fillStyle='#E6F6FF'; g.fillRect(0,0,W,H); g.restore(); S.flash-=.04; }
     if(S.focus>=0){ S.zoom=Math.min(1,S.zoom+.055); S.lastFocus=S.focus; }
     else S.zoom=Math.max(0,S.zoom-.06);
     if(S.zoom<=.001) S.lastFocus=null;
@@ -358,119 +367,121 @@
   function mochiCenter(){ var c=center(); return {l:{x:c.x-104,y:c.y+34}, r:{x:c.x+104,y:c.y+34}}; }
   function ease(x){ return x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2; }
 
-  /* ================= 终端（数据读取） ================= */
-  var term=document.getElementById('term'), lines=document.getElementById('lines'),
-      tlabel=document.getElementById('tlabel'), btnDone=document.getElementById('btnDone'),
-      btnBack=document.getElementById('btnBack'), esc=document.getElementById('esc');
-  var typing=false;
+  /* ================= 终端 · 交互 ================= */
+var term=document.getElementById('term'), lines=document.getElementById('lines'),
+    tlabel=document.getElementById('tlabel'), btnDone=document.getElementById('btnDone'),
+    btnBack=document.getElementById('btnBack'), esc=document.getElementById('esc');
+var typing=false;
 
-  function typeLine(text,cls,done){
-    var d=document.createElement('div'); if(cls) d.className=cls; lines.appendChild(d);
-    lines.scrollTop=lines.scrollHeight;
-    var i=0; typing=true;
-    (function step(){
-      if(i<=text.length){
-        d.textContent=text.slice(0,i);
-        d.className=(cls||'')+' cur';
-        if(i>0&&i%2===0) tick();
-        i++; setTimeout(step,16);
-      }else{
-        d.className=cls||''; typing=false; lines.scrollTop=lines.scrollHeight;
-        if(done) done();
-      }
-    })();
-  }
+function typeLine(text,cls,cb){
+  var d=document.createElement('div'); if(cls) d.className=cls; lines.appendChild(d);
+  var i=0; typing=true;
+  (function step(){
+    if(i<=text.length){ d.textContent=text.slice(0,i); d.className=(cls||'')+' cur';
+      if(i>0&&i%2===0) tick(); i++; setTimeout(step,13); }
+    else { d.className=cls||''; typing=false; lines.scrollTop=lines.scrollHeight; cb&&cb(); }
+  })();
+}
+function showTerm(on){ if(on){term.classList.add('on');esc.classList.add('on');} else {term.classList.remove('on');esc.classList.remove('on');} }
 
-  function openStep(i){
-    S.focus=i; S.zoom=Math.max(S.zoom,0.001);
-    lines.innerHTML=''; term.classList.add('on'); esc.classList.add('on');
-    tlabel.textContent=i>=NS?'CLIENT · 建立连接':'STEP '+(i+1)+' / 5 · '+STEPS[i].t;
-    btnDone.style.display='none'; btnBack.textContent=i>=NS?'← 返回天幕':'← 返回天幕';
-    typeLine('> 读取任务…',null,function(){
-      typeLine('> '+(STEPS[i].t)+'',null,function(){
-        typeLine('> 共 '+STEPS[i].acts.length+' 个动作，做一步点亮一颗小星',null,function(){
-          typeLine('> '+'▸ '+STEPS[i].acts[nextSub(i)],'cur');
-        });
-      });
+function openMain(i){
+  if(i>NS) return;
+  if(i>S.step) return;            // 前面的没做完，后面是黑星，点不动
+  S.si=i; S.focus=i; S.zoom=Math.max(S.zoom,0.001);
+  S.mode=stepDone(i)?'star':'sub';
+  S.k=Math.max(0,nextSub(i));
+  showTerm(true); lines.innerHTML=''; typing=false;
+  if(S.mode==='star'){
+    tlabel.textContent='STEP '+(i+1)+' / 5 · 完成图';
+    btnDone.style.display='none';
+    typeLine('> 这幅星图已经点亮：'+STEPS[i].t,null,function(){
+      typeLine('> 共 '+STEPS[i].acts.length+' 个动作全部完成','ok');
+      typeLine('> 点「返回天幕」退出观看');
     });
-    updateDoneBtn(i);
-  }
-  function updateDoneBtn(i){
-    var left=nextSub(i);
-    if(left<0){ btnDone.style.display=''; btnDone.textContent=(i>=NS?'完成连接':'下一步 →'); }
-    else btnDone.style.display='none';
-  }
-  function closeStep(){
-    term.classList.remove('on'); esc.classList.remove('on');
-    var i=S.focus, wasDone=stepDone(i);
-    S.focus=-1;
-    if(wasDone && S.step===i) S.step=Math.min(NT,S.step+1);
-    if(S.step>=NS && !S.allDone && S.mochiIn<1) S.mochiIn=.01;
-  }
-
-  function doAction(i,k){
-    if(S.subs[i][k]||k!==nextSub(i)||typing) return;
-    S.subs[i][k]=true; ding(560+k*70);
-    typeLine('✓ '+STEPS[i].acts[k], 'ok', function(){
-      var nx=nextSub(i);
-      if(nx>=0){
-        typeLine('> '+'▸ '+STEPS[i].acts[nx],'cur');
-        updateDoneBtn(i);
-      }else{
-        typeLine('> 全部动作完成 · 星座已成型','ok',function(){
-          chord(); updateDoneBtn(i);
-        });
-      }
+  }else{
+    var n=S.subs[i].length;
+    tlabel.textContent='STEP '+(i+1)+' / 5 · 动作 '+(S.k+1)+'/'+n;
+    btnDone.style.display=''; btnDone.textContent='下一步 →';
+    typeLine('> 第 '+(i+1)+' 步：'+STEPS[i].t,null,function(){
+      typeLine('> 现在做：'+STEPS[i].acts[S.k],'cur');
     });
   }
+}
 
-  /* ================= 交互 ================= */
-  function hit(x,y){
-    if(S.step>=NS&&!S.allDone&&S.mochiIn>.9){
-      var mp=mochiCenter();
-      if(Math.hypot(x-mp.l.x,y-mp.l.y)<54||Math.hypot(x-mp.r.x,y-mp.r.y)<54) return {t:'mochi'};
+function advance(){
+  if(S.mode!=='sub') return;
+  var i=S.si, k=S.k, n=S.subs[i].length;
+  S.subs[i][k]=true; ding(540+k*70); S.flash=.28;
+  lines.innerHTML=''; typing=false;
+  typeLine('✓ '+STEPS[i].acts[k],'ok',function(){
+    var nx=nextSub(i);
+    if(nx>=0){
+      S.k=nx; tlabel.textContent='STEP '+(i+1)+' / 5 · 动作 '+(nx+1)+'/'+n;
+      typeLine('> 现在做：'+STEPS[i].acts[nx],'cur');
+    }else{
+      revealAll(i);
     }
-    for(var i=0;i<NS;i++){ var p=mainPos(i); if(Math.hypot(x-p.x,y-p.y)<36) return {t:'main',i:i}; }
-    if(S.focus>=0){
-      for(var k=0;k<S.subs[S.focus].length;k++){
-        var q=(S.focus>=NS?mochiSubPos(k):subPos(S.focus,k));
-        if(Math.hypot(x-q.x,y-q.y)<24) return {t:'sub',i:S.focus,k:k};
-      }
-    }
-    return null;
-  }
-  cv.addEventListener('click',function(ev){
-    ac(); var w=toWorld(ev.clientX,ev.clientY), x=w.x, y=w.y;
-    if(S.focus>=0){
-      var h=hit(x,y);
-      if(h&&h.t==='sub') doAction(h.i,h.k);
-      else if(!typing) closeStep();
-      return;
-    }
-    var m=hit(x,y);
-    if(m&&m.t==='main') openStep(m.i);
-    else if(m&&m.t==='mochi') openStep(NS);
   });
-  btnBack.onclick=function(e){ e.stopPropagation(); ac(); if(!typing) closeStep(); };
-  btnDone.onclick=function(e){ e.stopPropagation(); ac();
-    var i=S.focus; term.classList.remove('on'); esc.classList.remove('on');
-    if(i>=NS){ finishAll(); } else { closeStep(); }
-  };
+}
 
-  function finishAll(){
-    S.focus=-1; S.allDone=true; S.mochiIn=1; S.collide=0.001; term.classList.remove('on');
-    fanfare();
-    var iv=setInterval(function(){ S.collide=Math.min(1,S.collide+.02); if(S.collide>=1) clearInterval(iv); },16);
-    setTimeout(function(){ arcs=[]; },5000);
-  }
-
-  document.addEventListener('keydown',function(e){
-    if(e.key==='Escape'&&S.focus>=0&&!typing) closeStep();
-    if(e.key==='r'||e.key==='R') location.reload();
-    if(e.key===' '&&S.focus>=0&&stepDone(S.focus)&&S.focus<NS){ e.preventDefault(); closeStep(); }
+function revealAll(i){
+  chord(); S.mode='star'; S.flash=1;
+  tlabel.textContent='STEP '+(i+1)+' / 5 · 完成图';
+  btnDone.style.display='none';
+  typeLine('> 全部动作完成','ok',function(){
+    typeLine('> 星图成型，闪一下返回天幕','ok',function(){
+      setTimeout(function(){ if(i>=NS) finishAll(); else backToSky(true); },900);
+    });
   });
+}
 
-  /* ================= 声音 ================= */
+function backToSky(adv){
+  showTerm(false);
+  S.mode='sky'; S.focus=-1; S.si=-1;
+  if(adv){
+    if(S.si>=0 && false){} 
+  }
+  if(adv){
+    if(S.step<NT) S.step++;
+  }
+  if(S.step>=NS && !S.allDone && S.mochiIn<1) S.mochiIn=.01;
+}
+
+function finishAll(){
+  showTerm(false); S.mode='sky'; S.focus=-1; S.si=-1;
+  S.allDone=true; S.mochiIn=1; S.collide=.001;
+  fanfare(); S.flash=1;
+  var iv=setInterval(function(){ S.collide=Math.min(1,S.collide+.02); if(S.collide>=1) clearInterval(iv); },16);
+  setTimeout(function(){ arcs=[]; },5000);
+}
+
+/* 点画面：只在天幕态有效 */
+cv.addEventListener('click',function(ev){
+  ac();
+  if(S.mode!=='sky') return;
+  var x=ev.clientX,y=ev.clientY;
+  if(S.step>=NS && !S.allDone && S.mochiIn>.9){
+    var mp=mochiCenter();
+    if(Math.hypot(x-mp.l.x,y-mp.l.y)<56||Math.hypot(x-mp.r.x,y-mp.r.y)<56){ openMain(NS); return; }
+  }
+  for(var i=0;i<NS;i++){ var p=mainPos(i);
+    if(Math.hypot(x-p.x,y-p.y)<40){ openMain(i); return; } }
+});
+
+btnBack.onclick=function(e){ e.stopPropagation(); ac(); backToSky(false); };
+btnDone.onclick=function(e){
+  e.stopPropagation(); ac();
+  if(S.mode!=='sub') return;
+  if(nextSub(S.si)>=0){ advance(); }
+  else if(S.si>=NS){ finishAll(); }
+};
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&S.mode!=='sky') backToSky(false);
+  if(e.key==='r'||e.key==='R') location.reload();
+  if(e.key===' '&&S.mode==='sub'){ e.preventDefault(); if(nextSub(S.si)>=0) advance(); else if(S.si>=NS) finishAll(); }
+});
+
+/* ================= 声音 ================= */
   var AC=null;
   function ac(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} } if(AC&&AC.state==='suspended') AC.resume(); return AC; }
   function tone(f,dur,type,vol,slide){
