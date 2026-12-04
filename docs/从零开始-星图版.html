@@ -3,128 +3,136 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vela · 星图与团子：从服务端到连上</title>
+<title>Vela · 星图任务台</title>
 <style>
   :root{
-    --bg:#070A10; --ink:#EAF0FA; --sub:#94A1B6; --dim:#5F6B7E;
-    --blue:#7AA2F7; --pink:#E08FAE; --teal:#5BD6A2; --amber:#F0B35B; --violet:#A78BFA;
+    --bg:#070A11;--ink:#EAF0FA;--sub:#93A1B7;--dim:#5D6A7E;--line:#26324A;
+    --blue:#7AA2F7;--pink:#E08FAE;--teal:#5BD6A2;--violet:#A78BFA;--amber:#F0B35B;
+    --glass:rgba(17,23,34,.86);
   }
   *{box-sizing:border-box}
-  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
-    font:16px/1.7 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;user-select:none}
-  #sky{position:fixed;inset:0;width:100%;height:100%;display:block}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden;
+    font:15.5px/1.7 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;user-select:none}
+  #sky{position:fixed;inset:0;width:100%;height:100%}
   .vig{position:fixed;inset:0;pointer-events:none;
-    background:radial-gradient(1200px 720px at 50% 44%,transparent 38%,rgba(3,5,9,.74) 100%)}
+    background:radial-gradient(1100px 700px at 46% 42%,transparent 40%,rgba(3,5,10,.78) 100%)}
 
-  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-  .step{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-    padding:36px 40px 96px;opacity:0;pointer-events:none;transition:opacity .45s ease,transform .45s ease;transform:scale(.985)}
-  .step.on{opacity:1;pointer-events:auto;transform:none}
+  /* 顶栏 */
+  .top{position:fixed;left:0;right:0;top:0;height:62px;display:flex;align-items:center;gap:16px;
+    padding:0 24px;z-index:5;background:linear-gradient(180deg,rgba(6,9,15,.9),transparent)}
+  .brand{font-weight:800;font-size:17px;letter-spacing:.6px;
+    background:linear-gradient(95deg,var(--pink),var(--violet) 55%,var(--blue));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand small{display:block;font-weight:400;font-size:11px;letter-spacing:2.5px;color:var(--dim);
+    -webkit-text-fill-color:var(--dim)}
+  .segs{display:flex;gap:10px;margin-left:auto;align-items:center}
+  .seg{font-size:12.5px;color:var(--sub);border:1px solid var(--line);border-radius:99px;
+    padding:5px 14px;cursor:pointer;transition:.25s;background:rgba(20,27,40,.6)}
+  .seg.on{color:#0A0F16;background:linear-gradient(95deg,var(--teal),#8FE9C6);border-color:transparent;font-weight:700}
+  .count{margin-left:8px;font-size:12.5px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .count b{color:var(--amber)}
 
-  h1{font-size:clamp(24px,3.2vw,42px);line-height:1.32;margin:0 0 8px;text-align:center;letter-spacing:.5px}
-  h1 b{background:linear-gradient(100deg,var(--pink),var(--violet),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
-  h2{font-size:clamp(19px,2.1vw,27px);margin:0 0 6px;text-align:center}
-  .lead{color:var(--sub);font-size:15px;margin:0;text-align:center;max-width:780px}
-  .kicker{font-size:12px;letter-spacing:3px;color:var(--dim);margin-bottom:10px}
+  /* 星图 */
+  #map{position:fixed;inset:0;width:100%;height:100%;z-index:1}
+  .segline{stroke:#27344C;stroke-width:2;fill:none;stroke-dasharray:5 9;transition:stroke .4s}
+  .segline.lit{stroke:url(#gradLine);stroke-width:2.6;stroke-dasharray:0}
+  .star{cursor:pointer}
+  .star .halo{fill:rgba(122,162,247,.16);opacity:0;transition:opacity .5s, transform .5s;transform-origin:center}
+  .star:hover .halo{opacity:.7}
+  .star .core{fill:#141C29;stroke:#3A4A66;stroke-width:2;transition:.35s}
+  .star .num{fill:#7F8DA3;font:600 12px/1 ui-monospace,Consolas,monospace;text-anchor:middle;transition:.3s}
+  .star .cap{fill:#8C99AE;font-size:12.5px;text-anchor:middle;transition:.3s}
+  .star.cur .core{stroke:var(--amber);stroke-width:2.6;fill:#1B2434}
+  .star.cur .num{fill:var(--amber)}
+  .star.cur .cap{fill:#DFE8F6}
+  .star.cur .halo{opacity:1;animation:pulse 2.2s ease-in-out infinite;fill:rgba(240,179,91,.20)}
+  .star.done .core{fill:rgba(91,214,162,.18);stroke:var(--teal);stroke-width:2.4}
+  .star.done .num{fill:var(--teal)}
+  .star.done .cap{fill:#CFE9DD}
+  .star.flash .halo{animation:flash .8s ease-out}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:.45}50%{transform:scale(1.35);opacity:.95}}
+  @keyframes flash{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(3.2)}}
+  .badge-line{fill:#0C1220;stroke:#33415C}
 
-  /* 团子舞台：独立区域，不压文字 */
-  .hero{height:176px;width:min(560px,92vw);display:flex;align-items:center;justify-content:center;margin-bottom:6px;flex:0 0 auto}
-  .blobs{position:relative;width:460px;height:150px}
-  .mochi{position:absolute;left:50%;top:50%;width:104px;height:74px;margin:-37px 0 0 -52px;
-    border-radius:52px 52px 34px 34px;transition:transform 1s cubic-bezier(.2,.9,.2,1);
-    filter:drop-shadow(0 16px 24px rgba(0,0,0,.5))}
-  .mochi.pink{background:linear-gradient(180deg,#F3C3D0,#E7A7BB);border:2px solid #C98CA0}
-  .mochi.blue{background:linear-gradient(180deg,#BFD3F2,#9DBBE6);border:2px solid #7E9DCB}
-  .mochi .eye{position:absolute;top:26px;width:6px;height:20px;border-radius:4px;background:#1B1F28}
-  .mochi .eye.l{left:32px} .mochi .eye.r{left:56px}
-  .mochi .eye.cur{width:9px;height:15px;border-radius:5px 5px 0 0;border:3px solid #1B1F28;background:transparent;border-bottom:0}
-  .mochi .blush{position:absolute;top:45px;width:14px;height:9px;border-radius:99px;background:rgba(214,120,144,.55)}
-  .mochi .blush.l{left:22px} .mochi .blush.r{left:66px}
-  .mochi .stripe{position:absolute;top:45px;width:16px;height:2px;background:rgba(230,140,160,.85);border-radius:2px;transform:rotate(-28deg)}
-  .mochi .stripe.l{left:24px} .mochi .stripe.r{left:64px}
+  /* 面板 */
+  #panel{position:fixed;right:26px;top:84px;bottom:26px;width:392px;z-index:4;
+    background:var(--glass);border:1px solid var(--line);border-radius:20px;
+    box-shadow:0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    display:flex;flex-direction:column;overflow:hidden;transform:translateX(14px);opacity:0;
+    transition:opacity .4s,transform .4s}
+  #panel.on{opacity:1;transform:none}
+  .p-head{padding:18px 20px 12px;border-bottom:1px solid rgba(255,255,255,.05)}
+  .p-kicker{font-size:11.5px;letter-spacing:2.5px;color:var(--dim);margin-bottom:6px}
+  .p-title{font-size:21px;margin:0 0 6px;letter-spacing:.3px;
+    background:linear-gradient(95deg,#FFFFFF,var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .p-sub{color:var(--sub);font-size:13.5px;margin:0}
+  .p-body{padding:14px 20px;overflow:auto;flex:1 1 auto;scrollbar-width:thin}
+  .p-body::-webkit-scrollbar{width:8px}
+  .p-body::-webkit-scrollbar-thumb{background:#2B3850;border-radius:9px}
 
-  .row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin-top:16px}
-  .card{position:relative;width:238px;min-height:134px;perspective:900px}
-  .card .inner{position:relative;width:100%;min-height:134px;transition:transform .8s cubic-bezier(.4,.1,.2,1);transform-style:preserve-3d}
-  .card.flip .inner{transform:rotateY(180deg)}
-  .face{position:absolute;inset:0;border-radius:16px;padding:14px 16px;backface-visibility:hidden;
-    background:linear-gradient(160deg,rgba(30,38,54,.94),rgba(19,25,37,.94));border:1px solid #2C3850;
-    box-shadow:0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);text-align:left}
-  .face.back{transform:rotateY(180deg);border-color:rgba(122,162,247,.45)}
-  .face b{display:block;font-size:15px;margin-bottom:4px}
-  .face span{color:var(--sub);font-size:13px;line-height:1.6}
-  .face code,.mono{color:#CFE0F5;background:#0E141E;border:1px solid #24304A;border-radius:6px;padding:1px 6px;font-size:12.5px;
-    font-family:ui-monospace,Consolas,monospace}
+  .code{position:relative;background:#080D15;border:1px solid #223050;border-radius:12px;
+    padding:12px 14px;margin:4px 0 12px;overflow:hidden}
+  .code pre{margin:0;font:12.8px/1.85 ui-monospace,Consolas,monospace;color:#CFE0F5;white-space:pre-wrap;word-break:break-all}
+  .code .cmt{color:#5E7392}
+  .copy{position:absolute;right:8px;top:8px;font-size:11.5px;color:var(--sub);background:#152033;
+    border:1px solid #25314A;border-radius:8px;padding:3px 9px;cursor:pointer}
+  .copy:hover{color:var(--ink);border-color:#37496B}
 
-  svg.map{width:min(860px,92vw);height:auto;overflow:visible}
-  .orbit{fill:none;stroke:#28344A;stroke-width:1;stroke-dasharray:3 7}
-  .link{fill:none;stroke:var(--blue);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;transition:stroke-dashoffset 1s ease}
-  .link.on{stroke-dashoffset:0}
-  .link.pink{stroke:var(--pink)}
-  .node{fill:#16202E;stroke:#3A4A66;stroke-width:1.4}
-  .node.star{fill:#1B2740;stroke:var(--blue);stroke-width:1.8;filter:url(#glow)}
-  .lbl{fill:#A9B6C9;font-size:13px;font-family:inherit;text-anchor:middle}
-  .lbl.hi{fill:#EAF0FA;font-weight:700}
-  .ring{fill:none;stroke:#B6546E;stroke-width:10;transition:stroke .5s,stroke-dashoffset .9s}
-  .spark{fill:var(--blue)}
-  .ping{fill:var(--teal)}
+  .chk{list-style:none;margin:6px 0 14px;padding:0}
+  .chk li{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;margin:7px 0;border-radius:10px;
+    background:rgba(24,32,46,.72);border:1px solid #232F45;cursor:pointer;transition:.25s}
+  .chk li:hover{border-color:#37496B;background:rgba(30,40,58,.85)}
+  .chk .box{flex:0 0 auto;width:16px;height:16px;margin-top:3px;border-radius:5px;border:1.6px solid #46587A;
+    display:grid;place-items:center;transition:.25s}
+  .chk .box::after{content:"";width:8px;height:4px;border-left:2px solid #08110C;border-bottom:2px solid #08110C;
+    transform:rotate(-45deg) scale(0);transition:.2s}
+  .chk li.on{border-color:rgba(91,214,162,.5);background:rgba(91,214,162,.10)}
+  .chk li.on .box{background:var(--teal);border-color:var(--teal)}
+  .chk li.on .box::after{transform:rotate(-45deg) scale(1)}
+  .chk li.on span.t{color:#DCEFE7}
+  .chk .t{font-size:13.5px;color:var(--sub);line-height:1.55}
 
-  /* 终端 + 清单 */
-  .term{width:min(760px,93vw);background:rgba(9,13,20,.94);border:1px solid #26324A;border-radius:14px;overflow:hidden;
-    box-shadow:0 22px 50px rgba(0,0,0,.5);text-align:left}
-  .term .tb{display:flex;gap:6px;padding:9px 12px;border-bottom:1px solid #1A2334}
-  .term .tb i{width:10px;height:10px;border-radius:99px;background:#2C3B52}
-  .term pre{margin:0;padding:12px 16px;font:13px/1.9 ui-monospace,Consolas,monospace;color:#CFE0F5;white-space:pre-wrap;word-break:break-all;min-height:88px}
-  .cur{display:inline-block;width:8px;height:15px;background:var(--teal);vertical-align:-2px;animation:blink .9s steps(1) infinite}
-  @keyframes blink{50%{opacity:0}}
-  .checks{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}
-  .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);background:rgba(22,29,42,.85);
-    border:1px solid #26324A;border-radius:99px;padding:7px 14px;opacity:.35;transform:translateY(6px);transition:.4s}
-  .chk.on{opacity:1;transform:none;color:var(--ink);border-color:rgba(91,214,162,.45);background:rgba(91,214,162,.08)}
-  .chk .d{width:9px;height:9px;border-radius:99px;background:#3B4658;transition:.3s}
-  .chk.on .d{background:var(--teal);box-shadow:0 0 0 4px rgba(91,214,162,.16)}
-  .hintline{color:var(--dim);font-size:12.5px;margin-top:12px;text-align:center}
+  .p-foot{padding:12px 20px 16px;border-top:1px solid rgba(255,255,255,.05);display:flex;gap:10px;align-items:center}
+  .btn{font:inherit;font-size:14px;border-radius:11px;padding:10px 16px;cursor:pointer;border:1px solid #2C3A54;
+    background:#182234;color:var(--ink);transition:.25s}
+  .btn:hover{background:#223048;border-color:#3B4E70}
+  .btn.main{flex:1;border:0;font-weight:800;color:#08120D;
+    background:linear-gradient(95deg,var(--teal),#8FE9C6)}
+  .btn.main:disabled{background:#22304A;color:#67788F;cursor:not-allowed}
+  .btn.ghost{padding:10px 12px}
+  .p-tip{font-size:12px;color:var(--dim);margin-top:8px;text-align:center;min-height:18px}
 
-  .form{width:min(430px,92vw);text-align:left;margin-top:8px}
-  .fld{margin:10px 0;opacity:.25;transition:opacity .4s}
-  .fld.on{opacity:1}
-  .fld label{display:block;font-size:12px;color:var(--dim);margin-bottom:5px}
-  .fld .box{background:rgba(20,26,38,.9);border:1px solid #2A3648;border-radius:10px;padding:9px 12px;font-size:14px;
-    transition:border-color .35s,box-shadow .35s}
-  .fld.ok .box{border-color:rgba(91,214,162,.55);box-shadow:0 0 0 3px rgba(91,214,162,.10)}
-  .conn{margin-top:13px;text-align:center;font-weight:700;color:#08100C;border-radius:11px;padding:10px;
-    background:linear-gradient(90deg,var(--teal),#8AE8C2);opacity:0;transform:translateY(6px);transition:.45s}
-  .conn.on{opacity:1;transform:none}
+  /* 下一步提示 */
+  #toast{position:fixed;left:26px;bottom:26px;z-index:6;display:flex;gap:12px;align-items:center;
+    background:rgba(17,23,34,.92);border:1px solid #2B3850;border-left:3px solid var(--amber);
+    border-radius:12px;padding:12px 16px;max-width:420px;opacity:0;transform:translateY(12px);
+    transition:.4s;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+  #toast.on{opacity:1;transform:none}
+  #toast b{color:var(--amber);font-size:13px}
+  #toast span{font-size:13px;color:var(--sub)}
 
-  .hearts{display:flex;gap:12px;justify-content:center;margin-top:12px}
-  .hearts i{width:11px;height:11px;border-radius:99px;background:#2C3B52;transition:.3s}
-  .hearts i.ok{background:var(--teal);box-shadow:0 0 0 6px rgba(91,214,162,.16);animation:pop .5s both}
-  @keyframes pop{from{transform:scale(.3);opacity:.2}to{transform:none;opacity:1}}
+  /* 终章 */
+  #finale{position:fixed;inset:0;z-index:9;display:none;place-items:center;text-align:center;
+    background:radial-gradient(800px 600px at 50% 45%,rgba(12,22,36,.86),rgba(4,6,10,.97))}
+  #finale.on{display:grid;animation:fadeIn .6s both}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  #finale .inner{position:relative;z-index:2;padding:30px}
+  #finale h2{font-size:clamp(28px,4vw,46px);margin:0 0 10px;
+    background:linear-gradient(95deg,var(--teal),#BFEFD8 40%,var(--blue));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  #finale p{color:var(--sub);margin:0 0 8px}
+  #finale .kv{display:inline-flex;gap:18px;flex-wrap:wrap;justify-content:center;margin:16px 0 22px}
+  #finale .kv i{font-style:normal;font-size:13px;color:#CFE0F5;background:rgba(23,32,46,.9);
+    border:1px solid #2B3850;border-radius:99px;padding:8px 14px}
+  #finale .acts{display:flex;gap:12px;justify-content:center}
+  #finale .btn.main{flex:0 0 auto}
+  #vc{position:fixed;inset:0;z-index:1}
 
-  .wave{position:absolute;left:50%;top:44%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:99px;
-    border:2px solid rgba(167,139,250,.9);opacity:0;pointer-events:none}
-  .wave.go{animation:waveOut .9s ease-out forwards}
-  @keyframes waveOut{0%{opacity:.95;transform:scale(1)}100%{opacity:0;transform:scale(20)}}
-
-  .badges{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:14px}
-  .badge{display:flex;align-items:center;gap:9px;background:rgba(22,29,42,.9);border:1px solid #2B3850;
-    border-radius:99px;padding:8px 15px;font-size:13.5px;opacity:0;transform:translateY(8px);transition:.5s}
-  .badge.on{opacity:1;transform:none}
-  .badge .d{width:9px;height:9px;border-radius:99px;background:var(--teal)}
-
-  .hud{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;padding:14px 24px 18px;
-    background:linear-gradient(180deg,transparent,rgba(5,7,11,.88) 55%)}
-  .hud .dots{display:flex;gap:6px}
-  .hud .dots i{width:7px;height:7px;border-radius:99px;background:#2A3547;transition:.3s}
-  .hud .dots i.on{background:var(--violet);box-shadow:0 0 10px rgba(167,139,250,.85)}
-  .hud .dots i.done{background:#41557A}
-  .hud .bar{flex:1;height:2px;background:#1B2331;border-radius:2px;overflow:hidden}
-  .hud .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--blue));transition:width .4s}
-  .hud .tip{font-size:12px;color:var(--dim)}
-  .kbd{border:1px solid #2E3A4C;border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:11px;color:var(--sub)}
-  .hud button{font:inherit;font-size:13px;color:var(--ink);background:rgba(28,37,54,.9);border:1px solid #31415E;
-    border-radius:9px;padding:7px 13px;cursor:pointer}
-  .hud button:hover{background:#233049}
+  @media (max-width:980px){
+    #panel{left:14px;right:14px;top:auto;bottom:14px;width:auto;max-height:56%}
+    .star .cap{display:none}
+  }
   @media (prefers-reduced-motion:reduce){ *{animation-duration:.001s!important;transition-duration:.001s!important} }
 </style>
 </head>
@@ -132,374 +140,308 @@
 <canvas id="sky"></canvas>
 <div class="vig"></div>
 
-<div id="stage">
+<svg id="map" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="gradLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5BD6A2"/><stop offset="1" stop-color="#7AA2F7"/>
+    </linearGradient>
+    <radialGradient id="starGlow"><stop offset="0" stop-color="#EAF0FA" stop-opacity=".95"/>
+      <stop offset=".45" stop-color="#96B6EF" stop-opacity=".35"/><stop offset="1" stop-color="#96B6EF" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g id="lines"></g>
+  <g id="stars"></g>
+</svg>
 
-  <!-- 1 封面 -->
-  <section class="step" data-fx="cover">
-    <div class="hero"><div class="blobs">
-      <div class="mochi pink" id="mA" style="transform:translate(-320px,16px) rotate(-14deg)"><span class="eye l"></span><span class="eye r"></span><span class="blush l"></span><span class="blush r"></span></div>
-      <div class="mochi blue" id="mB" style="transform:translate(320px,16px) rotate(14deg)"><span class="eye cur l"></span><span class="eye cur r"></span><span class="stripe l"></span><span class="stripe r"></span></div>
-    </div></div>
-    <div class="kicker">VELA · 星图与团子</div>
-    <h1>把两个团子，<b>接进同一片星空</b></h1>
-    <p class="lead">从一台空服务器开始，到两台电脑能互相 ping 通。<br>每按一下，画面走一步。</p>
-  </section>
-
-  <!-- 2 原理 -->
-  <section class="step" data-fx="map">
-    <div class="kicker">为什么需要一台服务器</div>
-    <h2>你们两个都在路由器后面，互相看不见</h2>
-    <p class="lead">所以找一台有公网地址的机器当「中转星」—— 它谁都看得见。</p>
-    <svg class="map" viewBox="0 0 860 300">
-      <defs><filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
-        <feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-      </filter></defs>
-      <circle class="orbit" cx="430" cy="150" r="118"/>
-      <circle class="orbit" cx="430" cy="150" r="196" style="opacity:.5"/>
-      <path class="link" id="L1" d="M212 210 Q320 190 430 150"/>
-      <path class="link pink" id="L2" d="M648 210 Q540 190 430 150"/>
-      <circle class="node star" cx="430" cy="150" r="26"/>
-      <text class="lbl hi" x="430" y="196">中转星</text>
-      <circle class="node" cx="196" cy="214" r="20"/>
-      <text class="lbl" x="196" y="256">你的团子</text>
-      <circle class="node" cx="664" cy="214" r="20"/>
-      <text class="lbl" x="664" y="256">朋友的团子</text>
-    </svg>
-  </section>
-
-  <!-- 3 服务端① -->
-  <section class="step" data-fx="server1">
-    <div class="kicker">服务端 · 第 1 步 / 共 5 步</div>
-    <h2>先拿到服务器的两样信息</h2>
-    <p class="lead">你已经买了服务器，这里只需要抄两串值。</p>
-    <div class="row">
-      <div class="card" id="c1"><div class="inner">
-        <div class="face"><b>① 公网 IP</b><span>云控制台首页那串地址，形如 <code>203.0.113.10</code></span></div>
-        <div class="face back"><b>公网 IP</b><span><code>203.0.113.10</code><br>客户端第一格就填它。</span></div>
-      </div></div>
-      <div class="card" id="c2"><div class="inner">
-        <div class="face"><b>② 一个端口</b><span>默认 9528，UDP；没被占用就不用改。</span></div>
-        <div class="face back"><b>端口</b><span><code>9528/udp</code><br>放行、启动、客户端三处要一致。</span></div>
-      </div></div>
-    </div>
-  </section>
-
-  <!-- 4 服务端② 放行端口 -->
-  <section class="step" data-fx="port">
-    <div class="kicker">服务端 · 第 2 步 / 共 5 步</div>
-    <h2>在防火墙开一条缝</h2>
-    <p class="lead">云控制台的「安全组」里放行 <b>UDP 9528</b>，别的端口一律别开。</p>
-    <svg class="map" viewBox="0 0 860 260" style="max-height:250px">
-      <circle id="gate" cx="430" cy="128" r="84" fill="none" stroke="#B6546E" stroke-width="10" stroke-dasharray="528" stroke-dashoffset="0"/>
-      <text class="lbl hi" x="430" y="134" style="font-size:16px">9528 / UDP</text>
-      <path d="M120 128 H338" stroke="rgba(122,162,247,.55)" stroke-width="2" fill="none" stroke-dasharray="6 8"/>
-      <circle id="pkt" cx="120" cy="128" r="6" class="ping" style="opacity:0"/>
-    </svg>
-    <p class="hintline">只放行这一个 UDP 端口；TCP 不需要。</p>
-  </section>
-
-  <!-- 5 服务端③ Linux 安装 -->
-  <section class="step" data-fx="linux">
-    <div class="kicker">服务端 · 第 3 步 / 共 5 步</div>
-    <h2>Linux：三条命令装完</h2>
-    <div class="term"><div class="tb"><i></i><i></i><i></i></div>
-      <pre><span id="typedA"></span><span class="cur"></span></pre>
-    </div>
-    <div class="checks">
-      <div class="chk" id="la"><span class="d"></span>服务已启动（listening）</div>
-      <div class="chk" id="lb"><span class="d"></span>已设为开机自启</div>
-      <div class="chk" id="lc"><span class="d"></span>正在监听 UDP 9528</div>
-    </div>
-    <p class="hintline">Ubuntu / Debian / CentOS 通用；脚本会自动建 systemd 服务。</p>
-  </section>
-
-  <!-- 6 服务端④ Windows 安装 -->
-  <section class="step" data-fx="windows">
-    <div class="kicker">服务端 · 第 4 步 / 共 5 步</div>
-    <h2>Windows Server：一个脚本装完</h2>
-    <div class="term"><div class="tb"><i></i><i></i><i></i></div>
-      <pre><span id="typedB"></span><span class="cur"></span></pre>
-    </div>
-    <div class="checks">
-      <div class="chk" id="wa"><span class="d"></span>计划任务 VelaServer 已创建</div>
-      <div class="chk" id="wb"><span class="d"></span>防火墙已放行 UDP 9528</div>
-      <div class="chk" id="wc"><span class="d"></span>日志里出现 listening</div>
-    </div>
-    <p class="hintline">需要先装 Python 3.7+（勾选 Add to PATH），脚本会装在 C:\Vela。</p>
-  </section>
-
-  <!-- 7 服务端⑤ 建组 -->
-  <section class="step" data-fx="group">
-    <div class="kicker">服务端 · 第 5 步 / 共 5 步</div>
-    <h2>建一个组，配一把钥匙</h2>
-    <p class="lead">组名 + 密码 = 门牌和钥匙；客户端必须填得一模一样。</p>
-    <div class="row">
-      <div class="card flip" id="g1"><div class="inner">
-        <div class="face"><b>组名</b><span>大家约定同一个名字，区分大小写。</span></div>
-        <div class="face back"><b><code>mygroup</code></b><span>服务端建组时写的，就是它。</span></div>
-      </div></div>
-      <div class="card flip" id="g2"><div class="inner">
-        <div class="face"><b>密码</b><span>相当于钥匙，别用 123456。</span></div>
-        <div class="face back"><b><code>MyPass123</code></b><span>两端一致才能进同一个组。</span></div>
-      </div></div>
-    </div>
-    <p class="hintline">改组不用重装：Linux 跑 <span class="mono">manage-groups.py</span>，Windows 重跑脚本带 <span class="mono">-Group</span>。</p>
-  </section>
-
-  <!-- 8 客户端① -->
-  <section class="step" data-fx="client1">
-    <div class="kicker">客户端 · 第 1 步 / 共 2 步</div>
-    <h2>四个格子，照着填</h2>
-    <div class="form">
-      <div class="fld" id="fa"><label>服务器地址</label><div class="box">203.0.113.10:9528</div></div>
-      <div class="fld" id="fb"><label>组名</label><div class="box">mygroup</div></div>
-      <div class="fld" id="fc"><label>密码</label><div class="box">••••••••</div></div>
-      <div class="fld" id="fd"><label>我的虚拟 IP</label><div class="box">10.99.7.2（朋友用 .3）</div></div>
-      <div class="conn" id="conn">✓ 填好了，可以连接</div>
-    </div>
-  </section>
-
-  <!-- 9 客户端② 连接 -->
-  <section class="step" data-fx="connect">
-    <div class="kicker">客户端 · 第 2 步 / 共 2 步</div>
-    <h2>点「连接」</h2>
-    <p class="lead">数据先飞到中转星，再由它转给对面。</p>
-    <svg class="map" viewBox="0 0 860 300">
-      <path class="link" id="K1" d="M196 214 Q320 186 430 150"/>
-      <path class="link pink" id="K2" d="M430 150 Q540 186 664 214"/>
-      <circle class="node star" cx="430" cy="150" r="26"/>
-      <circle class="node" cx="196" cy="214" r="20" id="nA"/>
-      <circle class="node" cx="664" cy="214" r="20" id="nB"/>
-      <circle id="q1" cx="196" cy="214" r="5" class="spark" style="opacity:0"/>
-      <circle id="q2" cx="430" cy="150" r="5" class="spark" style="opacity:0"/>
-    </svg>
-    <div class="wave" id="w2" style="top:46%"></div>
-  </section>
-
-  <!-- 10 成功 -->
-  <section class="step" data-fx="done">
-    <div class="kicker">完成</div>
-    <h1>两个团子，<b>碰上了</b></h1>
-    <div class="hero"><div class="blobs">
-      <div class="mochi pink" id="dA" style="transform:translate(-150px,8px)"><span class="eye l"></span><span class="eye r"></span><span class="blush l"></span><span class="blush r"></span></div>
-      <div class="mochi blue" id="dB" style="transform:translate(150px,8px)"><span class="eye cur l"></span><span class="eye cur r"></span><span class="stripe l"></span><span class="stripe r"></span></div>
-    </div></div>
-    <p class="lead">它们现在在同一个内网里，就像插在同一台路由器上。</p>
-    <div class="hearts" id="hearts"><i></i><i></i><i></i></div>
-    <div class="badges">
-      <div class="badge" id="b1"><span class="d"></span>能互相 ping</div>
-      <div class="badge" id="b2"><span class="d"></span>能传文件</div>
-      <div class="badge" id="b3"><span class="d"></span>能一起玩</div>
-    </div>
-    <p class="hintline">卡住时：客户端「诊断 → 开始自检」，会逐条告诉你哪一环断了。</p>
-    <div class="wave" id="w3" style="top:38%"></div>
-  </section>
-
+<div class="top">
+  <div class="brand">Vela<small>星图任务台</small></div>
+  <div class="segs">
+    <div class="seg on" data-os="linux">Linux 服务端</div>
+    <div class="seg" data-os="win">Windows 服务端</div>
+  </div>
+  <div class="count">已点亮 <b id="cnt">0</b> / 6</div>
 </div>
 
-<div class="hud">
-  <div class="dots" id="dots"></div>
-  <div class="bar"><i id="bar"></i></div>
-  <span class="tip">点击 / <span class="kbd">空格</span> 下一步 · 右键 / <span class="kbd">←</span> 上一步</span>
-  <button id="sound">音效：开</button>
-  <button id="replay">重播</button>
+<aside id="panel">
+  <div class="p-head">
+    <div class="p-kicker" id="pk">第 1 步 / 共 6 步</div>
+    <h2 class="p-title" id="pt">先记下两串值</h2>
+    <p class="p-sub" id="ps">后面每一步都要用到它们。</p>
+  </div>
+  <div class="p-body" id="pb"></div>
+  <div class="p-foot">
+    <button class="btn ghost" id="prev">←</button>
+    <button class="btn main" id="go">完成这一步，点亮星星</button>
+    <button class="btn ghost" id="nextStep">→</button>
+  </div>
+  <div class="p-tip" id="tip">勾选清单里的全部条目后即可点亮</div>
+</aside>
+
+<div id="toast"><b id="tk">下一步</b><span id="tt">…</span></div>
+
+<div id="finale">
+  <canvas id="vc"></canvas>
+  <div class="inner">
+    <h2>服务端就绪 ✦ 六颗星全部点亮</h2>
+    <p>现在打开客户端，把下面四项填进去，就能连上你自己的内网。</p>
+    <div class="kv" id="fkv"></div>
+    <div class="acts">
+      <button class="btn main" id="copyAll">复制客户端参数</button>
+      <button class="btn" id="again">再看一遍星星</button>
+    </div>
+    <p style="margin-top:14px;font-size:12.5px;color:#5D6A7E">连不上？客户端「诊断 → 开始自检」会逐条指出断在哪一环。</p>
+  </div>
 </div>
 
 <script>
 (function(){
-  /* ---------- 声音（WebAudio 合成，无外部文件） ---------- */
-  var AC=null, sndOn=true;
-  function ac(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return AC; }
-  function env(g,t0,a,d,peak){
-    g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(peak,t0+a);
-    g.gain.exponentialRampToValueAtTime(.0001,t0+a+d);
-  }
-  function tone(f,dur,type,vol,slide){
-    if(!sndOn) return; var c=ac(); if(!c) return;
-    var t=c.currentTime, o=c.createOscillator(), g=c.createGain();
+  /* ================= 数据 ================= */
+  var PORT='9528', GROUP='mygroup', PASS='MyPass123';
+  var IPV4='203.0.113.10';
+
+  var MODS=[
+    {id:'info', cap:'记下两串值',
+     title:'先记下两串值',
+     sub:'公网 IP 和端口，是后面所有配置的共同依据。',
+     code:function(){return '<span class="cmt"># 云控制台首页能看到</span>\n公网 IP：'+IPV4+'\n端口：'+PORT+'（UDP）';},
+     chk:['已记下公网 IP','确认 '+PORT+' 没有被别的程序占用']},
+
+    {id:'port', cap:'放行端口',
+     title:'在安全组放行 UDP '+PORT,
+     sub:'只放行这一个端口，别的一律不动。',
+     code:function(){return '<span class="cmt"># 云控制台 → 安全组 → 入方向 → 添加规则</span>\n协议：UDP\n端口：'+PORT+'\n来源：0.0.0.0/0';},
+     chk:['安全组里已添加这条规则','协议确认是 UDP，不是 TCP']},
+
+    {id:'install', cap:'安装服务端',
+     title:'一键安装服务端',
+     sub:'装完会自动设为开机自启，并监听上面的端口。',
+     code:function(){
+        if(S.os==='win') return '<span class="cmt"># 管理员 PowerShell，解压到 C:\\vela-server 后进入该目录</span>\npowershell -ExecutionPolicy Bypass -File install-windows.ps1 `\n    -Port '+PORT+' -Group "'+GROUP+':'+PASS+'"';
+        return '<span class="cmt"># 上传/下载 Vela-server.zip 到服务器后</span>\nunzip -o Vela-server.zip -d vela-server\ncd vela-server\nsudo bash deploy.sh --port '+PORT+' --group "'+GROUP+':'+PASS+'"';
+     },
+     chk:['终端里出现 listening','服务已设为开机自启']},
+
+    {id:'group', cap:'建组配钥匙',
+     title:'建一个组，配一把钥匙',
+     sub:'组名 + 密码 = 门牌和钥匙；客户端必须填得一模一样。',
+     code:function(){return '组名：'+GROUP+'\n密码：'+PASS;},
+     chk:['组名已确定（区分大小写）','密码已记下，且不是 123456']},
+
+    {id:'client', cap:'填客户端',
+     title:'客户端只填四格',
+     sub:'把前面记下的值填进去，虚拟 IP 每人一个不重复。',
+     code:function(){return '服务器地址：'+IPV4+':'+PORT+'\n组名：'+GROUP+'\n密码：'+PASS+'\n我的虚拟 IP：10.99.7.2（朋友用 .3）';},
+     chk:['四格都填好了','虚拟 IP 与组内其他人不重复']},
+
+    {id:'connect', cap:'连上并验证',
+     title:'点连接，然后 ping 一下',
+     sub:'状态变绿就说明进了同一个内网。',
+     code:function(){return '<span class="cmt"># 在客户端连上后，用命令行验证</span>\nping 10.99.7.3\n<span class="cmt"># 对方看到的你的 IP 应是 10.99.7.2</span>';},
+     chk:['客户端显示「已连接」','ping 对方虚拟 IP 能通']}
+  ];
+
+  var POS=[[170,470],[360,330],[560,250],[760,330],[950,470],[560,560]];
+  var S={os:'linux', cur:0, done:[false,false,false,false,false,false], all:false};
+
+  /* ================= 声音（无开关，交互后启用） ================= */
+  var AC=null;
+  function ac(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} } return AC; }
+  function tone(f,dur,type,vol,slide,delay){
+    var c=ac(); if(!c) return; var t=c.currentTime+(delay||0);
+    var o=c.createOscillator(), g=c.createGain();
     o.type=type||'sine'; o.frequency.setValueAtTime(f,t);
     if(slide) o.frequency.exponentialRampToValueAtTime(slide,t+dur);
-    env(g,t,.012,dur,vol||.18); o.connect(g).connect(c.destination); o.start(t); o.stop(t+dur+.05);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol||.16,t+.012);
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t+dur+.05);
   }
-  function blip(){ tone(680,.10,'triangle',.10,900); }
-  function swoosh(){ tone(220,.34,'sine',.10,880); }
-  function thump(){
-    if(!sndOn) return; var c=ac(); if(!c) return;
-    var t=c.currentTime, o=c.createOscillator(), g=c.createGain();
-    o.type='sine'; o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(52,t+.28);
-    env(g,t,.008,.30,.26); o.connect(g).connect(c.destination); o.start(t); o.stop(t+.4);
-    // 噪声爆点
-    var len=Math.floor(c.sampleRate*.18), buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0);
-    for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.2);
-    var src=c.createBufferSource(), ng=c.createGain(); src.buffer=buf; ng.gain.value=.14;
-    src.connect(ng).connect(c.destination); src.start(t);
-  }
-  function chime(){ tone(880,.16,'sine',.16); setTimeout(function(){ tone(1320,.26,'sine',.13); },130); }
-  function tick(){ tone(1500,.03,'square',.035); }
+  function ding(){ tone(880,.18,'sine',.16); tone(1320,.26,'sine',.11,0,0.09); }
+  function swoosh(){ tone(240,.30,'sine',.10,900); }
+  function click(){ tone(520,.06,'triangle',.07,640); }
+  function fanfare(){ [523,659,784,1046].forEach(function(f,i){ tone(f,.5,'sine',.14,0,i*0.12); }); }
 
-  /* ---------- 星空 ---------- */
+  /* ================= 星空 ================= */
   var cv=document.getElementById('sky'), cx=cv.getContext('2d');
-  var W=0,H=0,DPR=Math.min(window.devicePixelRatio||1,2);
-  var stars=[], spiral=[], parts=[];
+  var W=0,H=0,DPR=Math.min(devicePixelRatio||1,2), stars=[], parts=[], t0=performance.now();
   function resize(){
-    W=cv.clientWidth; H=cv.clientHeight; cv.width=W*DPR; cv.height=H*DPR; cx.setTransform(DPR,0,0,DPR,0,0);
-    stars=[]; var n=Math.round(W*H/9000);
-    for(var i=0;i<n;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.3+.25,p:Math.random()*6.28,s:.4+Math.random()*1.1});
-    spiral=[]; for(var j=0;j<520;j++){ var t=j/520*Math.PI*5.2; spiral.push({a:t,r:26+t*26,o:.1+Math.random()*.5}); }
+    W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);
+    stars=[];var n=Math.round(W*H/9000);
+    for(var i=0;i<n;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.2+.25,p:Math.random()*6.28,s:.4+Math.random()*1});
   }
-  window.addEventListener('resize',resize); resize();
-  function burst(x,y,color,n){
-    n=n||34; for(var i=0;i<n;i++){ var a=Math.random()*6.283, sp=.9+Math.random()*3.6;
-      parts.push({x:x,y:y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,l:1,c:color||'167,139,250'}); }
-  }
-  var start=performance.now();
-  function loop(now){
-    var t=(now-start)/1000; cx.clearRect(0,0,W,H);
-    for(var i=0;i<stars.length;i++){ var s=stars[i], tw=.35+.65*(.5+.5*Math.sin(t*s.s+s.p));
-      cx.globalAlpha=tw*.85; cx.fillStyle='#C9D8F2'; cx.beginPath(); cx.arc(s.x,s.y,s.r,0,6.283); cx.fill(); }
-    var gx=W*.82, gy=H*.2, rot=t*.16;
-    for(var k=0;k<spiral.length;k++){ var q=spiral[k], a=q.a+rot;
-      cx.globalAlpha=q.o*.55; cx.fillStyle=(k%3===0?'#7AA2F7':(k%3===1?'#E08FAE':'#A78BFA'));
-      cx.beginPath(); cx.arc(gx+Math.cos(a)*q.r, gy+Math.sin(a)*q.r*.42, 1.1, 0, 6.283); cx.fill(); }
-    for(var p=parts.length-1;p>=0;p--){ var pt=parts[p];
-      pt.x+=pt.vx; pt.y+=pt.vy; pt.vy+=.03; pt.vx*=.985; pt.l-=.012;
-      if(pt.l<=0){ parts.splice(p,1); continue; }
-      cx.globalAlpha=Math.max(0,pt.l); cx.fillStyle='rgba('+pt.c+',.95)';
-      cx.beginPath(); cx.arc(pt.x,pt.y,1.7,0,6.283); cx.fill(); }
+  addEventListener('resize',resize); resize();
+  function burst(x,y,c,n){ for(var i=0;i<(n||30);i++){ var a=Math.random()*6.283, sp=.8+Math.random()*3.4;
+    parts.push({x:x,y:y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,l:1,c:c||'91,214,162'}); } }
+  (function loop(now){
+    var t=(now-t0)/1000; cx.clearRect(0,0,W,H);
+    for(var i=0;i<stars.length;i++){ var s=stars[i],tw=.3+.7*(.5+.5*Math.sin(t*s.s+s.p));
+      cx.globalAlpha=tw*.8; cx.fillStyle='#C9D8F2'; cx.beginPath(); cx.arc(s.x,s.y,s.r,0,6.283); cx.fill(); }
+    for(var p=parts.length-1;p>=0;p--){ var q=parts[p]; q.x+=q.vx;q.y+=q.vy;q.vy+=.03;q.vx*=.985;q.l-=.012;
+      if(q.l<=0){parts.splice(p,1);continue;} cx.globalAlpha=Math.max(0,q.l); cx.fillStyle='rgba('+q.c+',.95)';
+      cx.beginPath(); cx.arc(q.x,q.y,1.8,0,6.283); cx.fill(); }
     cx.globalAlpha=1; requestAnimationFrame(loop);
-  }
-  requestAnimationFrame(loop);
+  })(performance.now());
 
-  /* ---------- 步骤引擎 ---------- */
-  var steps=[].slice.call(document.querySelectorAll('.step'));
-  var dotsBox=document.getElementById('dots'), bar=document.getElementById('bar');
-  steps.forEach(function(_,i){ var d=document.createElement('i'); if(!i)d.className='on'; dotsBox.appendChild(d); });
-  var dots=[].slice.call(dotsBox.children);
-  var idx=-1, timers=[];
-  function later(fn,ms){ var id=setTimeout(fn,ms); timers.push(id); return id; }
-  function clearTimers(){ timers.forEach(clearTimeout); timers=[]; }
-  function centerOf(el){ var r=el.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}; }
-
-  function typeInto(id,txt,speed,onDone){
-    var el=document.getElementById(id), i=0;
-    (function tick2(){
-      el.textContent=txt.slice(0,i++);
-      if(i%3===0) tick();
-      if(i<=txt.length) later(tick2,speed);
-      else if(onDone) onDone();
-    })();
-  }
-  function markOn(ids,base,gap){
-    ids.forEach(function(id,k){ later(function(){ document.getElementById(id).classList.add('on'); blip(); }, base+k*(gap||220)); });
-  }
-
-  var FX={
-    cover:function(){
-      var a=document.getElementById('mA'), b=document.getElementById('mB');
-      later(function(){ a.style.transform='translate(-58px,10px) rotate(-9deg)'; b.style.transform='translate(58px,10px) rotate(9deg)'; },220);
-      later(function(){
-        a.style.transform='translate(-56px,6px) rotate(-15deg)'; b.style.transform='translate(56px,6px) rotate(15deg)';
-        thump(); burst(innerWidth/2, innerHeight*.30, '224,143,174', 44);
-        later(function(){ a.style.transform='translate(-60px,10px) rotate(-10deg)'; b.style.transform='translate(60px,10px) rotate(10deg)'; },420);
-      },1250);
-    },
-    map:function(){
-      later(function(){ document.getElementById('L1').classList.add('on'); swoosh(); },320);
-      later(function(){ document.getElementById('L2').classList.add('on'); swoosh(); },920);
-    },
-    server1:function(){
-      later(function(){ document.getElementById('c1').classList.add('flip'); blip();
-        var r=document.getElementById('c1').getBoundingClientRect(); burst(r.left+r.width/2,r.top+44,'122,162,247',24); },560);
-      later(function(){ document.getElementById('c2').classList.add('flip'); blip(); },1300);
-    },
-    port:function(){
-      var g=document.getElementById('gate'), p=document.getElementById('pkt');
-      later(function(){
-        g.style.strokeDashoffset='128'; g.style.stroke='#5BD6A2'; tone(420,.22,'sine',.12,720);
-      },420);
-      later(function(){ p.style.transition='transform 1.05s cubic-bezier(.3,.8,.3,1),opacity .3s'; p.style.opacity='1';
-        p.style.transform='translateX(232px)'; },1050);
-      later(function(){ var r=p.getBoundingClientRect(); burst(r.left+6,r.top+6,'91,214,162',22); chime(); },2050);
-    },
-    linux:function(){
-      var cmds='unzip -o Vela-server.zip -d vela-server\ncd vela-server\nsudo bash deploy.sh --port 9528 --group "mygroup:MyPass123"';
-      later(function(){ typeInto('typedA',cmds,26,function(){ later(function(){ markOn(['la','lb','lc'],0,260); chime(); },260); }); },380);
-    },
-    windows:function(){
-      var cmds='powershell -ExecutionPolicy Bypass -File install-windows.ps1 `\n    -Port 9528 -Group "mygroup:MyPass123"';
-      later(function(){ typeInto('typedB',cmds,26,function(){ later(function(){ markOn(['wa','wb','wc'],0,260); chime(); },260); }); },380);
-    },
-    group:function(){
-      later(function(){ document.getElementById('g1').classList.add('flip'); blip(); },620);
-      later(function(){ document.getElementById('g2').classList.add('flip'); blip(); },1250);
-    },
-    client1:function(){
-      var ids=['fa','fb','fc','fd'];
-      ids.forEach(function(id,k){
-        later(function(){
-          var f=document.getElementById(id); f.classList.add('on'); blip();
-          later(function(){ f.classList.add('ok'); tick(); },250);
-        }, 380+k*380);
-      });
-      later(function(){ document.getElementById('conn').classList.add('on'); chime(); }, 380+ids.length*380);
-    },
-    connect:function(){
-      var k1=document.getElementById('K1'), k2=document.getElementById('K2');
-      var q1=document.getElementById('q1'), q2=document.getElementById('q2');
-      later(function(){ k1.classList.add('on'); swoosh(); },300);
-      later(function(){ q1.style.opacity='1'; q1.style.transition='transform .9s linear'; q1.style.transform='translate(234px,-64px)'; },400);
-      later(function(){ var r=document.getElementById('nA').getBoundingClientRect(); burst(r.left+r.width/2,r.top+r.height/2,'122,162,247',24); blip(); },1280);
-      later(function(){ k2.classList.add('on'); swoosh(); },1150);
-      later(function(){ q2.style.opacity='1'; q2.style.transition='transform .9s linear'; q2.style.transform='translate(234px,64px)'; },1250);
-      later(function(){ var r=document.getElementById('nB').getBoundingClientRect(); burst(r.left+r.width/2,r.top+r.height/2,'224,143,174',24); blip(); },2100);
-      later(function(){ document.getElementById('w2').classList.add('go'); burst(innerWidth/2, innerHeight*.46,'167,139,250',40); thump();
-        later(function(){ document.getElementById('w2').classList.remove('go'); },900); },2400);
-    },
-    done:function(){
-      var a=document.getElementById('dA'), b=document.getElementById('dB');
-      later(function(){
-        a.style.transform='translate(-52px,8px)'; b.style.transform='translate(52px,8px)';
-        document.getElementById('w3').classList.add('go');
-        var r=a.getBoundingClientRect(); burst(r.right-6, r.top+34,'224,143,174',56); thump();
-        later(function(){ document.getElementById('w3').classList.remove('go'); },900);
-      },420);
-      var hs=[].slice.call(document.querySelectorAll('#hearts i'));
-      hs.forEach(function(h,k){ later(function(){ h.classList.add('ok'); tone(760+k*120,.12,'sine',.12); }, 1000+k*300); });
-      markOn(['b1','b2','b3'],1750,220);
-      later(chime,2300);
+  /* ================= 星图渲染 ================= */
+  var gStars=document.getElementById('stars'), gLines=document.getElementById('lines');
+  function svg(tag,attrs){ var e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(var k in attrs) e.setAttribute(k,attrs[k]); return e; }
+  var lineEls=[], starEls=[];
+  (function buildMap(){
+    for(var i=0;i<POS.length-1;i++){
+      var a=POS[i], b=POS[i+1];
+      var p=svg('path',{d:'M'+a[0]+' '+a[1]+' Q '+((a[0]+b[0])/2)+' '+((a[1]+b[1])/2-26)+' '+b[0]+' '+b[1],'class':'segline'});
+      gLines.appendChild(p); lineEls.push(p);
     }
-  };
+    POS.forEach(function(pt,i){
+      var g=svg('g',{'class':'star','data-i':i,transform:'translate('+pt[0]+','+pt[1]+')'});
+      g.appendChild(svg('circle',{'class':'halo',r:34}));
+      g.appendChild(svg('circle',{'class':'core',r:22}));
+      var num=svg('text',{'class':'num',y:4}); num.textContent=(i+1); g.appendChild(num);
+      var cap=svg('text',{'class':'cap',y:44}); cap.textContent=MODS[i].cap; g.appendChild(cap);
+      g.addEventListener('click',function(e){ e.stopPropagation(); ac(); open(i); });
+      gStars.appendChild(g); starEls.push(g);
+    });
+  })();
 
-  function enter(i){
-    if(i<0||i>=steps.length) return;
-    if(idx>=0) steps[idx].classList.remove('on');
-    clearTimers();
-    idx=i;
-    var el=steps[i]; el.classList.add('on');
-    dots.forEach(function(d,k){ d.className = k===i?'on':(k<i?'done':''); });
-    bar.style.width=(i/(steps.length-1)*100).toFixed(1)+'%';
-    var fn=FX[el.dataset.fx]; if(fn) fn(el);
+  /* ================= 面板 ================= */
+  var panel=document.getElementById('panel'), pb=document.getElementById('pb');
+  function render(){
+    var m=MODS[S.cur];
+    document.getElementById('pk').textContent='第 '+(S.cur+1)+' 步 / 共 6 步';
+    document.getElementById('pt').textContent=m.title;
+    document.getElementById('ps').textContent=m.sub;
+    var code=m.code();
+    pb.innerHTML='<div class="code"><button class="copy" id="cp">复制</button><pre>'+code+'</pre></div>'
+      +'<ul class="chk" id="chk">'+m.chk.map(function(t,k){
+          return '<li data-k="'+k+'"><span class="box"></span><span class="t">'+t+'</span></li>';}).join('')+'</ul>';
+    // 恢复勾选状态
+    var store=S['chk'+S.cur]||[];
+    [].slice.call(pb.querySelectorAll('#chk li')).forEach(function(li,k){
+      if(store[k]) li.classList.add('on');
+      li.addEventListener('click',function(e){
+        e.stopPropagation(); li.classList.toggle('on'); click();
+        var arr=[].slice.call(pb.querySelectorAll('#chk li')).map(function(x){return x.classList.contains('on');});
+        S['chk'+S.cur]=arr; syncGo();
+      });
+    });
+    var cp=document.getElementById('cp');
+    if(cp) cp.addEventListener('click',function(e){ e.stopPropagation(); copy(code.replace(/<[^>]+>/g,'')); });
+    syncGo();
+    panel.classList.add('on');
   }
-  function next(){ if(idx<steps.length-1) enter(idx+1); }
-  function prev(){ if(idx>0) enter(idx-1); }
+  function syncGo(){
+    var all=[].slice.call(pb.querySelectorAll('#chk li')).every(function(x){return x.classList.contains('on');});
+    var btn=document.getElementById('go');
+    btn.disabled = !all || S.done[S.cur];
+    btn.textContent = S.done[S.cur] ? '这一步已完成 ✦' : '完成这一步，点亮星星';
+    document.getElementById('tip').textContent = S.done[S.cur] ? '星星已点亮，继续下一步' : (all?'可以点亮了':'勾选清单里的全部条目后即可点亮');
+  }
+  function copy(t){
+    var done=function(){ var cp=document.getElementById('cp'); if(cp){cp.textContent='已复制';setTimeout(function(){cp.textContent='复制';},1200);} };
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(done,function(){fallback();}); }
+    else fallback();
+    function fallback(){ var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta);
+      ta.select(); try{document.execCommand('copy');}catch(e){} document.body.removeChild(ta); done(); }
+  }
 
-  var btnSound=document.getElementById('sound');
-  btnSound.onclick=function(e){
-    e.stopPropagation(); sndOn=!sndOn;
-    btnSound.textContent='音效：'+(sndOn?'开':'关');
-    if(sndOn){ ac(); blip(); }
+  /* ================= 点亮 / 下一步 ================= */
+  function light(i){
+    if(S.done[i]) return;
+    S.done[i]=true;
+    starEls[i].classList.add('done','flash');
+    setTimeout(function(){ starEls[i].classList.remove('flash'); },900);
+    var r=starEls[i].getBoundingClientRect();
+    burst(r.left+r.width/2, r.top+r.height/2, '91,214,162', 40);
+    ding();
+    if(i>0 && S.done[i-1]) lineEls[i-1].classList.add('lit');
+    if(i<POS.length-1 && S.done[i+1]) lineEls[i].classList.add('lit');
+    refreshCount();
+    syncGo(); paintStars();
+    if(i<MODS.length-1){ setTimeout(function(){ toast('下一步', MODS[i+1].title+' —— 点第 '+(i+2)+' 颗星'); },420); }
+    else checkAll();
+  }
+  function paintStars(){
+    var cur=-1;
+    for(var k=0;k<MODS.length;k++){ if(!S.done[k]){ cur=k; break; } }
+    starEls.forEach(function(g,k){
+      g.classList.toggle('done',S.done[k]);
+      g.classList.toggle('cur',k===S.cur && !S.done[k]);
+    });
+  }
+  function refreshCount(){
+    var n=S.done.filter(Boolean).length;
+    document.getElementById('cnt').textContent=n;
+  }
+  function toast(k,t){
+    var el=document.getElementById('toast');
+    document.getElementById('tk').textContent=k; document.getElementById('tt').textContent=t;
+    el.classList.add('on'); clearTimeout(el._t);
+    el._t=setTimeout(function(){ el.classList.remove('on'); },4200);
+  }
+  function open(i){
+    S.cur=i; render(); paintStars();
+    if(S.done[i]) document.getElementById('tip').textContent='这一步已经完成，可以查看或重做后面的步骤';
+  }
+
+  /* ================= 终章 ================= */
+  function checkAll(){
+    if(S.done.every(Boolean) && !S.all){ S.all=true; setTimeout(finale,700); }
+  }
+  function finale(){
+    document.getElementById('finale').classList.add('on');
+    var kv=document.getElementById('fkv');
+    kv.innerHTML='<i>地址 '+IPV4+':'+PORT+'</i><i>组名 '+GROUP+'</i><i>密码 '+PASS+'</i><i>虚拟 IP 10.99.7.2</i>';
+    fanfare();
+    var c=document.getElementById('vc'), x=c.getContext('2d');
+    function fit(){ c.width=c.clientWidth*DPR; c.height=c.clientHeight*DPR; x.setTransform(DPR,0,0,DPR,0,0); }
+    addEventListener('resize',fit); fit();
+    var ps=[], t=performance.now();
+    for(var i=0;i<160;i++){ var a=Math.random()*6.283, sp=.6+Math.random()*2.2;
+      ps.push({x:c.clientWidth/2,y:c.clientHeight*.46,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,l:1,
+        c:(i%3===0?'91,214,162':(i%3===1?'122,162,247':'224,143,174'))}); }
+    (function f(now){
+      var d=(now-t)/1000; x.clearRect(0,0,c.clientWidth,c.clientHeight);
+      ps.forEach(function(p){ p.x+=p.vx*1.4;p.y+=p.vy*1.4;p.vy-=.004;p.l-=.004;
+        x.globalAlpha=Math.max(0,p.l); x.fillStyle='rgba('+p.c+',.9)';
+        x.beginPath(); x.arc(p.x,p.y,2,0,6.283); x.fill(); });
+      x.globalAlpha=1;
+      if(document.getElementById('finale').classList.contains('on')) requestAnimationFrame(f);
+    })(performance.now());
+  }
+  document.getElementById('copyAll').onclick=function(e){
+    e.stopPropagation();
+    copy('服务器地址：'+IPV4+':'+PORT+'\n组名：'+GROUP+'\n密码：'+PASS+'\n我的虚拟 IP：10.99.7.2');
+    this.textContent='已复制 ✓';
+    var b=this; setTimeout(function(){ b.textContent='复制客户端参数'; },1500);
   };
-  document.getElementById('replay').onclick=function(e){ e.stopPropagation(); enter(0); };
-  document.addEventListener('click',function(e){ if(e.target.closest('button')) return; if(!AC) ac(); next(); });
-  document.addEventListener('contextmenu',function(e){ e.preventDefault(); prev(); });
+  document.getElementById('again').onclick=function(e){
+    e.stopPropagation();
+    document.getElementById('finale').classList.remove('on');
+    S.done=[false,false,false,false,false,false]; S.all=false; S.cur=0;
+    lineEls.forEach(function(l){ l.classList.remove('lit'); });
+    refreshCount(); open(0); toast('重新开始','点第 1 颗星，再走一遍');
+  };
+
+  /* ================= 交互 ================= */
+  document.getElementById('go').onclick=function(e){ e.stopPropagation(); ac(); light(S.cur); };
+  document.getElementById('prev').onclick=function(e){ e.stopPropagation(); ac(); if(S.cur>0) open(S.cur-1); };
+  document.getElementById('nextStep').onclick=function(e){ e.stopPropagation(); ac(); if(S.cur<MODS.length-1) open(S.cur+1); };
+  [].slice.call(document.querySelectorAll('.seg')).forEach(function(b){
+    b.addEventListener('click',function(e){
+      e.stopPropagation(); ac();
+      [].slice.call(document.querySelectorAll('.seg')).forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on'); S.os=b.dataset.os; render();
+      toast('已切换', S.os==='win'?'安装命令换成 Windows Server 版':'安装命令换成 Linux 版');
+    });
+  });
+  document.addEventListener('click',function(){ ac(); });
   document.addEventListener('keydown',function(e){
-    if(e.key===' '||e.key==='ArrowRight'||e.key==='Enter'){ e.preventDefault(); next(); }
-    if(e.key==='ArrowLeft'||e.key==='Backspace'){ e.preventDefault(); prev(); }
-    if(e.key==='r'||e.key==='R'){ enter(0); }
-    if(e.key==='m'||e.key==='M'){ btnSound.click(); }
+    if(e.key==='ArrowRight'){ if(S.cur<MODS.length-1) open(S.cur+1); }
+    if(e.key==='ArrowLeft'){ if(S.cur>0) open(S.cur-1); }
+    if(e.key==='Enter'){ var b=document.getElementById('go'); if(!b.disabled) b.click(); }
   });
 
-  enter(0);
+  /* 启动 */
+  refreshCount(); open(0); paintStars();
 })();
 </script>
 </body>
