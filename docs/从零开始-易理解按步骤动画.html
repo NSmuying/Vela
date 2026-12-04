@@ -726,7 +726,7 @@ document.addEventListener('keydown',function(e){
     {t:'第 6 步 · 客户端连接', w:'在哪做：不需要终端。打开你自己电脑上的 Vela 客户端，左侧点「连接」，把下面的参数填进去再点连接。', tag:'客户端窗口', items:[
       ['（这一步没有命令）','在客户端「连接」页填写：服务器 IP:端口、组名、密码、虚拟 IP（每人不同，建议 .2/.3/.4）。']
     ]},
-    {t:'第 6 步 · 启动 / 重启 / 停止 / 卸载', w:'在哪做：全部在「SSH 终端」（Linux）或「PowerShell（管理员）」（Windows）里敲，不是在客户端里。', tag:'SSH 终端', items:[
+    {t:'附：启动 / 重启 / 停止 / 卸载', w:'在哪做：全部在「SSH 终端」（Linux）或「PowerShell（管理员）」（Windows）里敲，不是在客户端里。', tag:'SSH 终端', items:[
       ['sudo systemctl start vela','启动服务端。装完通常已自动启动，重启机器后一般也会自动起。'],
       ['sudo systemctl restart vela','改完配置（比如加减组）后重启，新配置才生效。'],
       ['sudo systemctl stop vela','临时停掉服务端 —— 组内所有人会立刻断线。'],
