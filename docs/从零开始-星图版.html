@@ -138,10 +138,11 @@
     g.fillStyle=h; g.beginPath(); g.arc(0,0,s*6,0,6.283); g.fill();
 
     // 星芒：4 长 + 4 短，长度不一
-    var rot=t*.18+(o.seed||0);
+    var spd=0.10+Math.abs(Math.sin((o.seed||0)*1.7))*0.22;
+    var rot=t*spd+(o.seed||0);
     for(var k=0;k<4;k++){
       g.save(); g.rotate(rot+k*Math.PI/2);
-      var len=s*(4.6+(k%2?2.2:0));
+      var len=s*(4.2+Math.abs(Math.cos((o.seed||0)*2.1+k*0.7))*2.6+(k%2?1.2:0));
       var lg=g.createLinearGradient(0,0,len,0);
       lg.addColorStop(0,'rgba(255,255,255,'+(.95*gl)+')');
       lg.addColorStop(.25,'rgba('+rgb+','+(.5*gl)+')');
@@ -239,24 +240,27 @@
 
   function applyView(){
     if(S.zoom<=.001) return false;
-    var tg=camTarget(), k=camK();
+    var tg=S.cam||camTarget(), k=camK();
     g.save(); g.translate(W*AX,H*AY); g.scale(k,k); g.translate(-tg.x,-tg.y); return true;
   }
 
-  var AX=0.27, AY=0.50;
+  var AX=0.34, AY=0.50;
   function camTarget(){
     if(S.mode==='sub') return (S.si>=NS?mochiSubPos(S.k):subPos(S.si,S.k));
     if(S.mode==='star') return (S.si>=NS?center():mainPos(S.si));
     return center();
   }
-  function camK(){ return 1+1.35*ease(S.zoom); }
+  function camK(){ return 1+0.95*ease(S.zoom); }
   function toWorld(x,y){
     if(S.zoom<=0.001) return {x:x,y:y};
-    var tg=camTarget(), k=camK();
+    var tg=S.cam||camTarget(), k=camK();
     return {x:(x-W*AX)/k+tg.x, y:(y-H*AY)/k+tg.y};
   }
   function frame(){
     S.t+=1/60;
+    if(S.mode!=='sky'){ var tg0=camTarget();
+      if(!S.cam) S.cam={x:tg0.x,y:tg0.y};
+      else { S.cam.x+=(tg0.x-S.cam.x)*0.14; S.cam.y+=(tg0.y-S.cam.y)*0.14; } }
     g.clearRect(0,0,W,H);
 
     // 深空底
