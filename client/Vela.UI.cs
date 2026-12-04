@@ -1728,7 +1728,7 @@ namespace Vela
                 _cbSavePass.Checked = true;
                 ClientPrefs.Set("savepass", "1");
             }
-            try { SetState(oldState); } catch (Exception) { }
+            try { SetState(oldState, true); } catch (Exception) { }   // silent：重建后只还原外观，不再弹“已连接”
             LayoutAll();
             SetRedraw(true);
         }
@@ -4003,7 +4003,7 @@ namespace Vela
             return new Rectangle(p.X - o.X, p.Y - o.Y, c.Width, c.Height);
         }
 
-        void SetState(string st)
+        void SetState(string st, bool silent = false)
         {
             string prev = _lblState.Text;
             _lblState.Text = st;
@@ -4033,7 +4033,7 @@ namespace Vela
             }
 
             // 只在“未连接 → 已连接”的跃迁上播一次成功动效
-            if (ok && prev != "已连接")
+            if (ok && prev != "已连接" && !silent)
             {
                 var fx = EnsureFx();
                 if (fx != null)
