@@ -59,7 +59,7 @@
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[2,6],[1,5]]},
 
     {t:'把服务端下载到服务器上',
-     acts:['打开项目的 Releases 页面','确认是最新版本','下载 Vela-server.zip','（或）在服务器上按 Ctrl+R 开终端','直接 curl 下载安装包','确认文件已经落地'],
+     acts:['打开 Releases 页面（或直接在终端 curl 下载）','确认是最新版本','把 Vela-server.zip 放到服务器上','确认文件已经落地（ls -lh 能看到）'],
      pts:[[-170,-40],[-96,-104],[-2,-128],[90,-96],[160,-28],[104,56],[-4,96],[-118,56]],
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,0],[2,6],[3,5]]},
 
@@ -350,11 +350,17 @@
 
     var zoomed=applyView();
 
-    for(var li=0;li<NS-1;li++){ if(stepDone(li)&&stepDone(li+1)){
-      var a1=mainPos(li), b1=mainPos(li+1);
-      g.save(); g.setLineDash([4,7]); g.lineDashOffset=-S.t*12;
-      g.strokeStyle='rgba(139,200,235,'+(0.12+0.10*Math.sin(S.t*1.6+li))+')';
-      g.lineWidth=1.2; g.beginPath(); g.moveTo(a1.x,a1.y); g.lineTo(b1.x,b1.y); g.stroke(); g.restore(); } }
+    var ringOn=S.allDone, segs=ringOn?NS:NS-1;
+    for(var li=0;li<segs;li++){
+      var lb=(li+1)%NS, on=ringOn||(stepDone(li)&&stepDone(lb));
+      if(!on) continue;
+      var a1=mainPos(li), b1=mainPos(lb);
+      g.save();
+      if(ringOn){ g.strokeStyle='rgba(150,210,245,'+(.26+.10*Math.sin(S.t*2+li))+')'; g.lineWidth=1.7; }
+      else { g.setLineDash([4,7]); g.lineDashOffset=-S.t*12;
+             g.strokeStyle='rgba(139,200,235,'+(0.12+0.10*Math.sin(S.t*1.6+li))+')'; g.lineWidth=1.2; }
+      g.beginPath(); g.moveTo(a1.x,a1.y); g.lineTo(b1.x,b1.y); g.stroke(); g.restore();
+    }
     if(S.allDone) for(var q2=0;q2<NT;q2++) drawFamily(q2,1,true,false);
     if((S.mode==='sub'||S.mode==='star') && !S.allDone && S.zoom>.15){
       var nx=(S.mode==='sub')?S.k:-1;
@@ -376,6 +382,13 @@
 
     // 团子
     var mp=mochiCenter();
+    if(S.allDone){
+      var fi=Math.floor(S.t*.85)%NS, fp=mainPos(fi);
+      g.save(); g.strokeStyle='rgba(255,240,200,'+(.30+.22*Math.sin(S.t*3))+')'; g.lineWidth=2;
+      g.beginPath(); g.arc(fp.x,fp.y,24,0,6.283); g.stroke();
+      g.strokeStyle='rgba(255,240,200,.12)'; g.lineWidth=6;
+      g.beginPath(); g.arc(fp.x,fp.y,24,0,6.283); g.stroke(); g.restore();
+    }
     if(S.mochiIn>0&&!S.allDone){
       var o=ease(S.mochiIn), bob=Math.sin(S.t*1.5)*5;
       drawMochi(mp.l.x,mp.l.y+bob,30*o,'pink',0);
@@ -384,8 +397,8 @@
     if(S.allDone){
       var bob2=Math.sin(S.t*2)*3, gap=44*(1-ease(S.collide));
       var h=ease(Math.min(1,S.hop));
-      var drop=(1-h)*H*0.62 - Math.abs(Math.sin(h*Math.PI*3.2))*46*(1-h);
-      var spread=(1-h)*W*0.30;
+      var drop=(1-h)*H*0.92 - Math.abs(Math.sin(h*Math.PI*3.2))*52*(1-h);
+      var spread=(1-h)*W*0.46;
       drawMochi(mp.l.x-spread+gap,mp.l.y+drop+bob2,32,'pink',.10*Math.sin(h*9));
       drawMochi(mp.r.x+spread-gap,mp.r.y+drop+bob2,32,'blue',-.10*Math.sin(h*9));
       if(S.collide>0){
@@ -420,18 +433,18 @@ var typing=false;
 function typeLine(text,cls,cb){
   var d=document.createElement('div'); if(cls) d.className=cls; lines.appendChild(d);
   var G='░▒▓#$%&*+=<>/\\|';
-  var n=0; typing=true;
+  var n=-9; typing=true;
   (function step(){
     if(n>=text.length){ d.textContent=text; d.className=cls||''; typing=false;
       lines.scrollTop=lines.scrollHeight; cb&&cb(); return; }
-    var tail=Math.min(text.length,n+4), out='';
+    var tail=Math.min(text.length,Math.max(n,0)+5), out='';
     for(var q=0;q<text.length;q++){
-      if(q<n) out+=text[q];
+      if(n>=0 && q<n) out+=text[q];
       else if(q<tail) out+=G[Math.floor(Math.random()*G.length)];
     }
     d.textContent=out; d.className=(cls||'')+' cur';
-    n++; if(n%2===0) tick();
-    setTimeout(step,15);
+    n++; if(n>0 && n%2===0) tick();
+    setTimeout(step, n<0?26:30);
   })();
 }
 function showTerm(on){ if(on){term.classList.add('on');esc.classList.add('on');} else {term.classList.remove('on');esc.classList.remove('on');} }
@@ -553,6 +566,18 @@ document.addEventListener('keydown',function(e){
 
   requestAnimationFrame(frame);
 })();
+
+// 上一步：回到上一族，或在第一族时退回天幕
+var btnBack=document.createElement('button');
+btnBack.id='btnBack'; btnBack.textContent='← 上一步';
+btnBack.className=btnDone.className;
+btnDone.parentNode.insertBefore(btnBack, btnDone);
+btnBack.addEventListener('click',function(){
+  if(S.mode==='sky') return;
+  if(S.si>0) openMain(S.si-1); else closeStep();
+});
+setInterval(function(){ btnBack.style.display=(S.mode==='sky')?'none':''; },150);
+
 </script>
 </body>
 </html>
