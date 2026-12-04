@@ -19,21 +19,8 @@ if (-not (Test-Path $buildInfo)) {
     [System.IO.File]::WriteAllText($buildInfo, $csharp, (New-Object System.Text.UTF8Encoding($true)))
 }
 
-$src = @(
-    (Join-Path $client "Vela.Brand.cs"),
-    $buildInfo,
-    (Join-Path $client "Vela.Core.cs"),
-    (Join-Path $client "Vela.Update.cs"),
-    (Join-Path $client "Vela.Versions.cs"),
-    (Join-Path $client "Vela.UpdateForm.cs"),
-    (Join-Path $client "Vela.Transfer.cs"),
-    (Join-Path $client "Vela.Servers.cs"),
-    (Join-Path $client "Vela.ServersDialog.cs"),
-(Join-Path $client "Vela.TapPicker.cs"),
-    (Join-Path $client "Vela.Mirror.cs"),
-    (Join-Path $client "Vela.Help.cs"),
-    (Join-Path $client "Vela.UI.cs")
-)
+# 自动收集 client 根目录下所有 Vela.*.cs：以后新增源码文件不会再把测试编译漏掉
+$src = @($buildInfo) + @(Get-ChildItem -Path $client -Filter 'Vela.*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
 foreach ($f in $src) { if (-not (Test-Path $f)) { throw "缺少源文件: $f" } }
 
 $ref = "/reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll"
