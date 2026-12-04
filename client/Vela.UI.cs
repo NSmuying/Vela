@@ -2048,14 +2048,14 @@ namespace Vela
             _cNic.Bounds = new Rectangle(10, 88, cw, 112);
             _cAdmin.Bounds = new Rectangle(10 + cw + gap, 88, cw, 112);
             _cDrv.Bounds = new Rectangle(10 + 2 * (cw + gap), 88, cw, 112);
-            if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(240, w - 296), 140);
+            if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(240, w - 340), 140);
             // 首屏右侧「两种说明」入口：延迟到布局时再创建，保证它在 z 序最上层，不被卡片盖住
             if (_tutPanel == null && _cGuide != null && _cGuide.Parent != null)
             {
                 try { _tutPanel = new TutPanel(); _cGuide.Parent.Controls.Add(_tutPanel); }
                 catch { _tutPanel = null; }
             }
-            if (_tutPanel != null) _tutPanel.Bounds = new Rectangle(Math.Max(10, w - 276), 208, 266, 140);
+            if (_tutPanel != null) _tutPanel.Bounds = new Rectangle(Math.Max(10, w - 320), 208, 310, 140);
             if (_cFaq != null) _cFaq.Bounds = new Rectangle(10, 356, Math.Max(240, w - 20), Math.Max(90, h - 364));
             if (_btnRescan != null) _btnRescan.Bounds = new Rectangle(Math.Max(20, w - 112), 4, 100, 36);
         }
@@ -2617,7 +2617,27 @@ namespace Vela
         sealed class TutPanel : Control
         {
             readonly System.Windows.Forms.Timer _t = new System.Windows.Forms.Timer();
-            float _ph; Rectangle _rA, _rB; int _hot = -1;
+            float _ph; int _hot = -1; Rectangle _rA, _rB;
+            static readonly Color[] Hues = {
+                Color.FromArgb(127,178,255), Color.FromArgb(176,140,255),
+                Color.FromArgb(53,230,192), Color.FromArgb(255,179,209),
+                Color.FromArgb(255,212,121)
+            };
+            // 五套"星座"：归一化坐标 + 连线
+            static readonly float[][][] Shapes = {
+                new float[][]{ new float[]{.10f,.62f}, new float[]{.30f,.28f}, new float[]{.52f,.48f}, new float[]{.74f,.20f}, new float[]{.90f,.58f} },
+                new float[][]{ new float[]{.12f,.30f}, new float[]{.38f,.62f}, new float[]{.62f,.26f}, new float[]{.88f,.60f} },
+                new float[][]{ new float[]{.10f,.70f}, new float[]{.28f,.30f}, new float[]{.50f,.58f}, new float[]{.72f,.26f}, new float[]{.90f,.66f}, new float[]{.50f,.86f} },
+                new float[][]{ new float[]{.16f,.40f}, new float[]{.50f,.22f}, new float[]{.84f,.40f}, new float[]{.60f,.78f}, new float[]{.40f,.78f} },
+                new float[][]{ new float[]{.14f,.56f}, new float[]{.34f,.24f}, new float[]{.56f,.44f}, new float[]{.78f,.24f}, new float[]{.92f,.62f}, new float[]{.56f,.84f} }
+            };
+            static readonly int[][] Edges = {
+                new int[]{0,1,1,2,2,3,3,4},
+                new int[]{0,1,1,2,2,3},
+                new int[]{0,1,1,2,2,3,3,4,4,5,5,2},
+                new int[]{0,1,1,2,3,4,2,3,3,4},
+                new int[]{0,1,1,2,2,3,3,4,4,5,5,2}
+            };
 
             public TutPanel()
             {
@@ -2627,8 +2647,7 @@ namespace Vela
                 _t.Interval = 90;
                 _t.Tick += delegate { try { _ph += 1f; Invalidate(); } catch { } };
             }
-            protected override void OnVisibleChanged(EventArgs e)
-            { base.OnVisibleChanged(e); if (Visible) _t.Start(); else _t.Stop(); }
+            protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) _t.Start(); else _t.Stop(); }
             protected override void Dispose(bool disposing) { if (disposing) _t.Dispose(); base.Dispose(disposing); }
 
             static GraphicsPath Round(Rectangle r, int rad)
@@ -2639,11 +2658,25 @@ namespace Vela
                 p.CloseFigure(); return p;
             }
 
-            protected override void OnPaint(PaintEventArgs e)
+            void Star4(Graphics g, float cx, float cy, float rad, Color c, float ph)
             {
-                try { PaintAll(e); } catch { }
+                float pulse = 0.65f + 0.35f * (float)Math.Sin(ph);
+                using (var glow = new SolidBrush(Color.FromArgb((int)(70 * pulse), c)))
+                    g.FillEllipse(glow, cx - rad * 1.5f, cy - rad * 1.5f, rad * 3f, rad * 3f);
+                using (var b = new SolidBrush(c))
+                {
+                    var pts = new PointF[8];
+                    for (int i = 0; i < 8; i++)
+                    {
+                        double a = -Math.PI / 2 + i * Math.PI / 4;
+                        float rr = (i % 2 == 0) ? rad : rad * 0.34f;
+                        pts[i] = new PointF(cx + (float)Math.Cos(a) * rr, cy + (float)Math.Sin(a) * rr);
+                    }
+                    g.FillPolygon(b, pts);
+                }
             }
-            void PaintAll(PaintEventArgs e)
+
+            protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -2651,86 +2684,76 @@ namespace Vela
                 var card = new Rectangle(0, 0, Width - 1, Height - 1);
                 using (var p = Round(card, 10)) using (var b = new SolidBrush(T.Card)) g.FillPath(b, p);
                 using (var p = Round(card, 10)) using (var b = new Pen(T.Line)) g.DrawPath(b, p);
-                using (var f = new Font("Microsoft YaHei", 9.6f, FontStyle.Bold))
+                using (var f = new Font("Microsoft YaHei", 9.4f, FontStyle.Bold))
                 using (var b = new SolidBrush(T.Text))
                     g.DrawString("不会配服务端？", f, b, 12, 8);
-                using (var f = new Font("Microsoft YaHei", 8.2f))
+                using (var f = new Font("Microsoft YaHei", 8f))
                 using (var b = new SolidBrush(T.Sub))
-                    g.DrawString("两种说明，点哪个都行", f, b, 12, 31);
-                _rA = new Rectangle(12, 54, 112, Height - 66);
-                _rB = new Rectangle(132, 54, Width - 144, Height - 66);
-                if (_hot == 0) using (var p = Round(_rA, 8)) using (var b = new SolidBrush(Color.FromArgb(28, T.Accent))) g.FillPath(b, p);
-                if (_hot == 1) using (var p = Round(_rB, 8)) using (var b = new SolidBrush(Color.FromArgb(28, T.Accent))) g.FillPath(b, p);
-                DrawStar(g, _rA); DrawCode(g, _rB);
-            }
+                    g.DrawString("两种说明，点哪个都行", f, b, 12, 30);
 
-            void DrawStar(Graphics g, Rectangle r)
-            {
-                float cx = r.X + r.Width / 2f, cy = r.Y + 24, R = 14f;
-                float pul = 0.55f + 0.45f * (float)Math.Sin(_ph * 0.42);
-                using (var pth = new GraphicsPath())
-                using (var b = new SolidBrush(Color.FromArgb((int)(70 * pul), T.Accent)))
-                { pth.AddEllipse(cx - R * 1.9f, cy - R * 1.9f, R * 3.8f, R * 3.8f); g.FillPath(b, pth); }
-                var pts = new PointF[10];
-                for (int i = 0; i < 10; i++)
-                {
-                    double a = -Math.PI / 2 + i * Math.PI / 5;
-                    float rr = (i % 2 == 0) ? R : R * 0.42f;
-                    pts[i] = new PointF(cx + (float)Math.Cos(a) * rr, cy + (float)Math.Sin(a) * rr);
-                }
-                using (var pth = new GraphicsPath())
-                using (var b = new SolidBrush(Color.FromArgb((int)(150 + 105 * pul), 255, 255, 255)))
-                { pth.AddPolygon(pts); g.FillPath(b, pth); }
-                using (var f = new Font("Microsoft YaHei", 8.4f, FontStyle.Bold))
-                using (var b = new SolidBrush(T.Text))
-                    g.DrawString("星图动画", f, b, r.X + (r.Width - g.MeasureString("星图动画", f).Width) / 2, cy + 22);
-                using (var f = new Font("Microsoft YaHei", 7.4f))
-                using (var b = new SolidBrush(T.Sub))
-                    g.DrawString("分步演示", f, b, r.X + (r.Width - g.MeasureString("一步步演示", f).Width) / 2, cy + 40);
-            }
+                int half = (Width - 24) / 2;
+                var r1 = new Rectangle(12, 50, half, Height - 62);
+                var r2 = new Rectangle(12 + half + 0, 50, Width - 12 - half - 0, Height - 62);
+                _rA = r1; _rB = r2;
+                if (_hot == 0) using (var p = Round(r1, 8)) using (var b = new SolidBrush(Color.FromArgb(26, Hues[0]))) g.FillPath(b, p);
+                if (_hot == 1) using (var p = Round(r2, 8)) using (var b = new SolidBrush(Color.FromArgb(26, Hues[2]))) g.FillPath(b, p);
 
-            void DrawCode(Graphics g, Rectangle r)
-            {
-                const string SET = "#$%&*+=-<>/|01x";
-                using (var f = new Font("Consolas", 8.2f))
-                using (var bold = new Font("Microsoft YaHei", 8.4f, FontStyle.Bold))
-                using (var sub = new Font("Microsoft YaHei", 7.4f))
-                {
-                    var cols = new[] { Color.FromArgb(120, 200, 255), Color.FromArgb(150, 235, 200), Color.FromArgb(255, 200, 130) };
-                    int lines = 4, lh = 13;
-                    for (int L = 0; L < lines; L++)
+                // 左：循环星座（每 8 帧换一套，颜色随之换）
+                int idx = ((int)(_ph / 8f)) % Shapes.Length;
+                var col = Hues[idx % Hues.Length];
+                float gx = r1.X + r1.Width / 2f, gy = r1.Y + 26f, R = Math.Min(r1.Width * 0.42f, 24f);
+                var pts = Shapes[idx]; 
+                using (var pen = new Pen(Color.FromArgb(120, col), 1f))
+                    for (int t = 0; t + 1 < Edges[idx].Length; t += 2)
                     {
-                        var sb = new StringBuilder();
-                        int len = 9 + (L * 3) % 7;
-                        for (int c = 0; c < len; c++)
-                        {
-                            int idx = (int)(Math.Abs(Math.Sin(_ph * 0.4 + L * 1.7 + c * 0.9)) * SET.Length) % SET.Length;
-                            sb.Append(SET[idx]);
-                        }
-                        using (var b = new SolidBrush(Color.FromArgb(170, cols[L % cols.Length])))
-                            g.DrawString(sb.ToString(), f, b, r.X + 4, r.Y + 2 + L * lh);
+                        var a = pts[Edges[idx][t]]; var b2 = pts[Edges[idx][t + 1]];
+                        g.DrawLine(pen, gx - R + a[0] * R * 2, gy - R + a[1] * R * 2, gx - R + b2[0] * R * 2, gy - R + b2[1] * R * 2);
                     }
-                    using (var b = new SolidBrush(T.Text))
-                        g.DrawString("乱码字符", bold, b, r.X + 4, r.Y + 6 + lines * lh);
-                    using (var b = new SolidBrush(T.Sub))
-                        g.DrawString("详细 · 最全", sub, b, r.X + 4, r.Y + 20 + lines * lh);
+                for (int t = 0; t < pts.Length; t++)
+                    Star4(g, gx - R + pts[t][0] * R * 2, gy - R + pts[t][1] * R * 2,
+                          2.4f + 1.6f * (0.5f + 0.5f * (float)Math.Sin(_ph * 0.5f + t)), col, _ph * 0.35f + t);
+                using (var f = new Font("Microsoft YaHei", 7.6f))
+                using (var b = new SolidBrush(T.Sub))
+                {
+                    string t1 = "做一步动一步演示";
+                    g.DrawString(t1, f, b, r1.X + (r1.Width - g.MeasureString(t1, f).Width) / 2, r1.Bottom - 20);
+                }
+
+                // 右：跳动的乱码
+                var rc = Hues[2];
+                using (var f = new Font("Consolas", 7.6f))
+                using (var b = new SolidBrush(Color.FromArgb(200, rc)))
+                {
+                    string gl = "#$%&*+=-<>/\\|01x";
+                    int seed = (int)_ph;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var sb = new System.Text.StringBuilder();
+                        for (int c = 0; c < 10; c++)
+                            sb.Append(gl[(Math.Abs(seed * 7 + i * 13 + c * 31) % gl.Length)]);
+                        g.DrawString(sb.ToString(), f, b, r2.X + 6, r2.Y + 6 + i * 14);
+                    }
+                }
+                using (var f = new Font("Microsoft YaHei", 7.6f))
+                using (var b = new SolidBrush(T.Sub))
+                {
+                    string t2 = "纯小白详细版";
+                    g.DrawString(t2, f, b, r2.X + (r2.Width - g.MeasureString(t2, f).Width) / 2, r2.Bottom - 20);
                 }
             }
 
             protected override void OnMouseMove(MouseEventArgs e)
             {
-                base.OnMouseMove(e);
                 int h = _rA.Contains(e.Location) ? 0 : (_rB.Contains(e.Location) ? 1 : -1);
                 if (h != _hot) { _hot = h; Cursor = h >= 0 ? Cursors.Hand : Cursors.Default; Invalidate(); }
+                base.OnMouseMove(e);
             }
-            protected override void OnMouseLeave(EventArgs e)
-            { base.OnMouseLeave(e); if (_hot != -1) { _hot = -1; Cursor = Cursors.Default; Invalidate(); } }
+            protected override void OnMouseLeave(EventArgs e) { if (_hot != -1) { _hot = -1; Cursor = Cursors.Default; Invalidate(); } base.OnMouseLeave(e); }
             protected override void OnMouseDown(MouseEventArgs e)
             {
-                base.OnMouseDown(e);
-                if (e.Button != MouseButtons.Left) return;
                 if (_rA.Contains(e.Location)) Tutorial.Open(FindForm(), Tutorial.Anime);
                 else if (_rB.Contains(e.Location)) Tutorial.Open(FindForm(), Tutorial.Detail);
+                base.OnMouseDown(e);
             }
         }
 
