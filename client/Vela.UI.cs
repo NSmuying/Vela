@@ -1719,6 +1719,8 @@ namespace Vela
             // 恢复窗口尺寸/位置：控件清空重排时 ClientSize 会被系统重算，不还原就会“窗口自己变小”
             if (wasMax) { Size = oldSize; WindowState = FormWindowState.Maximized; }
             else { Size = oldSize; Location = oldLoc; }
+            // 兜底：重建期间若被系统缩到任务栏，直接拉回来
+            if (WindowState == FormWindowState.Minimized) { WindowState = FormWindowState.Normal; Activate(); }
             // 恢复连接态显示：重建后控件是新的，不重新播一次就会显示成“未连接”
             // 恢复「保存密码」勾选：重建后新控件默认未勾，会让下一次连接把密码当成空
             if (_cbSavePass != null && oldSavePass)
