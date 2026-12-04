@@ -922,10 +922,10 @@ document.addEventListener('keydown',function(e){
   background:linear-gradient(135deg,#7fb2ff,#b08cff);color:#0b1220;font-weight:700;border:0;
   box-shadow:0 10px 30px rgba(127,178,255,.35);}
 #vintro .tip{margin-top:16px;font-size:13.5px;color:#76869f;}
+body.intro-open #buddy{display:none!important;opacity:0!important;}
 </style>
 <div id="vintro"><div class="card">
   <h2>点亮星图，就能把服务端搭好</h2>
-  <p class="sub">这是一张可以点的星图，不是视频，也不是幻灯片。</p>
   <ul>
     <li><b>点一颗主星</b>，镜头会贴近它，出现一串要做的事；做完一件，点亮一颗子星。</li>
     <li><b>右侧「指令包」</b>里有每一步要敲的命令，写清了「在哪敲」，<b>点任意一行就直接复制</b>。</li>
@@ -938,7 +938,8 @@ document.addEventListener('keydown',function(e){
 <script>
 (function(){
   var o=document.getElementById('vintro'); if(!o) return;
-  function close(){ o.classList.add('off'); setTimeout(function(){ o.style.display='none'; },380); }
+  document.body.classList.add('intro-open');
+  function close(){ o.classList.add('off'); document.body.classList.remove('intro-open'); setTimeout(function(){ o.style.display='none'; },380); }
   document.getElementById('vgo').onclick=close;
   o.addEventListener('click',function(e){ if(e.target===o) close(); });
   addEventListener('keydown',function(e){ if(e.key==='Escape') close(); });
