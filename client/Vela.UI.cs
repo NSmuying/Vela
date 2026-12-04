@@ -2726,12 +2726,14 @@ namespace Vela
                 {
                     string gl = "#$%&*+=-<>/\\|01x";
                     int seed = (int)_ph;
+                    float blockH = 4 * 14, top = r2.Y + (r2.Height - 20 - blockH) / 2f;
                     for (int i = 0; i < 4; i++)
                     {
                         var sb = new System.Text.StringBuilder();
                         for (int c = 0; c < 10; c++)
                             sb.Append(gl[(Math.Abs(seed * 7 + i * 13 + c * 31) % gl.Length)]);
-                        g.DrawString(sb.ToString(), f, b, r2.X + 6, r2.Y + 6 + i * 14);
+                        string line = sb.ToString();
+                        g.DrawString(line, f, b, r2.X + (r2.Width - g.MeasureString(line, f).Width) / 2f, top + i * 14);
                     }
                 }
                 using (var f = new Font("Microsoft YaHei", 7.6f))
