@@ -131,7 +131,8 @@
     var nSp=[4,6,8,4,6,4][kind];                       // 芒数
     var rN=[1,1,0,2,2,1][kind];                        // 环数
     var coreK=['dot','hex','dot','diamond','hex','cross'][kind];
-    var spd=.10+fr(sd*2.3)*.24, rot=t*spd+sd;
+    var h1=fr(sd*7.13), h2=fr(sd*3.77+1.9);
+    var spd=(.07+h1*.30)*(h2<.5?-1:1), rot=t*spd+sd;
     var R=s*.62;                                       // 球体半径
 
     g.save(); g.translate(x,y);
@@ -252,10 +253,18 @@
     var get=function(k){ return i>=NS? mochiSubPos(k): subPos(i,k); };
 
     for(var e=0;e<s.ed.length;e++){
-      var a=s.ed[e][0], b=s.ed[e][1];
-      if(!(force || (lit[a]&&lit[b]))) continue;
+      var a=s.ed[e][0], b=s.ed[e][1], nx=nextSub(i);
+      var done=force||(lit[a]&&lit[b]);
+      var guide=!force && !done && ((lit[a]&&b===nx)||(lit[b]&&a===nx));
+      if(!done && !guide) continue;
       var pa=get(a), pb=get(b);
       g.save(); g.globalAlpha=alpha;
+      if(guide){
+        g.setLineDash([5,7]); g.lineDashOffset=-S.t*20;
+        g.strokeStyle='rgba(240,179,91,'+(0.34+0.16*Math.sin(S.t*2.6))+')';
+        g.lineWidth=1.5; g.beginPath(); g.moveTo(pa.x,pa.y); g.lineTo(pb.x,pb.y); g.stroke();
+        g.restore(); continue;
+      }
       var lg=g.createLinearGradient(pa.x,pa.y,pb.x,pb.y);
       lg.addColorStop(0,'rgba(120,210,190,.9)'); lg.addColorStop(1,'rgba(130,170,247,.9)');
       g.strokeStyle=lg; g.lineWidth=1.4; g.shadowColor='rgba(100,220,200,.55)'; g.shadowBlur=9;
@@ -367,14 +376,6 @@
     }
     if(S.allDone) for(var q2=0;q2<NT;q2++) drawFamily(q2,1,true,false);
     if((S.mode==='sub'||S.mode==='star') && !S.allDone && S.zoom>.15){
-      var nx=(S.mode==='sub')?S.k:-1;
-      if(nx>=0){
-        var pp=(S.si>=NS?mochiSubPos(nx):subPos(S.si,nx));
-        var mm=(S.si>=NS?center():mainPos(S.si));
-        g.save(); g.setLineDash([5,9]); g.lineDashOffset=S.t*16;
-        g.strokeStyle='rgba(240,179,91,'+(0.18+0.18*Math.sin(S.t*2.4))+')';
-        g.lineWidth=1.4; g.beginPath(); g.moveTo(mm.x,mm.y); g.lineTo(pp.x,pp.y); g.stroke(); g.restore();
-      }
       drawFamily(S.si,1,S.mode==='star',true);
     }
 
