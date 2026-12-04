@@ -16,6 +16,8 @@
            --code:#0f1420; --tag:#eef2fa; --th:#f2f5fb; }
   }
   *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  section{scroll-margin-top:16px}
   body{margin:0;background:var(--bg);color:var(--text);
        font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
   .wrap{max-width:1100px;margin:0 auto;padding:30px 20px 80px}
@@ -30,6 +32,8 @@
   nav.toc a{display:block;color:var(--text);text-decoration:none;font-size:13.5px;padding:5px 8px;border-radius:8px}
   nav.toc a:hover{background:var(--tag)}
   nav.toc a.sub{padding-left:20px;font-size:12.8px;color:var(--sub)}
+  nav.toc a.active{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-weight:600}
+  nav.toc a.active.sub{color:var(--accent)}
   section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;margin-bottom:18px}
   h2{margin:0 0 6px;font-size:21px}
   h2 .no{display:inline-block;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:8px;background:var(--tag);color:var(--accent);font-size:14px;margin-right:8px;vertical-align:2px}
@@ -483,6 +487,38 @@ document.querySelectorAll('.cmd').forEach(function(box){
     });
   });
 });
+// 目录跳转：平滑滚动 + 高亮当前章节
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a[href^="#"]'));
+  var map = {};
+  links.forEach(function(a){
+    var id = a.getAttribute('href').slice(1);
+    var el = document.getElementById(id);
+    if(!el) return;
+    map[id] = a;
+    a.addEventListener('click', function(ev){
+      ev.preventDefault();
+      el.scrollIntoView({behavior:'smooth', block:'start'});
+      history.replaceState(null, '', '#' + id);
+      setActive(id);
+    });
+  });
+  function setActive(id){
+    links.forEach(function(a){ a.classList.remove('active'); });
+    if(map[id]) map[id].classList.add('active');
+  }
+  var sections = Array.prototype.slice.call(document.querySelectorAll('main section[id]'));
+  if('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      var best = null;
+      entries.forEach(function(e){ if(e.isIntersecting) best = e.target.id; });
+      if(best) setActive(best);
+    }, {rootMargin:'-10% 0px -70% 0px', threshold:[0,1]});
+    sections.forEach(function(s){ io.observe(s); });
+  }
+  if(location.hash) setActive(location.hash.slice(1));
+})();
+
 document.querySelectorAll('.tabs').forEach(function(tabs){
   var group=tabs.getAttribute('data-tabs');
   tabs.querySelectorAll('button').forEach(function(b){
