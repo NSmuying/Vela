@@ -3896,6 +3896,7 @@ namespace Vela
 
             var notes = new[]
             {
+                "1.7.4   修复：不勾保存密码时连不上（写回配置时把输入框清空导致密码为空）",
                 "1.7.3   修复：收件人下拉选择不生效/点空处闪退、失败原因显示不全、拖放落点受限",
                 "1.7.2   修复：切主题会重复连接、丢「保存密码」勾选、窗口自动缩小",
                 "1.7.1   动效与手感：开屏、按钮动效、自绘滚动条、捏捏团子、音效、卡片质感",
@@ -4248,7 +4249,7 @@ namespace Vela
 
             _cfg.Server = _tbServer.Text.Trim();
             _cfg.Group = _tbGroup.Text.Trim();
-            _cfg.Password = _cbSavePass.Checked ? _tbPass.Text : "";   // 不勾选就不落盘
+            _cfg.Password = _tbPass.Text;              // 本次连接用输入的密码；是否落盘由 SaveCfg 决定
             _cfg.Vip = _tbVip.Text.Trim();
             int p;
             _cfg.LocalPort = int.TryParse(_tbPort.Text.Trim(), out p) ? p : 0;
@@ -4962,7 +4963,14 @@ namespace Vela
 
         void SaveCfg()
         {
-            try { _cfg.Save(_cfgPath); } catch (Exception) { }
+            string keep = _cfg.Password;
+            try
+            {
+                if (_cbSavePass != null && !_cbSavePass.Checked) _cfg.Password = "";
+                _cfg.Save(_cfgPath);
+            }
+            catch (Exception) { }
+            finally { _cfg.Password = keep; }
         }
 
         // 把界面上的参数写回配置：连接前、退出前、切到后台前都会调用
@@ -4973,13 +4981,14 @@ namespace Vela
                 if (_tbServer == null || _tbGroup == null) return;
                 _cfg.Server = _tbServer.Text.Trim();
                 _cfg.Group = _tbGroup.Text.Trim();
-                _cfg.Password = _cbSavePass.Checked ? _tbPass.Text : "";
+                _cfg.Password = _tbPass.Text;
                 _cfg.Vip = _tbVip.Text.Trim();
                 int p;
                 _cfg.LocalPort = int.TryParse(_tbPort.Text.Trim(), out p) ? p : 0;
                 _cfg.ForceRelay = _cbRelay.Checked;
                 ClientPrefs.Set("savepass", _cbSavePass.Checked ? "1" : "0");
-                if (!_cbSavePass.Checked) _tbPass.Text = "";   // 取消勾选立刻清掉
+                // 这里不能清空输入框：本方法在“连接前/退出前”都会被调用，
+                // 清空会把用户刚输入的密码抹掉，表现为“不勾选保存密码就连不上”。
                 SaveCfg();
             }
             catch (Exception) { }
