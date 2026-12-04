@@ -75,19 +75,47 @@ function mochi(x,y,sc,pink,blink,eyes){
   g.bezierCurveTo(40,24,-40,24,-44,16); g.closePath();
   g.fillStyle=grad; g.fill();
   g.strokeStyle='rgba(255,255,255,.22)'; g.lineWidth=1.6; g.stroke();
-  // blush
   g.fillStyle=pink?'rgba(232,140,166,.45)':'rgba(150,175,220,.35)';
   g.beginPath(); g.arc(-22,6,7,0,6.283); g.fill();
   g.beginPath(); g.arc(22,6,7,0,6.283); g.fill();
-  // eyes
-  g.strokeStyle='#2a2230'; g.lineWidth=4.4; g.lineCap='round';
-  var by=blink?2:0;
-  if(pink){
-    g.beginPath(); g.moveTo(-16,-14+by); g.lineTo(-13,2+by); g.stroke();
-    g.beginPath(); g.moveTo(4,-14+by); g.lineTo(7,2+by); g.stroke();
-  }else{
-    g.beginPath(); g.moveTo(-18,-16+by); g.lineTo(-14,-6+by); g.lineTo(-18,2+by); g.stroke();
-    g.beginPath(); g.moveTo(8,-16+by); g.lineTo(12,-6+by); g.lineTo(8,2+by); g.stroke();
+
+  // 表情：每约 2.7 秒换一种，两只错开相位；另有约 4 秒一次的眨眼
+  var sd = (x*0.013 + (pink?0:0.5));
+  var expr = Math.floor((T/2700 + sd) % 5);
+  var blinkOn = ((T/4100 + sd*3) % 1) > 0.955;
+  var bob = Math.sin(T*0.0016 + x*0.02) * 1.6;
+  g.translate(0,bob);
+
+  g.strokeStyle='#2a2230'; g.lineWidth=4.2; g.lineCap='round';
+  var lx=-15, rx=6, ey=-8;
+  if(blinkOn){                                  // 眨眼：两道短横
+    g.beginPath(); g.moveTo(lx-3,ey+2); g.lineTo(lx+5,ey+2); g.stroke();
+    g.beginPath(); g.moveTo(rx-3,ey+2); g.lineTo(rx+5,ey+2); g.stroke();
+  } else if(expr===0){                          // 常态
+    if(pink){
+      g.beginPath(); g.moveTo(lx,-14); g.lineTo(lx+3,2); g.stroke();
+      g.beginPath(); g.moveTo(rx,-14); g.lineTo(rx+3,2); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(lx-2,-16); g.lineTo(lx+2,-6); g.lineTo(lx-2,2); g.stroke();
+      g.beginPath(); g.moveTo(rx+2,-16); g.lineTo(rx-2,-6); g.lineTo(rx+2,2); g.stroke();
+    }
+  } else if(expr===1){                          // 开心：弯成 ^ ^
+    g.beginPath(); g.arc(lx+2,ey+4,6,Math.PI*1.15,Math.PI*1.85); g.stroke();
+    g.beginPath(); g.arc(rx+2,ey+4,6,Math.PI*1.15,Math.PI*1.85); g.stroke();
+    g.beginPath(); g.arc(0,10,5,0.15*Math.PI,0.85*Math.PI); g.stroke();
+  } else if(expr===2){                          // 惊讶：圆眼 + 小 O 嘴
+    g.fillStyle='#2a2230';
+    g.beginPath(); g.arc(lx+2,ey+2,4.2,0,6.283); g.fill();
+    g.beginPath(); g.arc(rx+2,ey+2,4.2,0,6.283); g.fill();
+    g.beginPath(); g.arc(0,13,3.4,0,6.283); g.stroke();
+  } else if(expr===3){                          // 眯眼：两条短横
+    g.beginPath(); g.moveTo(lx-2,ey+2); g.lineTo(lx+6,ey+2); g.stroke();
+    g.beginPath(); g.moveTo(rx-2,ey+2); g.lineTo(rx+6,ey+2); g.stroke();
+  } else {                                      // 侧看：眼珠偏向一侧
+    g.fillStyle='#2a2230';
+    g.beginPath(); g.arc(lx+5,ey+2,3.6,0,6.283); g.fill();
+    g.beginPath(); g.arc(rx+5,ey+2,3.6,0,6.283); g.fill();
+    g.beginPath(); g.moveTo(-4,12); g.quadraticCurveTo(0,16,4,12); g.stroke();
   }
   g.restore();
 }
