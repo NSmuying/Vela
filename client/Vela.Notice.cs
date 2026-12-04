@@ -89,7 +89,7 @@ namespace Vela
 
             using (var f = T.FB(10.2f))
             using (var b = new SolidBrush(T.Text))
-                g.DrawString("Vela 维拉", f, b, 74, 18);
+                g.DrawString("Vela", f, b, 74, 18);
             using (var f = T.F(9.2f))
             using (var b = new SolidBrush(T.Text))
                 g.DrawString("Vela 仍在后台运行", f, b, 74, 45);

@@ -6,7 +6,6 @@ namespace Vela
     public static class Brand
     {
         public const string Name = "Vela";
-        public const string CnName = "维拉";
         public const string Version = "1.7.4";
 
         /// <summary>构建时注入的默认更新镜像（仓库里恒为空，由 CI 变量 VELA_MIRROR 写入）。</summary>
@@ -20,6 +19,6 @@ namespace Vela
         public const string IssuesUrl = "https://github.com/NSmuying/Vela/issues";
         public const string ReleasesUrl = "https://github.com/NSmuying/Vela/releases";
 
-        public const string Copyright = "Copyright (c) 2026 Vela contributors · MIT License";
+        public const string Copyright = "Copyright (c) 2026 NSmuying";
     }
 }
