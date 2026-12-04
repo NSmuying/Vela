@@ -206,6 +206,7 @@ namespace Vela
 
             protected override void OnPaint(PaintEventArgs e)
             {
+
                 var g = e.Graphics;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 var fmt = StringFormat.GenericTypographic;
@@ -2647,10 +2648,15 @@ namespace Vela
                        | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
                 DoubleBuffered = true; BackColor = Color.Transparent;
                 _t.Interval = 90;
-                _t.Tick += delegate { try { _ph += 1f; Invalidate(); } catch { } };
+                _t.Tick += delegate
+                {
+                    try { if (IsDisposed || !IsHandleCreated) { _t.Stop(); return; } _ph += 1f; Invalidate(); }
+                    catch (Exception) { try { _t.Stop(); } catch (Exception) { } }
+                };
             }
             protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) _t.Start(); else _t.Stop(); }
-            protected override void Dispose(bool disposing) { if (disposing) _t.Dispose(); base.Dispose(disposing); }
+            protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (Visible) _t.Start(); }
+            protected override void Dispose(bool disposing) { if (disposing) { try { _t.Stop(); _t.Dispose(); } catch (Exception) { } } base.Dispose(disposing); }
 
             static GraphicsPath Round(Rectangle r, int rad)
             {
@@ -2680,6 +2686,8 @@ namespace Vela
 
             protected override void OnPaint(PaintEventArgs e)
             {
+                // 兜底：主题重建后若 Visible/Handle 变化没触发，这里把动画重新拉起来
+                if (!_t.Enabled && Visible && IsHandleCreated) { try { _t.Start(); } catch (Exception) { } }
                 var g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
