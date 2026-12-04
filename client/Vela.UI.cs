@@ -1573,6 +1573,7 @@ namespace Vela
             BuildTitleBar();
             BuildNav();
             BuildPages();
+            AttachDropDeep();
             BuildStatusBar();
 
             _cfgPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "vela.cfg");
@@ -1674,6 +1675,44 @@ namespace Vela
             if (on) { Invalidate(true); Update(); }
         }
 
+        // 把拖放挂到每个子控件上：OLE 的落点是“鼠标下那个控件”，
+        // 只有最外层 AllowDrop 时，落在卡片/标签/虚线框里的任何一块都会显示禁止光标。
+        void AttachDropDeep()
+        {
+            AttachDropDeep(this);
+            if (_pages != null) foreach (var p in _pages) AttachDropDeep(p);
+            AttachDropDeep(_topBar);
+            AttachDropDeep(_navBar);
+            AttachDropDeep(_statusBar);
+        }
+
+        void AttachDropDeep(Control c)
+        {
+            if (c == null) return;
+            try
+            {
+                if (!c.AllowDrop && c != this)
+                {
+                    c.AllowDrop = true;
+                    c.DragEnter += delegate (object s2, DragEventArgs e2)
+                    { e2.Effect = e2.Data != null && e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
+                    c.DragOver += delegate (object s2, DragEventArgs e2)
+                    {
+                        e2.Effect = e2.Data != null && e2.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                        _dropHot = true; if (_dropZone != null) _dropZone.Invalidate();
+                    };
+                    c.DragLeave += delegate { _dropHot = false; if (_dropZone != null) _dropZone.Invalidate(); };
+                    c.DragDrop += delegate (object s2, DragEventArgs e2)
+                    {
+                        _dropHot = false; if (_dropZone != null) _dropZone.Invalidate();
+                        HandleDroppedFiles(e2.Data.GetData(DataFormats.FileDrop) as string[]);
+                    };
+                }
+                foreach (Control ch in c.Controls) AttachDropDeep(ch);
+            }
+            catch (Exception) { }
+        }
+
         void RebuildUi()
         {
             SetRedraw(false);
@@ -1705,6 +1744,7 @@ namespace Vela
             BuildNav();
             BuildStatusBar();
             BuildPages();
+            AttachDropDeep();
 
             if (_tbServer != null) _tbServer.Text = vServer;
             if (_tbGroup != null) _tbGroup.Text = vGroup;
