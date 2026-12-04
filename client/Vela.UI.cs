@@ -3811,9 +3811,17 @@ namespace Vela
         {
             _help = new HelpView(host.Width, host.Height);
 
-            var btnTut = new Btn { Text = "从零开始：搭好 Vela", Kind = Btn.Style.Primary, Bounds = new Rectangle(10, 18, 210, 34), Font = T.F(8.8f) };
+            // 教程入口放在左侧目录卡「常见问题」下方：跟着 TocCard 走，不占正文
+            var btnTut = new Btn { Text = "从零开始：搭好 Vela", Kind = Btn.Style.Primary, Font = T.F(8.2f) };
             btnTut.Click += delegate { if (!Tutorial.Open(this)) SetState(_link.State); };
-            host.Controls.Add(btnTut);
+            _help.TocCard.Controls.Add(btnTut);
+            Action placeTut = delegate
+            {
+                int h = Math.Max(24, _help.TocCard.Height - 40);
+                btnTut.Bounds = new Rectangle(12, h, 162, 28);
+            };
+            placeTut();
+            _help.TocCard.SizeChanged += delegate { placeTut(); };
 
             host.Controls.Add(_help.TocCard);
             host.Controls.Add(_help.BodyCard);
