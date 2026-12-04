@@ -60,10 +60,41 @@ namespace Vela
             return null;
         }
 
+        // 找 Edge/Chrome，用 --app 去掉地址栏，--start-fullscreen 直接全屏
+        static bool TryFullscreen(string path)
+        {
+            var cands = new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe")
+            };
+            foreach (var exe in cands)
+            {
+                try
+                {
+                    if (!File.Exists(exe)) continue;
+                    var psi = new ProcessStartInfo(exe);
+                    psi.Arguments = "--app=\"" + new Uri(path).AbsoluteUri + "\" --start-fullscreen --new-window";
+                    psi.UseShellExecute = false;
+                    Process.Start(psi);
+                    return true;
+                }
+                catch { }
+            }
+            return false;
+        }
+
         public static bool Open(IWin32Window owner, string which = Detail)
         {
             var path = Extract(which);
             if (path == null) return false;
+
+            // 故事动画：优先用 Chromium 系浏览器的「应用模式 + 全屏」打开，像一段影片
+            if (which == Movie && TryFullscreen(path)) return true;
+
             try
             {
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
