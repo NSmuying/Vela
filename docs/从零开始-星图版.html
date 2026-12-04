@@ -89,7 +89,7 @@
 
   /* ================= 画布 ================= */
   var cv=document.getElementById('cv'), g=cv.getContext('2d');
-  var W=0,H=0,DPR=Math.min(devicePixelRatio||1,2);
+  var W=0,H=0,DPR=Math.max(1.5,Math.min(devicePixelRatio||1,2));
   var far=[],mid=[],near=[],dust=[],meteors=[],nebula=[];
   function fit(){
     W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0);
@@ -138,7 +138,15 @@
     h.addColorStop(1,'rgba('+rgb+',0)');
     g.fillStyle=h; g.beginPath(); g.arc(0,0,s*6,0,6.283); g.fill();
 
-    // 星芒：4 长 + 4 短，长度不一
+    // 球体受光：左上高光、右下压暗，凑近看是立体的而不是贴图
+    var sph=g.createRadialGradient(-s*.38,-s*.42,s*.05, 0,0,s*1.05);
+    sph.addColorStop(0,'rgba(255,255,255,'+(.62*gl)+')');
+    sph.addColorStop(.42,'rgba('+rgb+','+(.20*gl)+')');
+    sph.addColorStop(.86,'rgba(0,0,0,.30)');
+    sph.addColorStop(1,'rgba(0,0,0,.55)');
+    g.fillStyle=sph; g.beginPath(); g.arc(0,0,s*1.02,0,6.283); g.fill();
+
+    // 星芒：长芒数量按 v 变化（4 / 6 / 8）
     var spd=0.10+Math.abs(Math.sin((o.seed||0)*1.7))*0.22;
     var rot=t*spd+(o.seed||0);
     for(var k=0;k<rays;k++){
@@ -170,7 +178,10 @@
     core.addColorStop(0,'rgba(255,255,255,'+(.98*gl)+')');
     core.addColorStop(.45,'rgba('+rgb+','+(.75*gl)+')');
     core.addColorStop(1,'rgba('+rgb+',0)');
-    g.fillStyle=core; g.beginPath(); g.arc(0,0,s*.55,0,6.283); g.fill();
+    g.fillStyle=core;
+    if(v===1){ g.beginPath(); g.moveTo(0,-s*.72); g.lineTo(s*.52,0); g.lineTo(0,s*.72); g.lineTo(-s*.52,0); g.closePath(); g.fill(); }
+    else if(v===2){ g.beginPath(); for(var hx=0;hx<6;hx++){ var an=hx*Math.PI/3-Math.PI/2, px=Math.cos(an)*s*.62, py=Math.sin(an)*s*.62; hx?g.lineTo(px,py):g.moveTo(px,py); } g.closePath(); g.fill(); }
+    else { g.beginPath(); g.arc(0,0,s*.55,0,6.283); g.fill(); }
     g.strokeStyle=col; g.lineWidth=.9; g.globalAlpha=.9;
     g.beginPath(); g.arc(0,0,s*.30,0,6.283); g.stroke(); g.globalAlpha=1;
     g.restore();
