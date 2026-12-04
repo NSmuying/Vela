@@ -2049,6 +2049,8 @@ namespace Vela
             _cAdmin.Bounds = new Rectangle(10 + cw + gap, 88, cw, 112);
             _cDrv.Bounds = new Rectangle(10 + 2 * (cw + gap), 88, cw, 112);
             if (_cGuide != null) _cGuide.Bounds = new Rectangle(10, 208, Math.Max(240, w - 340), 140);
+            // 切主题会重建整页：旧的 TutPanel 已随旧页销毁，必须丢弃引用后重新创建
+            if (_tutPanel != null && (_cGuide == null || _tutPanel.Parent != _cGuide.Parent)) _tutPanel = null;
             // 首屏右侧「两种说明」入口：延迟到布局时再创建，保证它在 z 序最上层，不被卡片盖住
             if (_tutPanel == null && _cGuide != null && _cGuide.Parent != null)
             {
