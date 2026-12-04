@@ -49,7 +49,7 @@
   /* 每个大步骤：标题 + 一串「动作」（点亮一颗子星 = 完成一个动作） */
   var STEPS=[
     {t:'记下服务器的两串值',
-     acts:['打开云厂商控制台','找到这台服务器的公网 IP','把 IP 抄到便签','在云控制台「防火墙 / 安全组」里看端口：默认 '+PORT+'（UDP）','在同页确认没有别的规则占用 '+PORT,'记住它们是 UDP'],
+     acts:['打开云厂商控制台','找到这台服务器的公网 IP','把 IP 抄到便签','在云控制台「防火墙 / 安全组」里找一条「允许 UDP '+PORT+'」的入站规则（默认没有，需要自己加）','在同页确认没有别的规则占用 '+PORT,'记住它们是 UDP'],
      pts:[[-150,-70],[-60,-118],[40,-96],[128,-40],[96,52],[-14,86],[-120,40]],
      ed:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,0],[1,5],[2,4]]},
 
@@ -356,9 +356,9 @@
       if(!on) continue;
       var a1=mainPos(li), b1=mainPos(lb);
       g.save();
-      if(ringOn){ g.strokeStyle='rgba(150,210,245,'+(.26+.10*Math.sin(S.t*2+li))+')'; g.lineWidth=1.7; }
-      else { g.setLineDash([4,7]); g.lineDashOffset=-S.t*12;
-             g.strokeStyle='rgba(139,200,235,'+(0.12+0.10*Math.sin(S.t*1.6+li))+')'; g.lineWidth=1.2; }
+      g.setLineDash([]);
+      g.strokeStyle='rgba(150,210,245,'+((ringOn?0.30:0.24)+0.10*Math.sin(S.t*2+li))+')';
+      g.lineWidth=ringOn?1.8:1.5;
       g.beginPath(); g.moveTo(a1.x,a1.y); g.lineTo(b1.x,b1.y); g.stroke(); g.restore();
     }
     if(S.allDone) for(var q2=0;q2<NT;q2++) drawFamily(q2,1,true,false);
@@ -578,6 +578,34 @@ btnBack.addEventListener('click',function(){
 });
 setInterval(function(){ btnBack.style.display=(S.mode==='sky')?'none':''; },150);
 
+
+// ===== v7 修正 =====
+(function(){
+  function litAll(i){ var a=S.subs[i]; return a && a.every(Boolean); }
+  try{
+    stepDone=function(i){ return litAll(i) || i<S.step; };
+  }catch(e){}
+
+  // 终章兜底：六族都完成后，无论从哪条路径回到天幕，都触发一次
+  setInterval(function(){
+    if(!S.allDone && S.step>=NS){ try{ finishAll(); }catch(e){} }
+    if(S.allDone && S.hop<1) S.hop=Math.min(1,S.hop+0.014);
+  },260);
+
+  // 上一步：固定悬浮，独立于面板层级
+  var b=document.createElement('button');
+  b.textContent='← 上一步';
+  b.style.cssText='position:fixed;left:24px;bottom:26px;z-index:99999;padding:9px 16px;border-radius:10px;'+
+    'border:1px solid rgba(255,255,255,.22);background:rgba(18,22,32,.86);color:#DDE7F6;'+
+    'font:600 13px/1 "Microsoft YaHei",sans-serif;cursor:pointer;display:none;backdrop-filter:blur(6px)';
+  document.body.appendChild(b);
+  b.addEventListener('click',function(ev){
+    ev.stopPropagation();
+    if(S.mode==='sky') return;
+    if(S.si>0) openMain(S.si-1); else closeStep();
+  });
+  setInterval(function(){ b.style.display=(S.mode==='sky')?'none':'block'; },180);
+})();
 </script>
 </body>
 </html>
