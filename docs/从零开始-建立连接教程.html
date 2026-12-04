@@ -3,52 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>从零开始：30 分钟搭好 Vela（小白版）</title>
+<title>从零开始：搭好 Vela</title>
 <style>
   :root{
     --bg:#0f1218; --card:#161b24; --line:#252c38; --text:#e6ebf5; --sub:#9aa6bb;
     --accent:#7aa2f7; --accent2:#c792ea; --ok:#3fbf8f; --warn:#e0a458; --bad:#e06c75;
-    --code:#0b0e14; --tag:#1d2533;
+    --code:#0b0e14; --tag:#1d2533; --th:#1a2130;
   }
   @media (prefers-color-scheme: light){
     :root{ --bg:#f6f8fc; --card:#fff; --line:#e3e8f2; --text:#1b2231; --sub:#5b667e;
            --accent:#3a6df0; --accent2:#8b5cf6; --ok:#1a9e72; --warn:#b8761a; --bad:#d1435b;
-           --code:#0f1420; --tag:#eef2fa; }
+           --code:#0f1420; --tag:#eef2fa; --th:#f2f5fb; }
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);
        font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
-  .wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px}
-  header.hero{padding:34px 30px;border-radius:18px;background:linear-gradient(135deg,#1b2433,#202a3d 55%,#2a2340);
-              color:#eaf0ff;margin-bottom:26px}
+  .wrap{max-width:1100px;margin:0 auto;padding:30px 20px 80px}
+  header.hero{padding:32px 30px;border-radius:18px;background:linear-gradient(135deg,#1b2433,#202a3d 55%,#2a2340);color:#eaf0ff;margin-bottom:24px}
   @media (prefers-color-scheme: light){ header.hero{background:linear-gradient(135deg,#2b3a5c,#3a2f5e)} }
-  .hero h1{margin:0 0 8px;font-size:30px;letter-spacing:.5px}
+  .hero h1{margin:0 0 8px;font-size:29px;letter-spacing:.4px}
   .hero p{margin:0;color:#b9c6e2;font-size:15px}
-  .meta{display:flex;gap:14px;flex-wrap:wrap;margin-top:16px;font-size:13px;color:#9fb0d0}
-  .meta span{background:rgba(255,255,255,.08);padding:4px 10px;border-radius:999px}
-  .layout{display:grid;grid-template-columns:230px 1fr;gap:26px}
-  @media (max-width:860px){ .layout{grid-template-columns:1fr} nav.toc{position:static !important} }
-  nav.toc{position:sticky;top:18px;align-self:start;background:var(--card);border:1px solid var(--line);
-          border-radius:14px;padding:14px}
+  .layout{display:grid;grid-template-columns:236px 1fr;gap:24px}
+  @media (max-width:880px){ .layout{grid-template-columns:1fr} nav.toc{position:static !important} }
+  nav.toc{position:sticky;top:16px;align-self:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
   nav.toc b{display:block;font-size:12px;letter-spacing:.14em;color:var(--sub);margin:2px 0 10px}
   nav.toc a{display:block;color:var(--text);text-decoration:none;font-size:13.5px;padding:5px 8px;border-radius:8px}
   nav.toc a:hover{background:var(--tag)}
+  nav.toc a.sub{padding-left:20px;font-size:12.8px;color:var(--sub)}
   section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;margin-bottom:18px}
   h2{margin:0 0 6px;font-size:21px}
-  h2 .no{display:inline-block;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:8px;
-         background:var(--tag);color:var(--accent);font-size:14px;margin-right:8px;vertical-align:2px}
+  h2 .no{display:inline-block;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:8px;background:var(--tag);color:var(--accent);font-size:14px;margin-right:8px;vertical-align:2px}
   h3{font-size:16px;margin:20px 0 8px}
+  h4{font-size:14.5px;margin:16px 0 6px;color:var(--accent2)}
   p{margin:8px 0}
   .lead{color:var(--sub);font-size:14px;margin:0 0 12px}
   ol,ul{padding-left:22px;margin:8px 0}
   li{margin:5px 0}
-  code{background:var(--tag);padding:2px 6px;border-radius:6px;font-size:13.5px;
-       font-family:Consolas,"Cascadia Mono",monospace}
+  code{background:var(--tag);padding:2px 6px;border-radius:6px;font-size:13.5px;font-family:Consolas,"Cascadia Mono",monospace}
   .cmd{position:relative;background:var(--code);border:1px solid #1f2735;border-radius:12px;margin:10px 0;overflow:hidden}
-  .cmd pre{margin:0;padding:14px 46px 14px 16px;overflow:auto;color:#cfe0ff;
-           font:13.5px/1.7 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-all}
-  .cmd button{position:absolute;top:8px;right:8px;background:#243044;color:#b9c8e6;border:0;border-radius:8px;
-              padding:5px 9px;font-size:12px;cursor:pointer}
+  .cmd pre{margin:0;padding:14px 46px 14px 16px;overflow:auto;color:#cfe0ff;font:13.5px/1.7 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-all}
+  .cmd button{position:absolute;top:8px;right:8px;background:#243044;color:#b9c8e6;border:0;border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer}
   .cmd button:hover{background:#2f3f5a}
   .note,.warn,.ok{border-left:3px solid;padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:14px}
   .note{border-color:var(--accent);background:rgba(122,162,247,.08)}
@@ -56,338 +50,451 @@
   .ok{border-color:var(--ok);background:rgba(63,191,143,.09)}
   table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
   th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
-  th{background:var(--tag);font-weight:600}
+  th{background:var(--th);font-weight:600}
+  tr:nth-child(even) td{background:rgba(255,255,255,.015)}
   .step{display:flex;gap:10px;align-items:flex-start;margin:10px 0}
-  .step .n{flex:0 0 24px;height:24px;border-radius:50%;background:var(--accent);color:#0b1020;
-           font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:3px}
+  .step .n{flex:0 0 24px;height:24px;border-radius:50%;background:var(--accent);color:#0b1020;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:3px}
   .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;font-size:13.5px;color:var(--sub)}
   .flow b{background:var(--tag);color:var(--text);padding:6px 10px;border-radius:999px;font-weight:600}
-  .kbd{font-family:Consolas,monospace;background:var(--tag);border:1px solid var(--line);
-       border-bottom-width:2px;border-radius:6px;padding:1px 6px;font-size:12.5px}
-  footer{color:var(--sub);font-size:12.5px;text-align:center;margin-top:30px}
-  @media print{ body{background:#fff;color:#000} nav.toc{display:none} section{border-color:#ddd;break-inside:avoid}
-                .cmd{background:#f4f6fa} .cmd pre{color:#111} header.hero{background:#eee;color:#000} }
+  .kbd{font-family:Consolas,monospace;background:var(--tag);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;font-size:12.5px}
+  .tabs{display:flex;gap:8px;margin:14px 0 0}
+  .tabs button{border:1px solid var(--line);background:var(--tag);color:var(--text);border-radius:10px 10px 0 0;padding:7px 14px;font-size:13.5px;cursor:pointer}
+  .tabs button.on{background:var(--accent);color:#08101f;border-color:var(--accent);font-weight:700}
+  .pane{display:none;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:14px 16px}
+  .pane.on{display:block}
+  footer{color:var(--sub);font-size:12.5px;text-align:center;margin-top:28px}
+  @media print{ body{background:#fff;color:#000} nav.toc,.tabs{display:none} .pane{display:block !important;border:1px solid #ddd}
+                section{border-color:#ddd;break-inside:avoid} .cmd{background:#f4f6fa} .cmd pre{color:#111}
+                header.hero{background:#eee;color:#000} }
 </style>
 </head>
 <body>
 <div class="wrap">
 
 <header class="hero">
-  <h1>从零开始：30 分钟搭好 Vela</h1>
-  <p>不需要懂 Linux、不需要域名、不需要备案。照着点、照着粘，最后你和朋友就能像在同一张局域网里。</p>
-  <div class="meta">
-    <span>适用版本 Vela 1.7.4</span><span>预计 30–40 分钟</span>
-    <span>最低花费约 ¥24/月</span><span>零基础可完成</span>
-  </div>
+  <h1>从零开始：搭好 Vela</h1>
+  <p>服务端可装在 Linux 或 Windows，两条路都写清楚了：同样的地方标「通用」，不同的地方分开写。</p>
 </header>
 
 <div class="layout">
 <nav class="toc">
   <b>目录</b>
-  <a href="#s0">0. 先看：你要做哪几件事</a>
-  <a href="#s1">1. 四个词就够</a>
-  <a href="#s2">2. 买一台云服务器</a>
-  <a href="#s3">3. 登录到服务器</a>
-  <a href="#s4">4. 放行端口（最容易忘）</a>
-  <a href="#s5">5. 安装服务端</a>
-  <a href="#s6">6. 建一个「组」</a>
-  <a href="#s7">7. 确认它真的在跑</a>
-  <a href="#s8">8. 日常运维：启停/重启/升级</a>
-  <a href="#s9">9. 回到客户端连接</a>
-  <a href="#s10">10. 常见问题对照表</a>
-  <a href="#s11">11. 安全与省钱提醒</a>
-  <a href="#s12">12. 命令速查卡</a>
+  <a href="#s0">0. 整体流程</a>
+  <a href="#s1">1. 核心概念</a>
+  <a href="#s2">2. 获取服务器</a>
+  <a href="#s3">3. 登录服务器</a>
+  <a href="#s4">4. 放行端口（通用）</a>
+  <a href="#s5">5. 安装服务端 · 总览</a>
+  <a href="#s6" class="sub">5.1 Linux（Ubuntu）</a>
+  <a href="#s7" class="sub">5.2 Windows Server</a>
+  <a href="#s8">6. 两者差异对照表</a>
+  <a href="#s9">7. 建组（两个平台）</a>
+  <a href="#s10">8. 验证服务端</a>
+  <a href="#s11">9. 日常运维</a>
+  <a href="#s12">10. 客户端连接</a>
+  <a href="#s13">11. 常见问题</a>
+  <a href="#s14">12. 安全与费用</a>
+  <a href="#s15">13. 命令速查卡</a>
 </nav>
 
 <main>
 
 <section id="s0">
-  <h2><span class="no">0</span>先看：你要做哪几件事</h2>
-  <p class="lead">整件事只有 5 步，服务端只装一次，之后大家各自装客户端。</p>
+  <h2><span class="no">0</span>整体流程</h2>
   <div class="flow">
-    <b>买服务器</b> → <b>登录</b> → <b>放行 UDP</b> → <b>装服务端</b> → <b>客户端连接</b>
+    <b>获取服务器</b> → <b>登录</b> → <b>放行 UDP</b> → <b>装服务端（Linux 或 Windows）</b> → <b>建组</b> → <b>客户端连接</b>
   </div>
-  <p>通俗点说：</p>
-  <ul>
-    <li><b>服务端</b> = 你租的一台 24 小时在线的「中转站」，负责登记谁在线、帮两边转发数据包；</li>
-    <li><b>客户端</b> = 每台电脑上装的那个小软件，负责在你电脑上建一块「虚拟网卡」；</li>
-    <li>两边连上同一个「组」以后，就相当于插在同一台路由器上。</li>
-  </ul>
-  <div class="note">你只需要准备：一台能上网的电脑、一个支付宝/微信、一个手机号（收验证码）。</div>
+  <p>服务端只装一次，之后每台电脑各装一次客户端。组内成员只要<b>组名、密码一致</b>，就会出现在同一张虚拟局域网里。</p>
+  <table>
+    <tr><th>角色</th><th>装什么</th><th>装在哪</th><th>要不要一直开着</th></tr>
+    <tr><td>服务端（中转中心）</td><td>Vela 服务端</td><td>你租的云服务器</td><td>要，开机自启</td></tr>
+    <tr><td>客户端</td><td>Vela.exe</td><td>每个成员自己的电脑</td><td>用的时候开</td></tr>
+  </table>
 </section>
 
 <section id="s1">
-  <h2><span class="no">1</span>四个词就够</h2>
+  <h2><span class="no">1</span>核心概念</h2>
+  <p class="lead">四个术语，后面所有章节都围绕它们。</p>
   <table>
-    <tr><th>词</th><th>是什么意思</th><th>你会在哪见到</th></tr>
-    <tr><td>服务端 / 服务器</td><td>你租的那台云主机，装好 Vela 服务端后 24 小时等人连</td><td>云控制台、<code>systemctl status vela</code></td></tr>
-    <tr><td>组（group）</td><td>一个名字 + 一个密码。只有同组同密码的人才互通</td><td>客户端的「组名」「密码」</td></tr>
-    <tr><td>虚拟 IP</td><td>组内每人一个，形如 <code>10.99.7.2</code>，人和人不一样</td><td>客户端「我的虚拟 IP」</td></tr>
-    <tr><td>端口</td><td>服务器上的一个门牌号，默认 <code>UDP 9528</code></td><td>服务器地址填 <code>IP:9528</code></td></tr>
+    <tr><th>术语</th><th>英文 / 协议里的角色</th><th>含义</th><th>在哪配置</th></tr>
+    <tr><td><b>中继服务端</b></td><td>Relay Server</td><td>公网可达的服务器，负责身份认证、成员名册与数据转发；不解析业务数据</td><td>服务器地址 <code>203.0.113.10:9528</code></td></tr>
+    <tr><td><b>组</b></td><td>Group（组名 + 预共享密钥）</td><td>隔离域。同名同密钥的成员互相可见，不同组之间完全不通</td><td>客户端「组名 / 密码」</td></tr>
+    <tr><td><b>虚拟 IP</b></td><td>VIP（Virtual IP）</td><td>组内的私有地址，由客户端自行指定，需唯一</td><td>客户端「我的虚拟 IP」，如 <code>10.99.7.2</code></td></tr>
+    <tr><td><b>监听端口</b></td><td>UDP Port</td><td>服务端收包的入口，默认 <code>9528/udp</code></td><td>服务端启动参数 / 客户端地址后缀</td></tr>
   </table>
-  <div class="warn">最容易错的两个地方：<b>①安全组没放行 UDP 9528</b>；<b>②两个人虚拟 IP 填成一样</b>。</div>
+  <div class="warn">两个最常见的配置错误：<b>①云防火墙没放行 UDP 9528</b>；<b>②同一组里两人填了相同虚拟 IP</b>。</div>
 </section>
 
 <section id="s2">
-  <h2><span class="no">2</span>买一台云服务器</h2>
-  <p class="lead">推荐「轻量应用服务器」，比云服务器 ECS 简单，价格也便宜。阿里云/腾讯云都行，步骤几乎一样。</p>
+  <h2><span class="no">2</span>获取服务器</h2>
+  <p class="lead">不需要域名、不需要备案。一台最低配的云主机就够，关键只有两点：<b>有公网 IP</b>、<b>能装 Linux 或 Windows</b>。</p>
 
-  <h3>选型建议</h3>
+  <h3>2.1 在校学生：优先走免费/优惠渠道</h3>
   <table>
-    <tr><th>项目</th><th>选什么</th><th>为什么</th></tr>
-    <tr><td>产品</td><td>轻量应用服务器 / 轻量云服务器</td><td>自带防火墙面板，比安全组好懂</td></tr>
-    <tr><td>地域</td><td>离你和朋友最近的城市（如成都、上海、北京）</td><td>延迟低，中转更快</td></tr>
-    <tr><td>镜像</td><td><b>Ubuntu 22.04</b>（或 24.04）</td><td>命令最通用，教程按它写</td></tr>
-    <tr><td>配置</td><td>2 核 2G 起步</td><td>1 核 1G 也够，但 2G 更省心</td></tr>
-    <tr><td>带宽</td><td>3–5 Mbps，或「按流量计费」</td><td>中转速度上限就卡在这</td></tr>
-    <tr><td>时长</td><td>1 个月先试</td><td>满意再续年付</td></tr>
+    <tr><th>渠道</th><th>大概能给什么</th><th>怎么拿</th></tr>
+    <tr><td>阿里云高校计划（飞天加速计划）</td><td>学生认证后可领免费试用额度/低价轻量服务器</td><td>阿里云官网搜「高校计划」→ 学信网/学生证认证</td></tr>
+    <tr><td>腾讯云学生机 / 校园计划</td><td>学生专属低价套餐（常为 1 核 2G 起）</td><td>腾讯云「学生优惠」页 → 学生认证</td></tr>
+    <tr><td>华为云学生优惠</td><td>学生认证后的低价或试用机型</td><td>华为云「学生专区」</td></tr>
+    <tr><td>GitHub Student Pack</td><td>含 Azure 等云厂商的赠金/试用</td><td>用校园邮箱申请 Student Developer Pack</td></tr>
+    <tr><td>各厂商「免费试用」</td><td>轻量服务器 1–3 个月试用（无需学生身份）</td><td>控制台「免费试用 / 新用户专享」</td></tr>
+  </table>
+  <div class="note">学生优惠通常要求<b>实名 + 学生认证</b>，一台机器就够全组用；到期前记得续费或迁移，服务端换 IP 后客户端改一下地址即可。</div>
+
+  <h3>2.2 非学生 / 想长期用：直接买轻量服务器</h3>
+  <table>
+    <tr><th>项目</th><th>建议</th><th>说明</th></tr>
+    <tr><td>产品</td><td>轻量应用服务器</td><td>比 ECS 简单，自带防火墙面板</td></tr>
+    <tr><td>地域</td><td>离成员最近的城市</td><td>中转延迟更低</td></tr>
+    <tr><td>系统</td><td><b>Ubuntu 22.04</b> 或 <b>Windows Server 2019/2022</b></td><td>两条安装路线本文都写了</td></tr>
+    <tr><td>配置</td><td>1 核 1G 起，2 核 2G 更稳</td><td>纯转发很省资源</td></tr>
+    <tr><td>带宽</td><td>3–5 Mbps 或按流量</td><td>中转速度上限卡在这里</td></tr>
   </table>
 
-  <h3>下单步骤（以阿里云轻量为例子）</h3>
-  <div class="step"><div class="n">1</div><div>打开阿里云官网 → 搜索「轻量应用服务器」→ 点<b>立即购买</b>。</div></div>
-  <div class="step"><div class="n">2</div><div>地域选离你近的；镜像选 <b>系统镜像 → Ubuntu → 22.04</b>。</div></div>
-  <div class="step"><div class="n">3</div><div>套餐选 2 核 2G / 3M 带宽；时长 1 个月。</div></div>
-  <div class="step"><div class="n">4</div><div>设置 <b>root 密码</b>（记下来，后面登录要用）；确认订单并支付。</div></div>
-  <div class="step"><div class="n">5</div><div>支付完成后进「轻量应用服务器控制台」，点进这台机器，记下<b>公网 IP</b>（形如 <code>203.0.113.10</code>）。</div></div>
-
-  <div class="ok">检查点：控制台里这台机器状态是「运行中」，并且你抄下了公网 IP。</div>
-  <div class="note">不想用阿里云也行：腾讯云轻量、华为云、其他 VPS 都可以，只要系统是 Ubuntu 22.04 并且能 SSH 登录。</div>
+  <h4>下单流程（通用）</h4>
+  <div class="step"><div class="n">1</div><div>云厂商官网 → 轻量应用服务器 → 立即购买。</div></div>
+  <div class="step"><div class="n">2</div><div>选地域、选系统镜像（Ubuntu 22.04 或 Windows Server）、选套餐。</div></div>
+  <div class="step"><div class="n">3</div><div><b>Linux</b>：设置 root 密码；<b>Windows</b>：设置 Administrator 密码。都记下来。</div></div>
+  <div class="step"><div class="n">4</div><div>支付 → 进控制台 → 记下这台机器的<b>公网 IP</b>（示例：<code>203.0.113.10</code>）。</div></div>
+  <div class="ok">检查点：控制台显示「运行中」，并且你抄下了公网 IP。</div>
 </section>
 
 <section id="s3">
-  <h2><span class="no">3</span>登录到服务器</h2>
-  <p class="lead">两种方式，任选一种。新手强烈建议用方式 A。</p>
+  <h2><span class="no">3</span>登录服务器</h2>
+  <table>
+    <tr><th>系统</th><th>推荐方式</th><th>备用方式</th></tr>
+    <tr><td>Linux</td><td>控制台「远程连接 / Workbench」（浏览器里直接开终端）</td><td>本机 SSH：<code>ssh root@203.0.113.10</code></td></tr>
+    <tr><td>Windows</td><td>控制台「远程连接」→ RDP 文件下载后双击</td><td>本机「远程桌面连接」输入 <code>203.0.113.10</code>，账号 <code>Administrator</code></td></tr>
+  </table>
 
-  <h3>方式 A：网页远程连接（推荐）</h3>
-  <div class="step"><div class="n">1</div><div>控制台 → 这台服务器 → 点右上角<b>远程连接</b>（或「Workbench」）。</div></div>
-  <div class="step"><div class="n">2</div><div>第一次会让你输密码或重置密码，按提示做；登录成功后会出现类似这样的提示：</div></div>
+  <h4>Linux 登录后的样子</h4>
   <div class="cmd"><pre>root@iZbp1xxxxxx:~#</pre><button>复制</button></div>
-  <p>看到 <code>#</code> 结尾的光标闪烁，就说明你已经进到服务器里了。</p>
+  <p>看到 <code>#</code> 结尾、光标闪烁，说明已经在服务器里，可以粘贴命令了。</p>
 
-  <h3>方式 B：用自己的电脑 SSH</h3>
-  <p>Windows 自带 PowerShell，按 <span class="kbd">Win</span> 键搜「PowerShell」打开，输入：</p>
-  <div class="cmd"><pre>ssh root@你的公网IP</pre><button>复制</button></div>
-  <p>第一次会问 <code>yes/no</code>，输入 <code>yes</code> 回车；然后输入刚才设的 root 密码（<b>输入时不显示字符</b>，这是正常的）。</p>
-  <div class="warn">如果连不上：确认服务器在「运行中」、公网 IP 没抄错、云厂商防火墙放行了 <b>TCP 22</b>。</div>
+  <h4>Windows 登录后的样子</h4>
+  <p>会进入桌面。后面所有命令都在 <b>PowerShell（管理员）</b>里执行：开始菜单搜「PowerShell」→ 右键 →「以管理员身份运行」。</p>
+  <div class="warn">连不上时先查三件事：机器在「运行中」、公网 IP 没抄错、防火墙放行了 <b>TCP 22</b>（Linux）或 <b>TCP 3389</b>（Windows）。</div>
 </section>
 
 <section id="s4">
-  <h2><span class="no">4</span>放行端口（最容易忘）</h2>
-  <p class="lead">服务器默认只开 22（SSH），Vela 用的 <b>UDP 9528</b> 必须手动放行，否则客户端会一直「连接中」。</p>
-
-  <h3>在云控制台加一条规则</h3>
-  <div class="step"><div class="n">1</div><div>轻量应用服务器 → 这台机器 → <b>防火墙</b>（腾讯云叫「防火墙」，阿里云叫「防火墙/安全组」）。</div></div>
-  <div class="step"><div class="n">2</div><div>点<b>添加规则</b>：应用类型选「自定义」，协议选 <b>UDP</b>，端口填 <code>9528</code>，来源 <code>0.0.0.0/0</code>。</div></div>
-  <div class="step"><div class="n">3</div><div>保存。可选再加 <b>TCP 9529</b>（NAT 探测用，不加也能用）。</div></div>
-
+  <h2><span class="no">4</span>放行端口（通用，两个系统都一样）</h2>
+  <p class="lead">这一步和装什么系统无关：<b>云厂商控制台的防火墙/安全组</b>必须放行 UDP 9528，否则客户端永远「连接中」。</p>
+  <div class="step"><div class="n">1</div><div>控制台 → 这台服务器 → <b>防火墙 / 安全组</b>。</div></div>
+  <div class="step"><div class="n">2</div><div>添加规则：协议 <b>UDP</b>，端口 <code>9528</code>，来源 <code>0.0.0.0/0</code>。</div></div>
+  <div class="step"><div class="n">3</div><div>可选再加 <b>TCP 9529</b>（诊断页 NAT 检测用，不加也能用）。</div></div>
   <table>
-    <tr><th>协议</th><th>端口</th><th>用途</th><th>必须吗</th></tr>
+    <tr><th>协议</th><th>端口</th><th>用途</th><th>必须</th></tr>
     <tr><td>UDP</td><td>9528</td><td>客户端连接与数据中转</td><td><b>必须</b></td></tr>
-    <tr><td>TCP</td><td>9529</td><td>诊断页「NAT 类型」更准</td><td>可选</td></tr>
-    <tr><td>TCP</td><td>22</td><td>SSH 登录</td><td>已默认开</td></tr>
+    <tr><td>TCP</td><td>9529</td><td>NAT 类型检测（可选）</td><td>可选</td></tr>
+    <tr><td>TCP</td><td>22 / 3389</td><td>SSH / 远程桌面</td><td>已默认开</td></tr>
   </table>
-  <div class="ok">检查点：防火墙列表里能看到 UDP 9528。</div>
+  <div class="note"><b>两层防火墙</b>：云控制台是一层；系统自带的是另一层。Linux 的 ufw/firewalld 与 Windows 防火墙由安装脚本自动处理，你不用手动加系统规则。</div>
 </section>
 
 <section id="s5">
-  <h2><span class="no">5</span>安装服务端</h2>
-  <p class="lead">一条命令搞定。脚本只做四件事：装 python3（多数系统自带）、拷文件到 <code>/opt/vela</code>、注册开机自启、启动服务。</p>
+  <h2><span class="no">5</span>安装服务端 · 总览</h2>
+  <table>
+    <tr><th></th><th>Linux（Ubuntu 22.04）</th><th>Windows Server 2019/2022</th></tr>
+    <tr><td>安装命令</td><td><code>sudo bash deploy.sh …</code></td><td><code>install-windows.ps1 -Port … -Group …</code></td></tr>
+    <tr><td>需要预装</td><td>python3（系统自带）</td><td><b>需自己装 Python 3.7+</b></td></tr>
+    <tr><td>安装目录</td><td><code>/opt/vela</code></td><td><code>C:\Vela</code></td></tr>
+    <tr><td>守护方式</td><td>systemd 服务 <code>vela</code></td><td>计划任务 <code>VelaServer</code>（开机自启、SYSTEM）</td></tr>
+    <tr><td>日志</td><td><code>journalctl -u vela</code></td><td><code>C:\Vela\vela.log</code></td></tr>
+    <tr><td>系统防火墙</td><td>deploy.sh 不代管（ufw 关闭时无需操作）</td><td>脚本自动加 <code>Vela UDP 9528</code> 入站规则</td></tr>
+  </table>
+  <div class="note">两种装法的<b>结果完全一样</b>：都监听 <code>0.0.0.0:9528/udp</code>、都读同一格式的组配置、客户端连上去看不出区别。差异只在「怎么管这个进程」。</div>
+</section>
 
-  <h3>方式 A：服务器能直连 GitHub（最省事）</h3>
+<section id="s6">
+  <h2><span class="no">5.1</span>Linux（Ubuntu 22.04）</h2>
+
+  <h3>方式 A：服务器能直连 GitHub</h3>
   <div class="cmd"><pre>curl -fsSLO https://raw.githubusercontent.com/NSmuying/Vela/main/server/deploy.sh
 sudo bash deploy.sh --port 9528 --group "mygroup:MyPass123"</pre><button>复制</button></div>
-  <p>把 <code>mygroup</code> 换成你想用的组名、<code>MyPass123</code> 换成你的密码（<b>至少 8 位，别用 123456</b>）。</p>
-  <div class="note">这条命令执行的前提是<b>当前目录里就有 <code>deploy.sh</code></b>（<code>curl -fsSLO</code> 会把它下载到当前目录）。你可以在任意目录执行，脚本会自己把文件放到 <code>/opt/vela</code>。</div>
+  <p>把 <code>mygroup</code> 换成组名、<code>MyPass123</code> 换成密码（<b>至少 8 位</b>）。</p>
 
-  <h3>方式 B：服务器连不上 GitHub（国内很常见）</h3>
-  <div class="step"><div class="n">1</div><div>在你自己的电脑上打开浏览器，下载服务端包：<br>
-    <code>https://github.com/NSmuying/Vela/releases/latest/download/Vela-server.zip</code></div></div>
-  <div class="step"><div class="n">2</div><div>用云控制台的「文件上传」把 zip 传到服务器（轻量服务器 → 文件管理 → 上传到 <code>/root</code>）。</div></div>
-  <div class="step"><div class="n">3</div><div>回到命令行，解压并安装：</div></div>
+  <h3>方式 B：服务器连不上 GitHub（国内常见）</h3>
+  <div class="step"><div class="n">1</div><div>在自己电脑下载服务端包：<br><code>https://github.com/NSmuying/Vela/releases/latest/download/Vela-server.zip</code></div></div>
+  <div class="step"><div class="n">2</div><div>控制台「文件管理 / 上传」把 zip 传到 <code>/root</code>。</div></div>
+  <div class="step"><div class="n">3</div><div>回到终端解压安装：</div></div>
   <div class="cmd"><pre>cd /root
 mkdir -p vela-server
 unzip -o Vela-server.zip -d vela-server
 cd vela-server
 sudo bash deploy.sh --port 9528 --group "mygroup:MyPass123"</pre><button>复制</button></div>
+  <div class="warn">没有 <code>unzip</code> 先装：<code>apt update &amp;&amp; apt install -y unzip</code></div>
 
-  <div class="warn">如果你的系统没有 <code>unzip</code>，先跑一条：<code>apt update && apt install -y unzip</code></div>
-
-  <h3>安装过程中你会看到什么</h3>
+  <h3>安装成功的输出</h3>
   <div class="cmd"><pre>== 1/6 检查 python3 ==
 == 2/6 安装文件到 /opt/vela ==
 == 3/6 写入组配置 ==
 == 4/6 注册 systemd 服务 ==
 == 5/6 启动服务 ==
 == 6/6 完成
-
 服务端已启动：UDP 9528
 组配置：/opt/vela/groups.conf</pre><button>复制</button></div>
-  <div class="ok">检查点：最后一行提示「服务端已启动：UDP 9528」。</div>
+  <div class="ok">检查点：最后一行出现「服务端已启动：UDP 9528」。</div>
 </section>
 
-<section id="s6">
-  <h2><span class="no">6</span>建一个「组」</h2>
-  <p class="lead">组 = 组名 + 密码。只有组名和密码都一致的人才能互通。安装时已经建了一个，想再加一个（比如给家人）用下面命令。</p>
+<section id="s7">
+  <h2><span class="no">5.2</span>Windows Server</h2>
+  <div class="note">Windows 上没有 systemd，脚本用<b>「计划任务 + SYSTEM 账户」</b>实现开机自启，用 <b>日志文件</b>代替 journalctl。</div>
 
-  <h3>查看现有组</h3>
-  <div class="cmd"><pre>cd /opt/vela
-python3 manage-groups.py list</pre><button>复制</button></div>
+  <h3>第 1 步：装 Python 3.7+（Windows 独有，Linux 不需要）</h3>
+  <div class="step"><div class="n">1</div><div>服务器上打开浏览器访问 <code>python.org/downloads</code>，下载 3.11 或 3.12 的 Windows 安装包。</div></div>
+  <div class="step"><div class="n">2</div><div>安装时务必勾选 <b>Add python.exe to PATH</b>，然后 Install Now。</div></div>
+  <div class="step"><div class="n">3</div><div>验证：PowerShell 里执行下面这条，能打出 3.x 即可。</div></div>
+  <div class="cmd"><pre>python --version</pre><button>复制</button></div>
+  <div class="warn">如果提示「不是内部或外部命令」，说明 PATH 没加进去：重装并勾选 Add to PATH，或手动把 <code>C:\Users\Administrator\AppData\Local\Programs\Python\Python3xx\</code> 加进环境变量。</div>
 
-  <h3>新增 / 改密码 / 删除</h3>
-  <div class="cmd"><pre>python3 manage-groups.py add  "family:FamilyPass888"
-python3 manage-groups.py set  "family:NewPass999"
+  <h3>第 2 步：上传并解压服务端包</h3>
+  <div class="step"><div class="n">1</div><div>下载 <code>Vela-server.zip</code>（地址同 Linux 方式 B）。</div></div>
+  <div class="step"><div class="n">2</div><div>在服务器上解压到比如 <code>C:\Vela-setup</code>（右键 → 全部解压缩）。</div></div>
+
+  <h3>第 3 步：管理员 PowerShell 里安装</h3>
+  <div class="cmd"><pre>cd C:\Vela-setup
+powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1 -Port 9528 -Group "mygroup:MyPass123"</pre><button>复制</button></div>
+  <p>脚本会依次做：检查 Python 版本 → 复制文件到 <code>C:\Vela</code> → 写入组配置 → 自检 → 注册计划任务 <code>VelaServer</code> 并立即启动 → 加 Windows 防火墙入站规则 → 打印是否已在监听。</p>
+
+  <h3>第 4 步：确认安装结果</h3>
+  <div class="cmd"><pre>Get-NetUDPEndpoint -LocalPort 9528
+Get-Content C:\Vela\vela.log -Tail 20</pre><button>复制</button></div>
+  <p>第一条能列出监听项、第二条能看到 <code>listening on 0.0.0.0:9528</code> 之类，就算成功。</p>
+  <div class="ok">检查点：<code>OK: listening on UDP 9528</code>（安装脚本最后也会打印这句）。</div>
+
+  <h3>Windows 上的「建组 / 改密码」</h3>
+  <p>推荐直接重跑安装脚本（它会把同名组覆盖、其它组保留）：</p>
+  <div class="cmd"><pre>cd C:\Vela-setup
+powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1 -Port 9528 -Group "family:FamilyPass888"</pre><button>复制</button></div>
+  <p>也可以手改 <code>C:\Vela\groups.conf</code>（一行一个 <code>组名=密码</code>），然后 <code>schtasks /End /TN VelaServer</code> + <code>schtasks /Run /TN VelaServer</code> 让它重读。</p>
+</section>
+
+<section id="s8">
+  <h2><span class="no">6</span>两者差异对照表</h2>
+  <table>
+    <tr><th>环节</th><th>Linux</th><th>Windows</th></tr>
+    <tr><td>安装前提</td><td>系统自带 python3</td><td><b>要手动装 Python 3.7+ 并勾 PATH</b></td></tr>
+    <tr><td>安装脚本</td><td><code>deploy.sh</code></td><td><code>install-windows.ps1</code></td></tr>
+    <tr><td>安装位置</td><td><code>/opt/vela</code></td><td><code>C:\Vela</code></td></tr>
+    <tr><td>守护/自启</td><td>systemd（<code>systemctl</code>）</td><td>计划任务（<code>schtasks</code>）</td></tr>
+    <tr><td>启动</td><td><code>systemctl start vela</code></td><td><code>schtasks /Run /TN VelaServer</code></td></tr>
+    <tr><td>停止</td><td><code>systemctl stop vela</code></td><td><code>schtasks /End /TN VelaServer</code></td></tr>
+    <tr><td>重启</td><td><code>systemctl restart vela</code></td><td><code>schtasks /End</code> 再 <code>/Run</code></td></tr>
+    <tr><td>看日志</td><td><code>journalctl -u vela -f</code></td><td><code>Get-Content C:\Vela\vela.log -Wait</code></td></tr>
+    <tr><td>建组</td><td><code>manage-groups.py</code></td><td>重跑脚本带 <code>-Group</code>，或改 conf 后重启任务</td></tr>
+    <tr><td>系统防火墙</td><td>由你决定（ufw 关着就不用管）</td><td>脚本自动放行 UDP</td></tr>
+    <tr><td>卸载</td><td><code>sudo bash deploy.sh --uninstall</code></td><td><code>install-windows.ps1 -Uninstall</code></td></tr>
+    <tr><td>客户端看到的效果</td><td colspan="2" style="text-align:center"><b>完全一致</b>（都监听 UDP 9528，协议相同）</td></tr>
+  </table>
+</section>
+
+<section id="s9">
+  <h2><span class="no">7</span>建组（两个平台）</h2>
+  <p class="lead">组 = 组名 + 密码。只有两者都一致的人才能互通。</p>
+
+  <div class="tabs" data-tabs="g">
+    <button class="on" data-p="g1">Linux</button>
+    <button data-p="g2">Windows</button>
+  </div>
+  <div class="pane on" id="g1">
+    <div class="cmd"><pre>cd /opt/vela
+python3 manage-groups.py list
+python3 manage-groups.py add "family:FamilyPass888"
+python3 manage-groups.py set "family:NewPass999"
 python3 manage-groups.py remove family
-sudo systemctl restart vela        # 改完必须重启才生效</pre><button>复制</button></div>
+sudo systemctl restart vela</pre><button>复制</button></div>
+  </div>
+  <div class="pane" id="g2">
+    <div class="cmd"><pre>cd C:\Vela-setup
+powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1 -Group "family:FamilyPass888"
+schtasks /End /TN VelaServer
+schtasks /Run /TN VelaServer</pre><button>复制</button></div>
+    <p>或直接编辑 <code>C:\Vela\groups.conf</code>（一行一个 <code>组名=密码</code>），再重启任务。</p>
+  </div>
 
   <table>
     <tr><th>规则</th><th>说明</th></tr>
     <tr><td>组名</td><td>英文/数字，2–32 位，<b>区分大小写</b></td></tr>
     <tr><td>密码</td><td>至少 8 位，建议字母+数字</td></tr>
-    <tr><td>一个组多少人</td><td>默认最多 32 人，够用</td></tr>
-    <tr><td>可以有几个组</td><td>不限，组之间完全隔离</td></tr>
+    <tr><td>单组人数</td><td>默认上限 32</td></tr>
+    <tr><td>组数</td><td>不限，组间完全隔离</td></tr>
   </table>
-</section>
-
-<section id="s7">
-  <h2><span class="no">7</span>确认它真的在跑</h2>
-  <p class="lead">三条命令，看到对应输出就说明一切正常。</p>
-
-  <h3>① 服务状态</h3>
-  <div class="cmd"><pre>systemctl status vela --no-pager</pre><button>复制</button></div>
-  <p>看到 <code>active (running)</code> 就对了；如果是 <code>failed</code>，看下一步的日志。</p>
-
-  <h3>② 最近日志</h3>
-  <div class="cmd"><pre>journalctl -u vela -n 30 --no-pager</pre><button>复制</button></div>
-  <p>正常会有类似：<code>listening on 0.0.0.0:9528</code>、<code>groups loaded: 1</code>。</p>
-
-  <h3>③ 端口在听</h3>
-  <div class="cmd"><pre>ss -lunp | grep 9528</pre><button>复制</button></div>
-  <p>能看到 <code>python3</code> 占着 <code>:9528</code> 即可。</p>
-
-  <div class="ok">检查点：状态 running + 日志有 listening + 端口在听 = 服务端就绪。</div>
-</section>
-
-<section id="s8">
-  <h2><span class="no">8</span>日常运维：启停 / 重启 / 升级</h2>
-  <p class="lead">服务端装成了系统服务，开机自动启动，平时不用管。下面这些命令存着备用。</p>
-  <table>
-    <tr><th>想做什么</th><th>命令</th></tr>
-    <tr><td>看状态</td><td><code>systemctl status vela --no-pager</code></td></tr>
-    <tr><td>停止</td><td><code>systemctl stop vela</code></td></tr>
-    <tr><td>启动</td><td><code>systemctl start vela</code></td></tr>
-    <tr><td>重启（改配置后）</td><td><code>systemctl restart vela</code></td></tr>
-    <tr><td>开机自启 / 取消</td><td><code>systemctl enable vela</code> / <code>disable vela</code></td></tr>
-    <tr><td>实时看日志</td><td><code>journalctl -u vela -f</code>（按 Ctrl+C 退出）</td></tr>
-    <tr><td>升级到最新版</td><td>重新下载最新的 <code>Vela-server.zip</code>，重复第 5 步（配置和组会保留）</td></tr>
-    <tr><td>彻底卸载</td><td>在当初解压的目录里跑 <code>sudo bash deploy.sh --uninstall</code>；<br>或手动：<code>systemctl disable --now vela &amp;&amp; rm -rf /opt/vela</code></td></tr>
-  </table>
-  <div class="note">停止服务后客户端会显示「连接中断」；重新 start 后客户端会自动重连，不用重开软件。</div>
-</section>
-
-<section id="s9">
-  <h2><span class="no">9</span>回到客户端连接</h2>
-  <p class="lead">服务端好了，接下来每台电脑各装一次客户端。</p>
-
-  <h3>① 装客户端</h3>
-  <p>下载 <code>Vela.exe</code>（或 <code>Vela-win64.zip</code> 解压），双击运行。安装虚拟网卡需要管理员权限，弹「Windows 已保护你的电脑」点<b>更多信息 → 仍要运行</b>。</p>
-
-  <h3>② 填参数</h3>
-  <table>
-    <tr><th>字段</th><th>填什么</th><th>例子</th></tr>
-    <tr><td>服务器地址</td><td>公网 IP + 端口（<b>9528 是默认端口</b>）</td><td><code>203.0.113.10:9528</code></td></tr>
-    <tr><td>组名</td><td>你建的那个组</td><td><code>mygroup</code></td></tr>
-    <tr><td>密码</td><td>组的密码</td><td><code>MyPass123</code></td></tr>
-    <tr><td>我的虚拟 IP</td><td>组内唯一，建议 .2 / .3 / .4 依次</td><td><code>10.99.7.2</code></td></tr>
-    <tr><td>本地端口</td><td>留空 / 0 自动</td><td>留空</td></tr>
-  </table>
-  <div class="note">本文所有 IP 都是<b>示例地址</b>（<code>203.0.113.x</code> 是国际标准里专门留给文档用的网段），你实际要填自己服务器的公网 IP。</div>
-  <div class="warn"><b>虚拟 IP 不能重复。</b>你填 .2，朋友就填 .3；出现「虚拟 IP 冲突」说明有人填了同一个。</div>
-
-  <h3>③ 点「连接」，看 9 步打勾</h3>
-  <p>右侧「连接过程」会依次变绿：检查服务器地址 → 查找/打开虚拟网卡 → 配置虚拟 IP → 绑定本地端口 → 连接服务器 → 身份认证 → 服务器回声 → 握手完成。</p>
-  <div class="ok">检查点：状态变成「已连接」，成员表里能看到对方。</div>
-
-  <h3>④ 验收：ping 一下</h3>
-  <div class="cmd"><pre>ping 10.99.7.3</pre><button>复制</button></div>
-  <p>能回包就说明通了。也可以用「传输」页互发一个文件试试（双方都要打开「允许收发文件」）。</p>
 </section>
 
 <section id="s10">
-  <h2><span class="no">10</span>常见问题对照表</h2>
-  <table>
-    <tr><th>现象</th><th>最可能的原因</th><th>怎么修</th></tr>
-    <tr><td>一直「连接中」，最后超时</td><td>UDP 9528 没放行 / 地址端口写错</td><td>回第 4 步加防火墙规则；核对 <code>IP:9528</code></td></tr>
-    <tr><td>提示「组不存在」</td><td>组名拼错（大小写）或服务端没这个组</td><td><code>manage-groups.py list</code> 看，改完 restart</td></tr>
-    <tr><td>提示「密码错误」</td><td>密码不一致</td><td>统一密码后重启服务端</td></tr>
-    <tr><td>提示「虚拟 IP 冲突」</td><td>两人填了同一个 IP</td><td>改成不同尾号</td></tr>
-    <tr><td>已连接但 ping 不通</td><td>对方没连上 / 一边没开允许收发 / 网卡选错</td><td>看成员表双方是否都在；首页「驱动状态 → 更换」选 TAP-Windows</td></tr>
-    <tr><td>传文件提示「对方未打开传输通道」</td><td>对方没勾「允许收发文件」</td><td>让对方在传输页右上角勾上</td></tr>
-    <tr><td>速度只有几百 KB/s</td><td>走的是服务器中转，受服务器带宽限制</td><td>升带宽，或等打洞成功变直连</td></tr>
-    <tr><td>服务器 IP 变了</td><td>云主机重装/换 IP</td><td>客户端「服务器地址」改成新 IP</td></tr>
-  </table>
+  <h2><span class="no">8</span>验证服务端</h2>
+  <div class="tabs" data-tabs="v">
+    <button class="on" data-p="v1">Linux</button>
+    <button data-p="v2">Windows</button>
+  </div>
+  <div class="pane on" id="v1">
+    <div class="cmd"><pre>systemctl status vela --no-pager
+journalctl -u vela -n 30 --no-pager
+ss -lunp | grep 9528</pre><button>复制</button></div>
+    <p>预期：<code>active (running)</code>、日志有 <code>listening on 0.0.0.0:9528</code>、端口被 python3 占用。</p>
+  </div>
+  <div class="pane" id="v2">
+    <div class="cmd"><pre>schtasks /Query /TN VelaServer /V /FO LIST
+Get-NetUDPEndpoint -LocalPort 9528
+Get-Content C:\Vela\vela.log -Tail 30</pre><button>复制</button></div>
+    <p>预期：任务状态「正在运行」、UDP 9528 有监听项、日志有 listening 字样。</p>
+  </div>
+  <div class="ok">三处都对上 = 服务端就绪，可以去做客户端连接了。</div>
 </section>
 
 <section id="s11">
-  <h2><span class="no">11</span>安全与省钱提醒</h2>
-  <ul>
-    <li><b>密码别用弱口令</b>：组密码等于整张内网的钥匙，泄露了别人就能进来。</li>
-    <li><b>不要公开 <code>/opt/vela/groups.conf</code></b>（里面有明文密码），截图教程时也别带上。</li>
-    <li><b>只开必要的端口</b>：UDP 9528 就够了，别图省事开「全部放行」。</li>
-    <li><b>到期记得续费</b>：云服务器欠费会关机，所有人都会掉线。</li>
-    <li><b>带宽按需</b>：只是打游戏/传小文件，3M 够；经常传大文件再升。</li>
-  </ul>
+  <h2><span class="no">9</span>日常运维</h2>
+  <table>
+    <tr><th>想做什么</th><th>Linux</th><th>Windows</th></tr>
+    <tr><td>看状态</td><td><code>systemctl status vela</code></td><td><code>schtasks /Query /TN VelaServer</code></td></tr>
+    <tr><td>启动</td><td><code>systemctl start vela</code></td><td><code>schtasks /Run /TN VelaServer</code></td></tr>
+    <tr><td>停止</td><td><code>systemctl stop vela</code></td><td><code>schtasks /End /TN VelaServer</code></td></tr>
+    <tr><td>重启</td><td><code>systemctl restart vela</code></td><td><code>schtasks /End</code> + <code>/Run</code></td></tr>
+    <tr><td>实时日志</td><td><code>journalctl -u vela -f</code></td><td><code>Get-Content C:\Vela\vela.log -Wait</code></td></tr>
+    <tr><td>开机自启</td><td><code>systemctl enable vela</code></td><td>计划任务已设 ONSTART，无需操作</td></tr>
+    <tr><td>升级</td><td>重新解压新版，在解压目录重跑 <code>deploy.sh</code>（配置保留）</td><td>重跑 <code>install-windows.ps1</code>（<code>C:\Vela\groups.conf</code> 保留）</td></tr>
+    <tr><td>卸载</td><td><code>sudo bash deploy.sh --uninstall</code></td><td><code>install-windows.ps1 -Uninstall</code></td></tr>
+  </table>
+  <div class="note">停止服务后客户端显示「连接中断」；重新启动后客户端会自动重连，无需重开软件。</div>
 </section>
 
 <section id="s12">
-  <h2><span class="no">12</span>命令速查卡</h2>
-  <p class="lead">复制这段存到自己备忘录里。</p>
-  <div class="cmd"><pre># 安装（一次性）
+  <h2><span class="no">10</span>客户端连接</h2>
+
+  <h3>① 装客户端</h3>
+  <p>下载 <code>Vela.exe</code>（或 <code>Vela-win64.zip</code> 解压），双击运行。装虚拟网卡需要管理员权限；出现「Windows 已保护你的电脑」时点<b>更多信息 → 仍要运行</b>。</p>
+
+  <h3>② 填参数</h3>
+  <table>
+    <tr><th>字段</th><th>填什么</th><th>示例</th></tr>
+    <tr><td>服务器地址</td><td>公网 IP + 端口（<b>9528 是默认端口</b>）</td><td><code>203.0.113.10:9528</code></td></tr>
+    <tr><td>组名</td><td>服务端里建的那个组</td><td><code>mygroup</code></td></tr>
+    <tr><td>密码</td><td>组的密码</td><td><code>MyPass123</code></td></tr>
+    <tr><td>我的虚拟 IP</td><td>组内唯一，建议 .2 / .3 / .4 依次</td><td><code>10.99.7.2</code></td></tr>
+    <tr><td>本地端口</td><td>留空或 0（自动）</td><td>留空</td></tr>
+  </table>
+  <div class="note">本文所有 IP 均为<b>示例地址</b>（<code>203.0.113.x</code> 是国际标准为文档预留的网段），实际填你自己的公网 IP。</div>
+  <div class="warn"><b>虚拟 IP 不能重复</b>：你填 <code>.2</code>，朋友就填 <code>.3</code>。</div>
+
+  <h3>③ 点「连接」</h3>
+  <p>右侧「连接过程」会依次打勾：检查服务器地址 → 查找/打开虚拟网卡 → 配置虚拟 IP → 绑定本地端口 → 连接服务器 → 身份认证 → 服务器回声 → 握手完成。</p>
+  <div class="ok">状态变「已连接」、成员表里出现对方，即成功。</div>
+
+  <h3>④ 验收</h3>
+  <div class="cmd"><pre>ping 10.99.7.3</pre><button>复制</button></div>
+  <p>能回包即通。也可以在「传输」页互发文件（双方都要打开「允许收发文件」）。</p>
+</section>
+
+<section id="s13">
+  <h2><span class="no">11</span>常见问题</h2>
+  <table>
+    <tr><th>现象</th><th>最可能原因</th><th>处理</th></tr>
+    <tr><td>一直「连接中」后超时</td><td>云防火墙没放行 UDP 9528 / 地址写错</td><td>回第 4 节加规则；核对 <code>IP:9528</code></td></tr>
+    <tr><td>提示「组不存在」</td><td>组名拼错（大小写）或服务端没这个组</td><td>Linux 用 <code>manage-groups.py list</code>；Windows 看 <code>C:\Vela\groups.conf</code></td></tr>
+    <tr><td>提示「密码错误」</td><td>密码不一致</td><td>统一后重启服务端</td></tr>
+    <tr><td>提示「虚拟 IP 冲突」</td><td>两人填了同一个 IP</td><td>改尾号</td></tr>
+    <tr><td>Windows 安装脚本报 python not found</td><td>Python 没装或没进 PATH</td><td>重装勾 Add to PATH；<code>python --version</code> 能打出版本</td></tr>
+    <tr><td>Windows 脚本报 Please run as Administrator</td><td>没用管理员 PowerShell</td><td>开始菜单 → PowerShell → 右键「以管理员身份运行」</td></tr>
+    <tr><td>Linux 装完但连不上</td><td>系统 ufw 拦截</td><td><code>ufw status</code>；若开启则 <code>ufw allow 9528/udp</code></td></tr>
+    <tr><td>已连接但 ping 不通</td><td>对方没连上 / 网卡选错 / 未开传输</td><td>看成员表；首页「驱动状态 → 更换」选 TAP-Windows</td></tr>
+    <tr><td>传文件提示「对方未打开传输通道」</td><td>对方没勾「允许收发文件」</td><td>让对端勾上</td></tr>
+    <tr><td>速度只有几百 KB/s</td><td>走中转，受服务器带宽限制</td><td>升带宽，或等打洞成功走直连</td></tr>
+  </table>
+</section>
+
+<section id="s14">
+  <h2><span class="no">12</span>安全与费用</h2>
+  <ul>
+    <li><b>组密码就是内网钥匙</b>，别用弱口令，泄露等于对所有人开放。</li>
+    <li><b>不要公开</b> <code>/opt/vela/groups.conf</code> 或 <code>C:\Vela\groups.conf</code>，截图时也别带上。</li>
+    <li><b>只开必要端口</b>：UDP 9528 足够，不要「全部放行」。</li>
+    <li><b>到期续费</b>：云主机欠费会关机，全组掉线。</li>
+    <li><b>带宽按需</b>：打游戏/传小文件 3M 够用；经常传大文件再升级。</li>
+  </ul>
+</section>
+
+<section id="s15">
+  <h2><span class="no">13</span>命令速查卡</h2>
+  <div class="tabs" data-tabs="c">
+    <button class="on" data-p="c1">Linux</button>
+    <button data-p="c2">Windows</button>
+  </div>
+  <div class="pane on" id="c1">
+    <div class="cmd"><pre># 安装
 curl -fsSLO https://raw.githubusercontent.com/NSmuying/Vela/main/server/deploy.sh
 sudo bash deploy.sh --port 9528 --group "mygroup:MyPass123"
 
-# 看状态 / 日志
+# 状态 / 日志
 systemctl status vela --no-pager
 journalctl -u vela -n 30 --no-pager
 journalctl -u vela -f
 
-# 启停重启
+# 启停
 systemctl start|stop|restart vela
 
-# 组管理
-cd /opt/vela
-python3 manage-groups.py list
-python3 manage-groups.py add  "family:FamilyPass888"
-python3 manage-groups.py set  "family:NewPass999"
-python3 manage-groups.py remove family
+# 建组
+cd /opt/vela && python3 manage-groups.py list
+python3 manage-groups.py add "family:FamilyPass888"
 sudo systemctl restart vela
 
-# 端口检查
+# 端口
 ss -lunp | grep 9528
 
-# 卸载（在当初解压的目录里执行）
-sudo bash deploy.sh --uninstall
-# 或
-systemctl disable --now vela && rm -rf /opt/vela</pre><button>复制全部</button></div>
+# 卸载（在解压目录执行）
+sudo bash deploy.sh --uninstall</pre><button>复制全部</button></div>
+  </div>
+  <div class="pane" id="c2">
+    <div class="cmd"><pre># 安装（管理员 PowerShell）
+cd C:\Vela-setup
+powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1 -Port 9528 -Group "mygroup:MyPass123"
+
+# 状态 / 日志
+schtasks /Query /TN VelaServer /V /FO LIST
+Get-Content C:\Vela\vela.log -Tail 30
+Get-Content C:\Vela\vela.log -Wait
+
+# 启停
+schtasks /Run /TN VelaServer
+schtasks /End /TN VelaServer
+
+# 端口
+Get-NetUDPEndpoint -LocalPort 9528
+
+# 卸载
+powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1 -Uninstall</pre><button>复制全部</button></div>
+  </div>
 </section>
 
-<footer>Vela · 自建服务器的虚拟局域网 — 本文对应 1.7.4，命令与客户端界面以该版本为准。</footer>
+<footer>Vela · 自建服务器的虚拟局域网 — 本文档中的 IP、组名、密码均为示例。</footer>
 </main>
 </div>
 </div>
 
 <script>
 document.querySelectorAll('.cmd').forEach(function(box){
-  var btn = box.querySelector('button');
-  if(!btn) return;
-  btn.addEventListener('click', function(){
-    var text = box.querySelector('pre').innerText;
-    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
-      .then(function(){ btn.textContent='已复制'; setTimeout(function(){btn.textContent='复制';},1200); })
-      .catch(function(){
-        var ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta);
-        ta.select(); try{document.execCommand('copy'); btn.textContent='已复制';}catch(e){btn.textContent='请手动复制';}
-        document.body.removeChild(ta); setTimeout(function(){btn.textContent='复制';},1200);
+  var btn=box.querySelector('button'); if(!btn) return;
+  btn.addEventListener('click',function(){
+    var t=box.querySelector('pre').innerText;
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){
+      btn.textContent='已复制'; setTimeout(function(){btn.textContent='复制';},1200);
+    }).catch(function(){
+      var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select();
+      try{document.execCommand('copy'); btn.textContent='已复制';}catch(e){btn.textContent='请手动复制';}
+      document.body.removeChild(ta); setTimeout(function(){btn.textContent='复制';},1200);
+    });
+  });
+});
+document.querySelectorAll('.tabs').forEach(function(tabs){
+  var group=tabs.getAttribute('data-tabs');
+  tabs.querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click',function(){
+      tabs.querySelectorAll('button').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on');
+      document.querySelectorAll('.pane').forEach(function(p){
+        if(p.id && p.id.indexOf(group)===0) p.classList.remove('on');
       });
+      var target=document.getElementById(b.getAttribute('data-p'));
+      if(target) target.classList.add('on');
+    });
   });
 });
 </script>
