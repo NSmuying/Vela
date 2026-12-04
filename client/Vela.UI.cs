@@ -1280,7 +1280,9 @@ namespace Vela
             string title = dir + it.Name;
             TextRenderer.DrawText(g, title, _fName, new Rectangle(r.X + 12, r.Y + 8, Math.Max(40, r.Width - 12 - rightReserve), 18), T.Text,
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, it.ProgressText, _fPct, new Rectangle(r.X + r.Width - rightReserve, r.Y + 9, 62, 16),
+            // 右上角只放短标签（百分比 / 失败 / 已取消），失败原因放到底行，避免长句被 62px 截断
+            string pct = it.State == "失败" ? "失败" : (it.State == "已取消" ? "已取消" : it.ProgressText);
+            TextRenderer.DrawText(g, pct, _fPct, new Rectangle(r.X + r.Width - rightReserve, r.Y + 9, 62, 16),
                 (it.State == "失败" ? T.Bad : T.Sub), TextFormatFlags.Right);
             if (running)
             {
@@ -1302,7 +1304,8 @@ namespace Vela
             string sub = it.Incoming ? "来自 " + it.Peer : "发给 " + it.Peer;
             TextRenderer.DrawText(g, sub, _fSub, new Rectangle(r.X + 12, r.Y + 40, 120, 16), T.Dim,
                 TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, it.SpeedText, _fSub, new Rectangle(r.X + 130, r.Y + 40, r.Width - 142, 16),
+            string right = (it.State == "失败" && !string.IsNullOrEmpty(it.Error)) ? it.Error : it.SpeedText;
+            TextRenderer.DrawText(g, right, _fSub, new Rectangle(r.X + 130, r.Y + 40, r.Width - 142, 16),
                 (it.State == "失败" ? T.Bad : T.Sub), TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
         }
     }
