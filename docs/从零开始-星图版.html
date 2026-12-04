@@ -125,6 +125,7 @@
     o=o||{}; var t=S.t, pl=o.pulse? (.5+.5*Math.sin(t*3.0)) : 0;
     var gl=(o.glow==null?1:o.glow)*(1+pl*.75);
     var rgb=o.rgb||'150,190,255', col=o.col||'#CFE0FF';
+    var v=((o.v||0)%3+3)%3, rays=4+v*2;
     g.save(); g.translate(x,y);
 
     // 光晕
@@ -140,8 +141,8 @@
     // 星芒：4 长 + 4 短，长度不一
     var spd=0.10+Math.abs(Math.sin((o.seed||0)*1.7))*0.22;
     var rot=t*spd+(o.seed||0);
-    for(var k=0;k<4;k++){
-      g.save(); g.rotate(rot+k*Math.PI/2);
+    for(var k=0;k<rays;k++){
+      g.save(); g.rotate(rot+k*Math.PI*2/rays);
       var len=s*(4.2+Math.abs(Math.cos((o.seed||0)*2.1+k*0.7))*2.6+(k%2?1.2:0));
       var lg=g.createLinearGradient(0,0,len,0);
       lg.addColorStop(0,'rgba(255,255,255,'+(.95*gl)+')');
@@ -149,8 +150,8 @@
       lg.addColorStop(1,'rgba('+rgb+',0)');
       g.fillStyle=lg; g.beginPath(); g.moveTo(0,-s*.22); g.lineTo(len,0); g.lineTo(0,s*.22); g.closePath(); g.fill(); g.restore();
     }
-    for(var k2=0;k2<4;k2++){
-      g.save(); g.rotate(rot+k2*Math.PI/2+Math.PI/4);
+    for(var k2=0;k2<rays;k2++){
+      g.save(); g.rotate(rot+k2*Math.PI*2/rays+Math.PI/rays);
       var lg2=g.createLinearGradient(0,0,s*1.9,0);
       lg2.addColorStop(0,'rgba(255,255,255,'+(.6*gl)+')');
       lg2.addColorStop(1,'rgba('+rgb+',0)');
@@ -225,7 +226,7 @@
       var p=get(k), isL=force||lit[k], isN=!isL&&k===nextSub(i);
       star(p.x,p.y, isL?6.4:5.2, {pulse:isN&&inter, glow:isL?1.0:(isN?.7:.28),
         col:isL?'#BFE9DA':(isN?'#FFDFA8':'#A9BBD6'),
-        rgb:isL?'91,214,162':(isN?'240,179,91':'140,165,200'), seed:k*1.9, ring:isL});
+        rgb:isL?'91,214,162':(isN?'240,179,91':'140,165,200'), seed:k*1.9, ring:isL, v:(i*3+k)%6});
     }
   }
 
@@ -334,7 +335,7 @@
     for(var i2=0;i2<NS;i2++){
       var p=mainPos(i2), isNext=(S.step===i2&&!stepDone(i2)), isD=stepDone(i2);
       star(p.x,p.y, isNext?15:12.5, {pulse:isNext, ring:isD, glow:isD?1.15:(isNext?1:.55),
-        col:isD?'#B8F2DA':'#C3D6F5', rgb:isD?'91,214,162':(isNext?'240,179,91':'150,190,255'), seed:i2*.9});
+        col:isD?'#B8F2DA':'#C3D6F5', rgb:isD?'91,214,162':(isNext?'240,179,91':'150,190,255'), seed:i2*.9, v:i2});
     }
 
     // 团子
