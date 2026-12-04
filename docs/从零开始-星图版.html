@@ -89,7 +89,7 @@
 
   /* ================= 画布 ================= */
   var cv=document.getElementById('cv'), g=cv.getContext('2d');
-  var W=0,H=0,DPR=Math.max(1.5,Math.min(devicePixelRatio||1,2));
+  var W=0,H=0,DPR=Math.min(devicePixelRatio||1,2);
   var far=[],mid=[],near=[],dust=[],meteors=[],nebula=[];
   function fit(){
     W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0);
@@ -122,68 +122,96 @@
 
   /* ---------- 星体：不是圆球，是「星芒 + 环 + 极亮点」 ---------- */
   function star(x,y,s,o){
-    o=o||{}; var t=S.t, pl=o.pulse? (.5+.5*Math.sin(t*3.0)) : 0;
+    o=o||{}; var t=S.t, pl=o.pulse?(.5+.5*Math.sin(t*3.0)):0;
     var gl=(o.glow==null?1:o.glow)*(1+pl*.75);
     var rgb=o.rgb||'150,190,255', col=o.col||'#CFE0FF';
-    var v=((o.v||0)%3+3)%3, rays=4+v*2;
+    var sd=(o.seed||0);
+    function fr(v){ v=Math.sin(v)*43758.5453; return v-Math.floor(v); }
+    var kind=Math.floor(fr(sd*1.7+.31)*6);            // 六种星格
+    var nSp=[4,6,8,4,6,4][kind];                       // 芒数
+    var rN=[1,1,0,2,2,1][kind];                        // 环数
+    var coreK=['dot','hex','dot','diamond','hex','cross'][kind];
+    var spd=.10+fr(sd*2.3)*.24, rot=t*spd+sd;
+    var R=s*.62;                                       // 球体半径
+
     g.save(); g.translate(x,y);
 
-    // 光晕
-    if(pl>0.02){ g.strokeStyle='rgba('+rgb+','+(0.30*pl)+')'; g.lineWidth=1.4;
-      g.beginPath(); g.arc(0,0,s*(2.2+pl*1.6),0,6.283); g.stroke(); }
+    // 呼吸环
+    if(pl>0.02){ g.strokeStyle='rgba('+rgb+','+(.28*pl)+')'; g.lineWidth=1.3;
+      g.beginPath(); g.arc(0,0,s*(2.2+pl*1.5),0,6.283); g.stroke(); }
+
+    // 外层辉光
     var h=g.createRadialGradient(0,0,0,0,0,s*6);
-    h.addColorStop(0,'rgba('+rgb+','+(.42*gl)+')');
-    h.addColorStop(.22,'rgba('+rgb+','+(.16*gl)+')');
+    h.addColorStop(0,'rgba('+rgb+','+(.40*gl)+')');
+    h.addColorStop(.22,'rgba('+rgb+','+(.15*gl)+')');
     h.addColorStop(.6,'rgba('+rgb+','+(.04*gl)+')');
     h.addColorStop(1,'rgba('+rgb+',0)');
     g.fillStyle=h; g.beginPath(); g.arc(0,0,s*6,0,6.283); g.fill();
 
-    // 球体受光：左上高光、右下压暗，凑近看是立体的而不是贴图
-    var sph=g.createRadialGradient(-s*.38,-s*.42,s*.05, 0,0,s*1.05);
-    sph.addColorStop(0,'rgba(255,255,255,'+(.62*gl)+')');
-    sph.addColorStop(.42,'rgba('+rgb+','+(.20*gl)+')');
-    sph.addColorStop(.86,'rgba(0,0,0,.30)');
-    sph.addColorStop(1,'rgba(0,0,0,.55)');
-    g.fillStyle=sph; g.beginPath(); g.arc(0,0,s*1.02,0,6.283); g.fill();
+    // 轨道环（椭圆 → 3D 感），先画后半个
+    function ringAt(rr,alpha,front){
+      g.save(); g.rotate(rot*.6);
+      g.scale(1,.34);
+      g.strokeStyle='rgba('+rgb+','+alpha+')'; g.lineWidth=front?1.7:1.2;
+      g.beginPath(); g.arc(0,0,rr,front?0:Math.PI*.06,front?Math.PI:Math.PI*1.06); g.stroke();
+      g.restore();
+    }
+    if(rN>=1) ringAt(s*1.95,.34*gl,false);
+    if(rN>=2) ringAt(s*2.55,.22*gl,false);
 
-    // 星芒：长芒数量按 v 变化（4 / 6 / 8）
-    var spd=0.10+Math.abs(Math.sin((o.seed||0)*1.7))*0.22;
-    var rot=t*spd+(o.seed||0);
-    for(var k=0;k<rays;k++){
-      g.save(); g.rotate(rot+k*Math.PI*2/rays);
-      var len=s*(4.2+Math.abs(Math.cos((o.seed||0)*2.1+k*0.7))*2.6+(k%2?1.2:0));
+    // 星芒：数量与长短都不同，锥形收尖
+    for(var k=0;k<nSp;k++){
+      g.save(); g.rotate(rot+k*2*Math.PI/nSp);
+      var len=s*(3.8+fr(sd+k)*2.6+(k%2?.9:0));
       var lg=g.createLinearGradient(0,0,len,0);
-      lg.addColorStop(0,'rgba(255,255,255,'+(.95*gl)+')');
-      lg.addColorStop(.25,'rgba('+rgb+','+(.5*gl)+')');
+      lg.addColorStop(0,'rgba(255,255,255,'+(.92*gl)+')');
+      lg.addColorStop(.22,'rgba('+rgb+','+(.55*gl)+')');
       lg.addColorStop(1,'rgba('+rgb+',0)');
-      g.fillStyle=lg; g.beginPath(); g.moveTo(0,-s*.22); g.lineTo(len,0); g.lineTo(0,s*.22); g.closePath(); g.fill(); g.restore();
+      g.fillStyle=lg; g.beginPath(); g.moveTo(0,-s*.20); g.lineTo(len,0); g.lineTo(0,s*.20); g.closePath(); g.fill();
+      g.restore();
     }
-    for(var k2=0;k2<rays;k2++){
-      g.save(); g.rotate(rot+k2*Math.PI*2/rays+Math.PI/rays);
-      var lg2=g.createLinearGradient(0,0,s*1.9,0);
-      lg2.addColorStop(0,'rgba(255,255,255,'+(.6*gl)+')');
-      lg2.addColorStop(1,'rgba('+rgb+',0)');
-      g.fillStyle=lg2; g.beginPath(); g.moveTo(0,-s*.10); g.lineTo(s*1.9,0); g.lineTo(0,s*.10); g.closePath(); g.fill(); g.restore();
+    if(coreK==='cross'){                                // 斜向短芒
+      for(var c2=0;c2<4;c2++){
+        g.save(); g.rotate(rot+Math.PI/4+c2*Math.PI/2);
+        var lg2=g.createLinearGradient(0,0,s*2.1,0);
+        lg2.addColorStop(0,'rgba(255,255,255,'+(.55*gl)+')'); lg2.addColorStop(1,'rgba('+rgb+',0)');
+        g.fillStyle=lg2; g.beginPath(); g.moveTo(0,-s*.10); g.lineTo(s*2.1,0); g.lineTo(0,s*.10); g.closePath(); g.fill();
+        g.restore();
+      }
     }
 
-    // 衍射环（空心）
-    g.strokeStyle='rgba('+rgb+','+(.30*gl)+')'; g.lineWidth=1;
-    g.beginPath(); g.arc(0,0,s*1.55,0,6.283); g.stroke();
-    if(o.ring){
-      g.strokeStyle='rgba('+rgb+','+(.65*gl)+')'; g.lineWidth=1.4;
-      g.beginPath(); g.arc(0,0,s*2.4,0,6.283); g.stroke();
-    }
-    // 中心：极小的亮心（不是球）
-    var core=g.createRadialGradient(0,0,0,0,0,s*.55);
-    core.addColorStop(0,'rgba(255,255,255,'+(.98*gl)+')');
-    core.addColorStop(.45,'rgba('+rgb+','+(.75*gl)+')');
-    core.addColorStop(1,'rgba('+rgb+',0)');
-    g.fillStyle=core;
-    if(v===1){ g.beginPath(); g.moveTo(0,-s*.72); g.lineTo(s*.52,0); g.lineTo(0,s*.72); g.lineTo(-s*.52,0); g.closePath(); g.fill(); }
-    else if(v===2){ g.beginPath(); for(var hx=0;hx<6;hx++){ var an=hx*Math.PI/3-Math.PI/2, px=Math.cos(an)*s*.62, py=Math.sin(an)*s*.62; hx?g.lineTo(px,py):g.moveTo(px,py); } g.closePath(); g.fill(); }
-    else { g.beginPath(); g.arc(0,0,s*.55,0,6.283); g.fill(); }
-    g.strokeStyle=col; g.lineWidth=.9; g.globalAlpha=.9;
-    g.beginPath(); g.arc(0,0,s*.30,0,6.283); g.stroke(); g.globalAlpha=1;
+    // 球体：高光偏左上 + 球面明暗 + 边缘反光 → 立体
+    var body=g.createRadialGradient(-R*.42,-R*.42,R*.05,-R*.15,-R*.15,R*1.25);
+    body.addColorStop(0,'rgba(255,255,255,'+(.95*gl)+')');
+    body.addColorStop(.28,'rgba('+rgb+','+(.95*gl)+')');
+    body.addColorStop(.72,'rgba('+rgb+','+(.55*gl)+')');
+    body.addColorStop(1,'rgba('+rgb+',.06)');
+    g.fillStyle=body; g.beginPath(); g.arc(0,0,R,0,6.283); g.fill();
+
+    var term=g.createLinearGradient(R*.5,R*.5,-R*.6,-R*.6);
+    term.addColorStop(0,'rgba(8,12,24,'+(.42*gl)+')');
+    term.addColorStop(.55,'rgba(8,12,24,0)');
+    g.fillStyle=term; g.beginPath(); g.arc(0,0,R,0,6.283); g.fill();
+
+    g.strokeStyle='rgba(255,255,255,'+(.22*gl)+')'; g.lineWidth=.9;
+    g.beginPath(); g.arc(0,0,R*.94,Math.PI*1.05,Math.PI*1.75); g.stroke();
+
+    g.fillStyle='rgba(255,255,255,'+(.85*gl)+')';
+    g.beginPath(); g.arc(-R*.33,-R*.36,R*.16,0,6.283); g.fill();
+
+    // 内核形态
+    g.save(); g.fillStyle='rgba(255,255,255,'+(.9*gl)+')'; g.strokeStyle='rgba(255,255,255,'+(.5*gl)+')'; g.lineWidth=.8;
+    if(coreK==='diamond'){ var q=R*.55; g.beginPath(); g.moveTo(0,-q); g.lineTo(q*.72,0); g.lineTo(0,q); g.lineTo(-q*.72,0); g.closePath(); g.fill(); }
+    else if(coreK==='hex'){ var q2=R*.5; g.beginPath(); for(var j=0;j<6;j++){ var aa=j*Math.PI/3+rot; var px=Math.cos(aa)*q2, py=Math.sin(aa)*q2; j?g.lineTo(px,py):g.moveTo(px,py);} g.closePath(); g.fill(); }
+    else { g.beginPath(); g.arc(0,0,R*.22,0,6.283); g.fill(); }
+    g.restore();
+
+    // 前半环（盖在球体上 → 遮挡关系）
+    if(rN>=1) ringAt(s*1.95,.42*gl,true);
+    if(rN>=2) ringAt(s*2.55,.26*gl,true);
+
+    g.strokeStyle=col; g.globalAlpha=.35; g.lineWidth=.8;
+    g.beginPath(); g.arc(0,0,R*1.02,0,6.283); g.stroke(); g.globalAlpha=1;
     g.restore();
   }
 
@@ -237,7 +265,7 @@
       var p=get(k), isL=force||lit[k], isN=!isL&&k===nextSub(i);
       star(p.x,p.y, isL?6.4:5.2, {pulse:isN&&inter, glow:isL?1.0:(isN?.7:.28),
         col:isL?'#BFE9DA':(isN?'#FFDFA8':'#A9BBD6'),
-        rgb:isL?'91,214,162':(isN?'240,179,91':'140,165,200'), seed:k*1.9, ring:isL, v:(i*3+k)%6});
+        rgb:isL?'91,214,162':(isN?'240,179,91':'140,165,200'), seed:k*1.9, ring:isL});
     }
   }
 
@@ -252,27 +280,24 @@
 
   function applyView(){
     if(S.zoom<=.001) return false;
-    var tg=S.cam||camTarget(), k=camK();
+    var tg=camTarget(), k=camK();
     g.save(); g.translate(W*AX,H*AY); g.scale(k,k); g.translate(-tg.x,-tg.y); return true;
   }
 
-  var AX=0.34, AY=0.50;
+  var AX=0.27, AY=0.50;
   function camTarget(){
     if(S.mode==='sub') return (S.si>=NS?mochiSubPos(S.k):subPos(S.si,S.k));
     if(S.mode==='star') return (S.si>=NS?center():mainPos(S.si));
     return center();
   }
-  function camK(){ return 1+0.95*ease(S.zoom); }
+  function camK(){ return 1+1.35*ease(S.zoom); }
   function toWorld(x,y){
     if(S.zoom<=0.001) return {x:x,y:y};
-    var tg=S.cam||camTarget(), k=camK();
+    var tg=camTarget(), k=camK();
     return {x:(x-W*AX)/k+tg.x, y:(y-H*AY)/k+tg.y};
   }
   function frame(){
     S.t+=1/60;
-    if(S.mode!=='sky'){ var tg0=camTarget();
-      if(!S.cam) S.cam={x:tg0.x,y:tg0.y};
-      else { S.cam.x+=(tg0.x-S.cam.x)*0.14; S.cam.y+=(tg0.y-S.cam.y)*0.14; } }
     g.clearRect(0,0,W,H);
 
     // 深空底
@@ -346,7 +371,7 @@
     for(var i2=0;i2<NS;i2++){
       var p=mainPos(i2), isNext=(S.step===i2&&!stepDone(i2)), isD=stepDone(i2);
       star(p.x,p.y, isNext?15:12.5, {pulse:isNext, ring:isD, glow:isD?1.15:(isNext?1:.55),
-        col:isD?'#B8F2DA':'#C3D6F5', rgb:isD?'91,214,162':(isNext?'240,179,91':'150,190,255'), seed:i2*.9, v:i2});
+        col:isD?'#B8F2DA':'#C3D6F5', rgb:isD?'91,214,162':(isNext?'240,179,91':'150,190,255'), seed:i2*.9});
     }
 
     // 团子
