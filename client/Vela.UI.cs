@@ -3810,6 +3810,11 @@ namespace Vela
         void BuildHelp(Panel host)
         {
             _help = new HelpView(host.Width, host.Height);
+
+            var btnTut = new Btn { Text = "从零开始：搭好 Vela", Kind = Btn.Style.Primary, Bounds = new Rectangle(10, 18, 210, 34), Font = T.F(8.8f) };
+            btnTut.Click += delegate { if (!Tutorial.Open(this)) SetState(_link.State); };
+            host.Controls.Add(btnTut);
+
             host.Controls.Add(_help.TocCard);
             host.Controls.Add(_help.BodyCard);
             _help.Layout(host.Width, host.Height);
@@ -3889,6 +3894,10 @@ namespace Vela
                 using (var f = new MirrorForm()) f.ShowDialog(this);
             };
             c.Controls.Add(btnMirror);
+
+            var btnTutorial = new Btn { Text = "新手教程", Kind = Btn.Style.Ghost, Bounds = new Rectangle(516, 150, 96, 32), Font = T.F(8.6f) };
+            btnTutorial.Click += delegate { if (!Tutorial.Open(this)) SetState(_link.State); };
+            c.Controls.Add(btnTutorial);
 
             c.Controls.Add(new Label
             {

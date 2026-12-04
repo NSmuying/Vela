@@ -52,3 +52,7 @@ vela-groups-*.conf
 _sess_export/
 *.tar.gz
 *.tar
+
+# 构建产物
+client/Vela.Tutorial.html
+client/Vela.exe.old*
