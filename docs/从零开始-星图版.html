@@ -583,34 +583,6 @@ btnBack.addEventListener('click',function(){
 setInterval(function(){ btnBack.style.display=(S.mode==='sky')?'none':''; },150);
 
 
-// ===== v7 修正 =====
-(function(){
-  function litAll(i){ var a=S.subs[i]; return a && a.every(Boolean); }
-  try{
-    stepDone=function(i){ return litAll(i) || i<S.step; };
-  }catch(e){}
-
-  // 终章兜底：六族都完成后，无论从哪条路径回到天幕，都触发一次
-  setInterval(function(){
-    if(!S.allDone && S.step>=NS){ try{ finishAll(); }catch(e){} }
-    if(S.allDone && S.hop<1) S.hop=Math.min(1,S.hop+0.014);
-  },260);
-
-  // 上一步：固定悬浮，独立于面板层级
-  var b=document.createElement('button');
-  b.textContent='← 上一步';
-  b.style.cssText='position:fixed;left:24px;bottom:26px;z-index:99999;padding:9px 16px;border-radius:10px;'+
-    'border:1px solid rgba(255,255,255,.22);background:rgba(18,22,32,.86);color:#DDE7F6;'+
-    'font:600 13px/1 "Microsoft YaHei",sans-serif;cursor:pointer;display:none;backdrop-filter:blur(6px)';
-  document.body.appendChild(b);
-  b.addEventListener('click',function(ev){
-    ev.stopPropagation();
-    if(S.mode==='sky') return;
-    if(S.si>0) openMain(S.si-1); else closeStep();
-  });
-  setInterval(function(){ b.style.display=(S.mode==='sky')?'none':'block'; },180);
-})();
-
 // ===== v8：终章兜底 + 上一步 + 每步可复制命令 =====
 (function(){
   function tickCheck(){
