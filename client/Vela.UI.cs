@@ -3815,13 +3815,8 @@ namespace Vela
             var btnTut = new Btn { Text = "从零开始：搭好 Vela", Kind = Btn.Style.Primary, Font = T.F(8.2f) };
             btnTut.Click += delegate { if (!Tutorial.Open(this)) SetState(_link.State); };
             _help.TocCard.Controls.Add(btnTut);
-            Action placeTut = delegate
-            {
-                int h = Math.Max(24, _help.TocCard.Height - 40);
-                btnTut.Bounds = new Rectangle(12, h, 162, 28);
-            };
-            placeTut();
-            _help.TocCard.SizeChanged += delegate { placeTut(); };
+            // 紧跟在目录最后一项「常见问题」下面（13 行 × 18px，从 40 起）
+            btnTut.Bounds = new Rectangle(12, 40 + 13 * 18 + 8, 162, 28);
 
             host.Controls.Add(_help.TocCard);
             host.Controls.Add(_help.BodyCard);
