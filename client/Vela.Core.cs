@@ -1109,6 +1109,15 @@ namespace Vela
             try
             {
                 TapDevice.Trace = Log;            // 让网卡层的日志能进客户端日志
+                // 断线重连时上一张卡可能还开着（链路异常断开只改了状态、没走 Close），
+                // tap 驱动对同一设备第二次独占打开会返回 Win32 31；这里先把它彻底关掉
+                if (_tap != null)
+                {
+                    try { _tap.AbortPendingIo(); } catch (Exception) { }
+                    try { _tap.Close(); } catch (Exception) { }
+                    _tap = null;
+                    Log("INFO", "已释放上一次的虚拟网卡句柄，准备重新打开");
+                }
                 _tap = new TapDevice();
                 _tap.Open(pick.DevicePath);
                 Step("打开虚拟网卡", true, "驱动版本 " + _tap.Version());
