@@ -1118,6 +1118,7 @@ namespace Vela
                     _tap = null;
                     Log("INFO", "已释放上一次的虚拟网卡句柄，准备重新打开");
                 }
+                lock (_lk) { _echoPend.Clear(); }   // 清掉上一轮遗留的保活探针，避免刚连上就被看门狗误判
                 _tap = new TapDevice();
                 _tap.Open(pick.DevicePath);
                 Step("打开虚拟网卡", true, "驱动版本 " + _tap.Version());
@@ -1285,10 +1286,18 @@ namespace Vela
             EchoOk = 0; EchoAll = 0;
             var rtts = new List<double>();
 
+            // 服务器回声测试：3 发不够再补 3 发，仍不够再等 400ms 补 3 发。
+            // 原先只要有一发在重连/换 NAT 映射的瞬间丢了就判失败，会把「能连」误报成「连不上」。
             int burst = 3;
             for (int i = 0; i < burst; i++) EchoProbe(rtts);
             if (EchoOk < burst)
             {
+                for (int i = 0; i < 3; i++) EchoProbe(rtts);
+                burst += 3;
+            }
+            if (EchoOk < 2)
+            {
+                System.Threading.Thread.Sleep(400);
                 for (int i = 0; i < 3; i++) EchoProbe(rtts);
                 burst += 3;
             }
@@ -1299,7 +1308,7 @@ namespace Vela
                 double sum = 0; foreach (var r in rtts) sum += r;
                 SrvRtt = sum / rtts.Count;
             }
-            int need = burst <= 3 ? burst : 4;
+            int need = burst <= 3 ? 2 : 3;   // 6~9 发里至少回 3 发就算链路可用
             if (EchoOk < need)
             {
                 err = "服务器只回应了 " + EchoOk + "/" + EchoAll + " 次回声，链路不稳定或端口被中间设备丢弃";
