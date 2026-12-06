@@ -592,12 +592,32 @@ namespace Vela
         public bool Open(string path)
         {
             // share = 0（独占打开）：避免两个进程同时往同一张卡里写字节
-            _h = CreateFileW(path, 0x80000000 | 0x40000000, 0, IntPtr.Zero, 3,
-                             FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_OVERLAPPED, IntPtr.Zero);
+            // 网络波动导致断线后，驱动常有几百毫秒处于「设备未就绪」（Win32 31），
+            // 直接报错会逼用户重启软件；这里重试几次，并换个设备名再试一次。
+            int lastErr = 0;
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                _h = CreateFileW(path, 0x80000000 | 0x40000000, 0, IntPtr.Zero, 3,
+                                 FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_OVERLAPPED, IntPtr.Zero);
+                if (_h != IntPtr.Zero && _h.ToInt64() != -1) break;
+                lastErr = Marshal.GetLastWin32Error();
+                if (attempt == 2 && path.IndexOf(@"\\.\Global\", StringComparison.Ordinal) == 0)
+                {
+                    // \.\Global\{GUID}.tap 打不开时，用非 Global 路径再试（部分驱动只在其中一个上就绪）
+                    string alt = @"\\.\" + path.Substring(@"\\.\Global\".Length);
+                    _h = CreateFileW(alt, 0x80000000 | 0x40000000, 0, IntPtr.Zero, 3,
+                                     FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_OVERLAPPED, IntPtr.Zero);
+                    if (_h != IntPtr.Zero && _h.ToInt64() != -1) break;
+                    lastErr = Marshal.GetLastWin32Error();
+                }
+                System.Threading.Thread.Sleep(250);
+            }
             if (_h == IntPtr.Zero || _h.ToInt64() == -1)
             {
-                int e = Marshal.GetLastWin32Error();
-                string why = e == 32 ? "（设备被其它程序占用，先退出另一个 Vela 或其它虚拟网卡程序）" : "";
+                int e = lastErr;
+                string why = e == 32 ? "（设备被其它程序占用，先退出另一个 Vela 或其它虚拟网卡程序）"
+                           : e == 31 ? "（设备暂时未就绪，通常是刚断线或驱动正在复位；已自动重试 5 次）"
+                           : "";
                 throw new IOException("打开 TAP 设备失败 (Win32 " + e + ")" + why);
             }
 
