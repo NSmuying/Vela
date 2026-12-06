@@ -1878,7 +1878,9 @@ namespace Vela
                 if (State == "已连接" && (t == 4 || (t > 4 && t % 60 == 0))) AnnounceArpToAll();
 
                 // 保活看门狗：连续 3 次（约 24 秒）没有收到回应，判定链路已死，交给界面自动重连
-                if (t % 20 == 5 && State == "已连接")
+                // t>40（约 20 秒）才开始判定：新连接刚建立时，上一轮的探针/应答可能还在路上，
+                // 过早判定会「刚连上就被踢掉重连」
+                if (t % 20 == 5 && t > 40 && State == "已连接")
                 {
                     int pend; lock (_lk) pend = _echoPend.Count;
                     if (pend >= 3) { Log("WARN", "连续 " + pend + " 次保活没有回应，判定链路已断"); SetState("异常断开"); }
