@@ -1219,10 +1219,10 @@ namespace Vela
             var gb = Encoding.UTF8.GetBytes(_group);
             var hello = H.Concat(nonce_c, new[] { (byte)gb.Length }, gb);
 
-            for (int attempt = 1; attempt <= 3; attempt++)
+            for (int attempt = 1; attempt <= 5; attempt++)
             {
                 SendPacket(K.THello, new byte[6], new byte[6], hello);
-                var p = Pump(1200, t => t == K.TChallenge || t == K.TAuthFail);
+                var p = Pump(1500, t => t == K.TChallenge || t == K.TAuthFail);
                 if (p == null)
                 {
                     Log("WARN", "第 " + attempt + " 次 HELLO 没有回应");
@@ -1255,10 +1255,15 @@ namespace Vela
                 nonce_c, nonce_s, cookie, _myMac, _vip.GetAddressBytes(), gb);
             var auth = H.Concat(_myMac, _vip.GetAddressBytes(), new[] { (byte)gb.Length }, gb,
                                 proof, nonce_c, nonce_s, cookie);
-            SendPacket(K.TAuth, _myMac, _myMac, auth);
-
-            var ack = Pump(2500, t => t == K.TAuthOk || t == K.TAuthFail);
-            if (ack == null) { err = "认证请求没有回应"; Step("身份认证", false, err); return false; }
+            // 丢包环境：认证请求/应答任一方丢了都会「没回应」，这里重发最多 4 次（每次等 2 秒）
+            Pkt ack = null;
+            for (int attempt = 0; attempt < 4 && ack == null; attempt++)
+            {
+                SendPacket(K.TAuth, _myMac, _myMac, auth);
+                ack = Pump(2000, t => t == K.TAuthOk || t == K.TAuthFail);
+                if (ack == null && attempt < 3) Log("WARN", "认证请求第 " + (attempt + 1) + " 次没有回应，重发（当前链路有丢包）");
+            }
+            if (ack == null) { err = "认证请求没有回应（已重发 4 次，链路丢包严重）"; Step("身份认证", false, err); return false; }
             if (ack.Type == K.TAuthFail)
             {
                 int st = ack.Payload.Length > 0 ? ack.Payload[0] : -1;
@@ -1883,7 +1888,8 @@ namespace Vela
                 if (t % 20 == 5 && t > 40 && State == "已连接")
                 {
                     int pend; lock (_lk) pend = _echoPend.Count;
-                    if (pend >= 3) { Log("WARN", "连续 " + pend + " 次保活没有回应，判定链路已断"); SetState("异常断开"); }
+                    // 丢包高的网络里，连续 3 次（24 秒）误判概率不低：放宽到 5 次（40 秒）
+                    if (pend >= 5) { Log("WARN", "连续 " + pend + " 次保活没有回应，判定链路已断"); SetState("异常断开"); }
                 }
 
                 if (t % 20 == 10 && State == "已连接" && !string.IsNullOrEmpty(_tapConn))

@@ -4538,14 +4538,14 @@ namespace Vela
         void StartReconnect()
         {
             if (!_wantConnected) return;
-            if (_reTries >= 3)
+            if (_reTries >= 6)
             {
                 AppendLog("ERROR", "自动重连已尝试 3 次仍未成功，请手动点「连接」并查看日志");
                 _lblConnHint.Text = "自动重连失败，点「连接」重试，或去「诊断」页跑一次自检。";
                 return;
             }
             _reTries++;
-            int delay = 2000 * _reTries;
+            int delay = Math.Min(1500 * _reTries, 12000);   // 1.5/3/4.5…最多 12 秒，给服务端/路由器喘息
             AppendLog("WARN", "检测到异常断开，" + (delay / 1000) + " 秒后自动重连（第 " + _reTries + " 次）");
             _lblConnHint.Text = "连接异常，正在自动重连（第 " + _reTries + " 次）…";
             if (_reTimer != null) { _reTimer.Stop(); _reTimer.Dispose(); }
