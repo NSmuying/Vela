@@ -4484,6 +4484,7 @@ namespace Vela
                     me.SubItems.Add("-");
                     me.SubItems.Add("-");
                     foreach (ListViewItem.ListViewSubItem si in me.SubItems) si.ForeColor = T.Text;
+                    me.SubItems[2].ForeColor = T.Bad;   // 「本机」标红
                     _lvPeers.Items.Add(me);
                 }
                 foreach (var p in peers)
