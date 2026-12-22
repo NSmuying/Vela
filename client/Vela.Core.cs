@@ -1419,8 +1419,11 @@ namespace Vela
             }
         }
 
+        bool _gotNames;
+
         void OnNames(Pkt p)
         {
+            _gotNames = true;
             // payload: count(1) + [mac6 + len1 + name]*
             if (p.Payload.Length < 1) return;
             int n = p.Payload[0], off = 1;
@@ -1917,6 +1920,11 @@ namespace Vela
                 // 连接 2 秒后统一发一次免费 ARP 宣告（已过 DAD 窗口）；
                 // 之后每 30 秒补一次，照顾「对方比我晚连上」的情况。
                 if (State == "已连接" && (t == 4 || (t > 4 && t % 60 == 0))) AnnounceArpToAll();
+
+                // 昵称自愈：每 30 秒重报一次（幂等），并在迟迟收不到昵称表时提示服务端可能没更新
+                if (State == "已连接" && t % 60 == 0 && !string.IsNullOrEmpty(Nick)) SendNick(Nick);
+                if (State == "已连接" && t == 16 && !_gotNames)
+                    Log("WARN", "连上 8 秒仍未收到昵称表：服务端可能还是旧版（需更新 server 并重启）");
 
                 // 保活看门狗：连续 3 次（约 24 秒）没有收到回应，判定链路已死，交给界面自动重连
                 // t>40（约 20 秒）才开始判定：新连接刚建立时，上一轮的探针/应答可能还在路上，
