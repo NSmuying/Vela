@@ -2813,7 +2813,7 @@ namespace Vela
 
             // 三张环境卡
             var c1 = NewCard(10, 236, 250, 104, "虚拟网卡", "点击一次即可完成配置");
-            var c2 = NewCard(272, 236, 250, 104, "运行权限", "配置网卡需管理员权限");
+            var c2 = NewCard(272, 236, 250, 104, "运行权限", "");   // 提示文字会顶到右上角按钮，这里去掉（状态行已说明）
             var c3 = NewCard(534, 236, 250, 104, "驱动状态", "点此更换虚拟网卡");
             _cNic = c1; _cAdmin = c2; _cDrv = c3;
             c1.RailColor = T.Ok;
@@ -2833,9 +2833,10 @@ namespace Vela
 
             _lblAdminState = Big(host, c2, 18, 50);
             _lblAdminDetail = Small(host, c2, 18, 76, 214);
-            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(138, 38, 92, 26), Font = T.F(8.5f) };
+            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(144, 22, 92, 24), Font = T.F(8.5f) };
             _btnReAdmin.Click += delegate { RestartAsAdmin(); };
             c2.Controls.Add(_btnReAdmin);
+            _btnReAdmin.BringToFront();
 
             _lblDrvState = Big(host, c3, 18, 50);
             _lblDrvDetail = Small(host, c3, 18, 76, 214);
