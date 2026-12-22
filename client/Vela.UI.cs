@@ -2833,7 +2833,7 @@ namespace Vela
 
             _lblAdminState = Big(host, c2, 18, 50);
             _lblAdminDetail = Small(host, c2, 18, 76, 214);
-            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(138, 38, 92, 26), Font = T.F(8.5f) };
+            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(126, 38, 106, 26), Font = T.F(8.3f) };
             _btnReAdmin.Click += delegate { RestartAsAdmin(); };
             c2.Controls.Add(_btnReAdmin);
 
