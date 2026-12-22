@@ -2839,9 +2839,9 @@ namespace Vela
             _btnReAdmin = new Btn { Text = "提权重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(166, 36, 78, 28), Font = T.F(8.5f) };
             _btnReAdmin.Tag = "以管理员身份重新启动 Vela";
             _btnReAdmin.Click += delegate { RestartAsAdmin(); };
-            // 挂到页面而不是卡片上并提到最上层：卡片里的子控件会被后创建的状态文字（检测中…）盖住
-            _btnReAdmin.Left = 272 + 166; _btnReAdmin.Top = 236 + 34;
-            host.Controls.Add(_btnReAdmin);
+            // 放到卡片右上角（标题右侧的空白处），避开下面的「检测中…/需以管理员身份重启」两行状态文字
+            _btnReAdmin.Bounds = new Rectangle(160, 10, 84, 26);
+            c2.Controls.Add(_btnReAdmin);
             _btnReAdmin.BringToFront();
 
             _lblDrvState = Big(host, c3, 18, 50);
