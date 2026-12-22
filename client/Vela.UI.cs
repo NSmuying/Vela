@@ -5460,9 +5460,6 @@ namespace Vela
     static class Program
     {
         [STAThread]
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-        static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
-
         static void Main(string[] args)
         {
             // 任何线程上的未处理异常都先把现场写进 vela-crash.log 再让进程结束，
@@ -5479,9 +5476,6 @@ namespace Vela
 
             try
             {
-                // 显式声明进程身份，音量合成器/任务栏按此取应用图标；
-                // 不设置时部分系统会把进程归到“无图标”的默认壳里，继续显示空白图标。
-                try { SetCurrentProcessExplicitAppUserModelID("NSmuying.Vela"); } catch (Exception) { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 ExeSwap.Cleanup();                 // 清掉上次更新残留的 .old / .new
