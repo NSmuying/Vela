@@ -1458,6 +1458,8 @@ namespace Vela
         RichTextBox _aboutNotes;
         MiniScroll _aboutNotesScroll;
         Btn _btnNat;
+        Btn _btnFw;
+        bool _fwBusy;
         NatView _natView;
         NatResult _natLast;
         bool _natBusy;
@@ -3885,14 +3887,18 @@ namespace Vela
             _btnNat.Click += delegate { RunNatTest(); };
             c.Controls.Add(_btnNat);
 
+            _btnFw = new Btn { Text = "一键放行", Kind = Btn.Style.Soft, Bounds = new Rectangle(448, 56, 112, 36) };
+            _btnFw.Click += delegate { DoFirewallAllow(); };
+            c.Controls.Add(_btnFw);
+
             _lblDiagHint = new Label
             {
-                Text = "自检不会修改任何设置，可以随时重复跑。",
+                Text = "只加 Vela 白名单规则，可重复点",
                 Font = T.F(8.6f),
                 ForeColor = T.Dim,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(452, 62, 296, 20)
+                Bounds = new Rectangle(570, 62, 190, 20)
             };
             c.Controls.Add(_lblDiagHint);
 
@@ -4180,7 +4186,7 @@ namespace Vela
 
             var notes = new[]
             {
-                "1.7.7   修复音量合成器默认图标（ICO 小尺寸改 BMP）；修复新设备能进组但 ping 不通（MAC 取成派生 02:xx）；右键菜单去掉括号说明",
+                "1.7.7   新增「一键放行」防火墙（只加 ICMPv4 + UDP 9530 规则，可重复点）；修复音量合成器默认图标（ICO 小尺寸改 BMP）；修复新设备能进组但 ping 不通（MAC 取成派生 02:xx）；右键菜单去掉括号说明",
                 "1.7.6   右键成员可 Ping 10 次、点虚拟 IP 复制地址、可设昵称（悬停看 MAC）；修复重连后 TAP 打开失败与丢包下频繁断线",
                 "1.7.5   首页两种说明入口（星座轮播/乱码）、双教程与《Vela 的名字》动画内嵌、关于页点标题全屏播放",
                 "1.7.4   修复：不勾保存密码时连不上；团子改为隐藏彩蛋（导航/关于页图标唤出）；甩出速度减半",
@@ -4866,6 +4872,62 @@ namespace Vela
                     _btnDiag.Invalidate();
                     _busy = false;
                     _lblDiagHint.Text = "自检完成。红色那一行就是问题所在，可以“保存报告”。";
+                });
+            });
+        }
+
+        static bool IsAdminNow()
+        {
+            try
+            {
+                using (var id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                    return new System.Security.Principal.WindowsPrincipal(id)
+                        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            }
+            catch (Exception) { return false; }
+        }
+        static string RunHidden(string exe, string args)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(exe, args)
+                {
+                    UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardOutput = true, RedirectStandardError = true
+                };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    string o = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(8000);
+                    return o.Trim();
+                }
+            }
+            catch (Exception ex) { return ex.Message; }
+        }
+        void DoFirewallAllow()
+        {
+            if (_fwBusy) return;                 // 防连点：跑完前忽略重复触发
+            if (!IsAdminNow())
+            {
+                AppendDiag("[ ERR ] 放行防火墙需要管理员权限：请先点右上角「以管理员重启」，再回来点一次。", T.Bad);
+                return;
+            }
+            _fwBusy = true;
+            _btnFw.Enabled = false;
+            _btnFw.Text = "放行中...";
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                // 先删后加：同名规则永远只留一份，反复点不堆叠；只开 Vela 的入站，不关整机防火墙
+                RunHidden("netsh", "advfirewall firewall delete rule name=\"Vela ICMPv4\"");
+                RunHidden("netsh", "advfirewall firewall add rule name=\"Vela ICMPv4\" dir=in action=allow protocol=icmpv4:8,any profile=any enable=yes");
+                RunHidden("netsh", "advfirewall firewall delete rule name=\"Vela-UDP-9530\"");
+                RunHidden("netsh", "advfirewall firewall add rule name=\"Vela-UDP-9530\" dir=in action=allow protocol=udp localport=9530 profile=any enable=yes");
+                Safe(delegate
+                {
+                    AppendDiag("[ OK ] 已放行：ICMPv4（ping）+ UDP 9530（文件传输）。只加了 Vela 的白名单规则，未关闭系统防火墙；重复点击会覆盖同名规则，不会叠加。", T.Ok);
+                    _btnFw.Text = "一键放行";
+                    _btnFw.Enabled = true;
+                    _fwBusy = false;
                 });
             });
         }
