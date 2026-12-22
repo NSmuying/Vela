@@ -1157,15 +1157,19 @@ namespace Vela
             // 4. 身份：优先用 TAP 驱动返回的真实 MAC（Windows 发帧用它），
             //    其次注册表里的网卡 MAC，最后才派生。三者不一致会让对端认不出我们。
             byte[] drvMac = _tap != null ? _tap.Mac : null;
-            _myMac = drvMac
-                  ?? ((pick != null ? NicMac(pick.Guid) : null) ?? H.DeriveMac(_group, _vip.ToString()));
-            Log("INFO", "本机虚拟 MAC = " + H.Mac(_myMac) + (drvMac != null ? "（取自网卡驱动）" : "（派生）"));
-            if (drvMac == null && pick != null)
+            if (drvMac != null && IsZeroMac(drvMac)) drvMac = null;
+            // Windows 发帧时用的就是网卡当前 MAC，必须与对端按 dst 匹配的 MAC 一致。
+            // 驱动 ioctl 拿不到时会回落系统网卡信息（先 GUID、再连接名），最后才派生。
+            byte[] osMac = pick != null ? (NicMac(pick.Guid) ?? NicMacByName(pick.ConnName)) : null;
+            if (osMac != null && (drvMac == null || !H.MacEq(osMac, drvMac)))
             {
-                byte[] reg = NicMac(pick.Guid);
-                if (reg != null && !H.MacEq(reg, _myMac))
-                    Log("WARN", "网卡登记 MAC " + H.Mac(reg) + " 与本次使用的 " + H.Mac(_myMac) + " 不一致，可能出现单向不通");
+                Log("WARN", "驱动 MAC " + (drvMac == null ? "（读取失败）" : H.Mac(drvMac)) + " 与系统网卡 MAC " +
+                    H.Mac(osMac) + " 不一致，本次改用系统网卡 MAC（否则对端按 MAC 中转会丢帧、ping 不通）");
+                drvMac = null;
             }
+            _myMac = osMac ?? drvMac ?? H.DeriveMac(_group, _vip.ToString());
+            Log("INFO", "本机虚拟 MAC = " + H.Mac(_myMac) +
+                (osMac != null ? "（取自系统网卡）" : drvMac != null ? "（取自网卡驱动）" : "（派生 —— 警告：可能与网卡真实 MAC 不一致）"));
 
             // 5. 绑定 socket
             try
@@ -2236,6 +2240,28 @@ namespace Vela
                 }
             }
             catch (Exception ex) { return ex.Message; }
+        }
+
+        static byte[] NicMacByName(string connName)
+        {
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (string.Equals(ni.Name, connName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var b = ni.GetPhysicalAddress().GetAddressBytes();
+                        if (b.Length == 6 && !IsZeroMac(b)) return b;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+        static bool IsZeroMac(byte[] m)
+        {
+            for (int i = 0; i < 6; i++) if (m[i] != 0) return false;
+            return true;
         }
 
         static byte[] NicMac(string guid)
