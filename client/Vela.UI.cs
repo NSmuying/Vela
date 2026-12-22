@@ -2839,7 +2839,10 @@ namespace Vela
             _btnReAdmin = new Btn { Text = "提权重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(166, 36, 78, 28), Font = T.F(8.5f) };
             _btnReAdmin.Tag = "以管理员身份重新启动 Vela";
             _btnReAdmin.Click += delegate { RestartAsAdmin(); };
-            c2.Controls.Add(_btnReAdmin);
+            // 挂到页面而不是卡片上并提到最上层：卡片里的子控件会被后创建的状态文字（检测中…）盖住
+            _btnReAdmin.Left = 272 + 166; _btnReAdmin.Top = 236 + 34;
+            host.Controls.Add(_btnReAdmin);
+            _btnReAdmin.BringToFront();
 
             _lblDrvState = Big(host, c3, 18, 50);
             _lblDrvDetail = Small(host, c3, 18, 76, 214);
@@ -5486,6 +5489,15 @@ namespace Vela
                 // 显式声明进程身份，音量合成器/任务栏按此取应用图标；
                 // 不设置时部分系统会把进程归到“无图标”的默认壳里，继续显示空白图标。
                 try { SetCurrentProcessExplicitAppUserModelID("NSmuying.Vela"); } catch (Exception) { }
+                // 把 AUMID 映射到 exe 图标：Windows 音量合成器等按 AUMID 取图标，
+                // 未注册时即使 exe 有图标也会回落成默认图标。
+                try
+                {
+                    string k = @"Software\Classes\AppUserModelId\NSmuying.Vela";
+                    Microsoft.Win32.Registry.CurrentUser.CreateSubKey(k).SetValue("DisplayName", "Vela");
+                    Microsoft.Win32.Registry.CurrentUser.CreateSubKey(k).SetValue("IconUri", System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
+                }
+                catch (Exception) { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 ExeSwap.Cleanup();                 // 清掉上次更新残留的 .old / .new
