@@ -3220,11 +3220,11 @@ namespace Vela
             peerMenu.Items.Add(miCopyMac);
 
             peerMenu.Items.Add(new ToolStripSeparator());
-            var miNick = new ToolStripMenuItem("设置昵称…（别人都看得到）");
+            var miNick = new ToolStripMenuItem("设置昵称…");
             miNick.Click += delegate { EditNick(); };
             peerMenu.Items.Add(miNick);
 
-            var miRemark = new ToolStripMenuItem("设置备注…（只对我显示，蓝色）");
+            var miRemark = new ToolStripMenuItem("设置备注…");
             miRemark.Click += delegate
             {
                 var it = _lvPeers.SelectedItems.Count > 0 ? _lvPeers.SelectedItems[0] : null;
