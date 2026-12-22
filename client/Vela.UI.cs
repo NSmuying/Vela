@@ -5217,7 +5217,8 @@ namespace Vela
                 psi.Verb = "runas";
                 psi.UseShellExecute = true;
                 Process.Start(psi);
-                Close();
+                // 旧进程立即退出（ExitApp 会置 _reallyExit 并收托盘，避免走「要关闭 Vela 吗？」的确认）
+                ExitApp();
             }
             catch (Exception)
             {
