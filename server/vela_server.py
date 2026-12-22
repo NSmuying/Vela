@@ -42,7 +42,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.7.5"
+VERSION = "1.7.6"
 MAGIC = b"VELA"
 PROTO = 2
 HDR = struct.Struct("<4sBBH6s6sIQH")   # magic ver type flags src dst seq ts plen
@@ -68,6 +68,8 @@ T_NAT_PROBE = 13
 T_NAT_REPLY = 14
 T_DATA = 9
 T_BYE = 10
+T_NAME = 15     # client -> server: nickname (utf-8)
+T_NAMES = 16    # server -> client: nickname table (mac6 + len1 + name)*
 
 # 状态码
 S_OK = 0
@@ -177,6 +179,7 @@ class Session(object):
         self.relayed = 0
         self.dropped = 0
         self.since = time.time()
+        self.name = ''
 
     def describe(self):
         return "%s vip=%s addr=%s:%d" % (mac_str(self.mac), ip_str(self.vip),
@@ -268,6 +271,8 @@ class Server(asyncio.DatagramProtocol):
             self.on_data(addr, src, dst, seq, payload, typ, ts)
         elif typ == T_BYE:
             self.on_bye(addr, src)
+        elif typ == T_NAME:
+            self.on_name(addr, payload)
         else:
             self.stat["drop"] += 1
 
@@ -484,6 +489,39 @@ class Server(asyncio.DatagramProtocol):
                 body += bytes(int(x) for x in o.addr[0].split("."))
                 body += struct.pack("<H", o.addr[1])
             self._send(s.addr, T_MEMBERS, s.mac, s.mac, 0, bytes(body))
+        self.push_names(group)
+
+    def push_names(self, group):
+        # 昵称表单独推：旧客户端不认识 T_NAMES 会直接忽略，不破坏成员表解析
+        grp = self.groups.get(group)
+        if not grp:
+            return
+        now = time.monotonic()
+        live = [s for s in grp.values() if now - s.last < PEER_TTL]
+        for s in grp.values():
+            if now - s.last >= PEER_TTL:
+                continue
+            body = bytearray()
+            body.append(min(255, len(live)))
+            for o in live:
+                nb = o.name.encode("utf-8")[:24]
+                body += o.mac + bytes([len(nb)]) + nb
+            self._send(s.addr, T_NAMES, s.mac, s.mac, 0, bytes(body))
+
+    def on_name(self, addr, payload):
+        sess = self.by_addr.get(addr)
+        if sess is None:
+            self.stat["drop"] += 1
+            return
+        try:
+            name = payload[:24].decode("utf-8", "ignore")
+        except Exception:
+            return
+        # 去掉控制字符与首尾空白，只留可显示的昵称
+        name = "".join(ch for ch in name if ch >= " " and ch != "").strip()
+        sess.name = name
+        log.info("nickname group=%s mac=%s name=%r", sess.group, mac_str(sess.mac), name)
+        self.push_names(sess.group)
 
     # ---------------- 清理 ----------------
     def janitor(self):

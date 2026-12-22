@@ -27,7 +27,7 @@ namespace Vela
     // ------------------------------------------------------------------ 常量
     static class K
     {
-        public const string Ver = "1.7.5";
+        public const string Ver = "1.7.6";
         public const int Proto = 2;
         public const int HdrLen = 34;
         public const int TapMtu = 1290;
@@ -35,6 +35,7 @@ namespace Vela
 
         public const byte THello = 1, TChallenge = 2, TAuth = 3, TAuthOk = 4, TAuthFail = 5;
         public const byte TEcho = 6, TEchoAck = 7, TMembers = 8, TData = 9, TBye = 10;
+        public const byte TName = 15, TNames = 16;
         public const byte TProbe = 11, TAck = 12;
         public const byte TNatProbe = 13, TNatReply = 14;
 
@@ -840,6 +841,7 @@ namespace Vela
     class Peer
     {
         public byte[] Mac;
+        public string Name = "";       // 对方昵称（服务器下发，可空）
         public IPAddress Vip;
         public IPEndPoint Ep;          // 服务器看到的对方公网地址
         public DateTime LastAck = DateTime.MinValue;
@@ -987,6 +989,8 @@ namespace Vela
 
         public event StepHandler OnStep;
         public event LogHandler OnLog;
+        public string Nick = "";        // 自己的昵称（界面设置，认证后上报）
+        public byte[] MyMac { get { return _myMac; } }
         public event PeerHandler OnPeers;
         public event StateHandler OnState;
 
@@ -1281,6 +1285,8 @@ namespace Vela
             }
             Step("身份认证", true, "服务器看到的我 " + PublicAddr);
             Log("INFO", "认证通过，公网地址 " + PublicAddr);
+            // 认证通过后立刻上报昵称（空串表示用 MAC 显示）
+            if (!string.IsNullOrEmpty(Nick)) SendPacket(K.TName, _myMac, _myMac, Encoding.UTF8.GetBytes(Nick));
             return true;
         }
 
@@ -1399,6 +1405,7 @@ namespace Vela
             {
                 case K.TEchoAck: NoteEchoAck(); break;
                 case K.TMembers: OnMembers(p); break;
+                case K.TNames: OnNames(p); break;
                 case K.TAuthFail:
                     {
                         int st = p.Payload.Length > 0 ? p.Payload[0] : -1;
@@ -1410,6 +1417,28 @@ namespace Vela
                 case K.TAck: OnAck(p, from); break;
                 case K.TProbe: OnProbe(p, from); break;
             }
+        }
+
+        void OnNames(Pkt p)
+        {
+            // payload: count(1) + [mac6 + len1 + name]*
+            if (p.Payload.Length < 1) return;
+            int n = p.Payload[0], off = 1;
+            lock (_lk)
+            {
+                for (int i = 0; i < n && off + 7 <= p.Payload.Length; i++)
+                {
+                    var mac = Slice(p.Payload, off, 6);
+                    int len = p.Payload[off + 6];
+                    if (off + 7 + len > p.Payload.Length) break;
+                    string name = Encoding.UTF8.GetString(p.Payload, off + 7, len);
+                    off += 7 + len;
+                    Peer peer;
+                    if (_peers.TryGetValue(H.Mac(mac), out peer)) peer.Name = name;
+                }
+            }
+            var h = OnPeers;
+            if (h != null) { try { h(); } catch (Exception) { } }
         }
 
         void OnMembers(Pkt p)
@@ -1779,6 +1808,13 @@ namespace Vela
         }
 
         // 手动触发一次探测（成员列表右键「刷新延迟」用）
+        /// <summary>把昵称发给服务器（认证通过后调用；空串= 清空昵称）。</summary>
+        public void SendNick(string name)
+        {
+            try { if (_run && _myMac != null) SendPacket(K.TName, _myMac, _myMac, Encoding.UTF8.GetBytes(name ?? "")); }
+            catch (Exception) { }
+        }
+
         public void PingPeers(byte[] mac)
         {
             lock (_lk)

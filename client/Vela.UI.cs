@@ -1499,6 +1499,7 @@ namespace Vela
         readonly List<Label[]> _stepRows = new List<Label[]>();
         readonly Dictionary<string, Label[]> _stepMap = new Dictionary<string, Label[]>();
         ListView _lvPeers;
+        string _peerRowSig = "";
         MiniListScroll _lvPeersScroll;
         Label _lblConnHint, _lblMyAddr;
         Btn _btnAboutUpd;
@@ -2619,7 +2620,7 @@ namespace Vela
         // 首页右侧：两种说明入口（会闪的星图 / 会动的乱码）
         sealed class TutPanel : Control
         {
-            readonly System.Windows.Forms.Timer _t = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer _t = new System.Windows.Forms.Timer();
             float _ph; int _hot = -1; Rectangle _rA, _rB;
             static readonly Color[] Hues = {
                 Color.FromArgb(127,178,255), Color.FromArgb(176,140,255),
@@ -3167,6 +3168,7 @@ namespace Vela
             _lvPeers.Columns.Add("延迟", 58);
             _lvPeers.Columns.Add("丢包", 44);
             _lvPeers.OwnerDraw = false;   // 交给系统画：系统原生绘制，最稳
+            _lvPeers.ShowItemToolTips = true;
             _lvPeers.BackColor = T.Card;
             _lvPeers.ForeColor = T.Text;
             // 深色下不再调用 SetWindowTheme：个别系统会把隐藏表头的列分隔线画进列表区域
@@ -3183,7 +3185,91 @@ namespace Vela
                 AppendLog("INFO", mac == null ? "已向全部成员发起延迟探测" : "已向选中的成员发起延迟探测");
             };
             peerMenu.Items.Add(miPing);
+            peerMenu.Items.Add(new ToolStripSeparator());
+
+            var miWinPing = new ToolStripMenuItem("Ping 一 Ping");
+            miWinPing.Click += delegate
+            {
+                var it = _lvPeers.SelectedItems.Count > 0 ? _lvPeers.SelectedItems[0] : null;
+                if (it == null) return;
+                string vip = it.SubItems.Count > 1 ? it.SubItems[1].Text : "";
+                if (string.IsNullOrEmpty(vip) || vip == "-") return;
+                string who = it.Text;
+                string head = "Ping " + who + "（" + vip + "）连续 10 次";
+                using (var dlg = new PingBox(who, vip, head)) dlg.ShowDialog(this);
+            };
+            peerMenu.Items.Add(miWinPing);
+
+            var miCopyIp = new ToolStripMenuItem("复制虚拟 IP");
+            miCopyIp.Click += delegate
+            {
+                var it = _lvPeers.SelectedItems.Count > 0 ? _lvPeers.SelectedItems[0] : null;
+                if (it == null) return;
+                string vip = it.SubItems.Count > 1 ? it.SubItems[1].Text : "";
+                if (!string.IsNullOrEmpty(vip) && vip != "-") { try { Clipboard.SetText(vip); AppendLog("INFO", "已复制虚拟 IP " + vip); } catch (Exception) { } }
+            };
+            peerMenu.Items.Add(miCopyIp);
+
+            var miCopyMac = new ToolStripMenuItem("复制 MAC 地址");
+            miCopyMac.Click += delegate
+            {
+                var it = _lvPeers.SelectedItems.Count > 0 ? _lvPeers.SelectedItems[0] : null;
+                if (it == null || !(it.Tag is byte[])) return;
+                try { Clipboard.SetText(ShortMac((byte[])it.Tag)); AppendLog("INFO", "已复制 MAC"); } catch (Exception) { }
+            };
+            peerMenu.Items.Add(miCopyMac);
+
+            peerMenu.Items.Add(new ToolStripSeparator());
+            var miNick = new ToolStripMenuItem("设置昵称…（别人都看得到）");
+            miNick.Click += delegate { EditNick(); };
+            peerMenu.Items.Add(miNick);
+
+            var miRemark = new ToolStripMenuItem("设置备注…（只对我显示，蓝色）");
+            miRemark.Click += delegate
+            {
+                var it = _lvPeers.SelectedItems.Count > 0 ? _lvPeers.SelectedItems[0] : null;
+                byte[] mac = it == null ? null : it.Tag as byte[];
+                if (mac == null) return;
+                string key = "remark_" + ShortMac(mac);
+                using (var dlg = new NickDialog(ClientPrefs.Get(key, ""), "设置备注（只对自己显示）", "备注只显示在我这边（蓝色）；对方自己设置的昵称不受影响，留空则恢复显示对方昵称"))
+                {
+                    if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    string val = dlg.Value;
+                    if (val.Length == 0) ClientPrefs.Set(key, "");
+                    else ClientPrefs.Set(key, val);
+                    RefreshPeers();
+                    AppendLog("INFO", "已设置备注：" + (val.Length == 0 ? "（清除）" : val));
+                }
+            };
+            peerMenu.Items.Add(miRemark);
+
+            // 右键自己 → 设置昵称；右键别人 → 设置备注 / Ping
+            peerMenu.Opening += delegate
+            {
+                var it = _lvPeers.SelectedItems.Count > 0 ? _lvPeers.SelectedItems[0] : null;
+                bool self = false;
+                if (it != null && it.Tag is byte[] && _link != null && _link.MyMac != null)
+                {
+                    byte[] a = (byte[])it.Tag, b = _link.MyMac;
+                    if (a.Length >= 6 && b.Length >= 6 && a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3] && a[4] == b[4] && a[5] == b[5]) self = true;
+                }
+                miWinPing.Visible = !self;
+                miRemark.Visible = !self;
+                miNick.Visible = self;
+            };
             _lvPeers.ContextMenuStrip = peerMenu;
+
+            // 点「虚拟 IP」那一列直接复制地址
+            _lvPeers.MouseClick += delegate (object s2, MouseEventArgs e2)
+            {
+                if (e2.Button != MouseButtons.Left) return;
+                var hit = _lvPeers.HitTest(e2.Location);
+                if (hit.Item == null || hit.SubItem == null) return;
+                if (hit.Item.SubItems.IndexOf(hit.SubItem) != 1) return;
+                string vip = hit.SubItem.Text;
+                if (string.IsNullOrEmpty(vip) || vip == "-") return;
+                try { Clipboard.SetText(vip); AppendLog("INFO", "已复制虚拟 IP " + vip); } catch (Exception) { }
+            };
             // 表头由自己画：ListView 隐藏原生列头（HeaderStyle.None），
             // 这样根本不存在可拖的列边界，也就不可能出现「把列拖塌叠在一起」。
             _peersHead = new PeersHead
@@ -4094,6 +4180,7 @@ namespace Vela
 
             var notes = new[]
             {
+                "1.7.6   右键成员可 Ping 10 次、点虚拟 IP 复制地址、可设昵称（悬停看 MAC）；修复重连后 TAP 打开失败与丢包下频繁断线",
                 "1.7.5   首页两种说明入口（星座轮播/乱码）、双教程与《Vela 的名字》动画内嵌、关于页点标题全屏播放",
                 "1.7.4   修复：不勾保存密码时连不上；团子改为隐藏彩蛋（导航/关于页图标唤出）；甩出速度减半",
                 "1.7.3   修复：收件人下拉选择不生效/点空处闪退、失败原因显示不全、拖放落点受限",
@@ -4348,6 +4435,20 @@ namespace Vela
             _lblRight.Text = string.Join("   ·   ", parts.ToArray());
         }
 
+        void EditNick()
+        {
+            string cur = ClientPrefs.Get("nick", "");
+            using (var dlg = new NickDialog(cur))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                string nick = dlg.Value;
+                ClientPrefs.Set("nick", nick);
+                if (_link != null) { _link.Nick = nick; _link.SendNick(nick); }
+                RefreshPeers();
+                AppendLog("INFO", nick.Length == 0 ? "已清空昵称（显示 MAC）" : "昵称已改为「" + nick + "」");
+            }
+        }
+
         void RefreshPeers()
         {
             if (_link.State != "已连接")
@@ -4358,36 +4459,76 @@ namespace Vela
                 return;
             }
             var peers = _link.Peers();
-            if (_lvPeers.Items.Count != peers.Count)
+            byte[] myMac = _link.MyMac;
+            Color remarkColor = T.Light ? Color.FromArgb(37, 99, 235) : Color.FromArgb(125, 178, 255);
+            // 用 MAC 集合作为签名：成员换人/换位就整表重建，避免“新来的人顶着旧人的昵称”
+            var sg = new System.Text.StringBuilder();
+            if (myMac != null) sg.Append("S").Append(ShortMac(myMac));
+            foreach (var p in peers) sg.Append("|").Append(ShortMac(p.Mac));
+            string sign = sg.ToString();
+            int wantCount = peers.Count + (myMac != null ? 1 : 0);
+            if (_lvPeers.Items.Count != wantCount || sign != _peerRowSig)
             {
                 _lvPeers.BeginUpdate();
                 _lvPeers.Items.Clear();
+                if (myMac != null)
+                {
+                    string myNick = _link.Nick;
+                    string myDisp = string.IsNullOrEmpty(myNick) ? ShortMac(myMac) : myNick;
+                    var me = new ListViewItem(myDisp);
+                    me.Tag = myMac;
+                    me.UseItemStyleForSubItems = false;
+                    me.ToolTipText = "本机 · MAC: " + ShortMac(myMac) + (string.IsNullOrEmpty(myNick) ? "" : "\n昵称: " + myNick);
+                    me.SubItems.Add(_cfg.Vip.Length > 0 ? _cfg.Vip : "-");
+                    me.SubItems.Add("本机");
+                    me.SubItems.Add("-");
+                    me.SubItems.Add("-");
+                    foreach (ListViewItem.ListViewSubItem si in me.SubItems) si.ForeColor = T.Text;
+                    _lvPeers.Items.Add(me);
+                }
                 foreach (var p in peers)
                 {
-                    var it = new ListViewItem(ShortMac(p.Mac));
+                    string remark = ClientPrefs.Get("remark_" + ShortMac(p.Mac), "");
+                    string baseName = string.IsNullOrEmpty(p.Name) ? ShortMac(p.Mac) : p.Name;
+                    var it = new ListViewItem(remark.Length > 0 ? remark : baseName);
                     it.Tag = p.Mac;
+                    it.UseItemStyleForSubItems = false;
+                    it.ToolTipText = "MAC: " + ShortMac(p.Mac) + (string.IsNullOrEmpty(p.Name) ? "" : "\n昵称: " + p.Name) + (remark.Length > 0 ? "\n我的备注: " + remark : "");
                     it.SubItems.Add(p.Vip == null ? "-" : p.Vip.ToString());
                     it.SubItems.Add(p.Direct ? "直连" : "中转");
                     it.SubItems.Add(RttText(p));
                     it.SubItems.Add(LossText(p.Loss));
-                    it.ForeColor = p.Direct ? T.Ok : T.Sub;
+                    foreach (ListViewItem.ListViewSubItem si in it.SubItems) si.ForeColor = T.Text;
+                    if (remark.Length > 0) it.SubItems[0].ForeColor = remarkColor;
                     _lvPeers.Items.Add(it);
                 }
                 _lvPeers.EndUpdate();
-                // 行数变化会让竖向滚动条出现/消失、可视宽度随之变化，这里补一次列宽自适应
+                _peerRowSig = sign;
                 FitLastColumn();
             }
             else
             {
-                for (int i = 0; i < peers.Count; i++)
+                int ri = myMac != null ? 1 : 0;
+                for (int i = 0; i < peers.Count && i + ri < _lvPeers.Items.Count; i++)
                 {
                     var p = peers[i];
-                    var it = _lvPeers.Items[i];
+                    var it = _lvPeers.Items[i + ri];
+                    string remark = ClientPrefs.Get("remark_" + ShortMac(p.Mac), "");
+                    string baseName = string.IsNullOrEmpty(p.Name) ? ShortMac(p.Mac) : p.Name;
+                    string disp = remark.Length > 0 ? remark : baseName;
+                    if (it.Text != disp) it.Text = disp;
+                    it.ToolTipText = "MAC: " + ShortMac(p.Mac) + (string.IsNullOrEmpty(p.Name) ? "" : "\n昵称: " + p.Name) + (remark.Length > 0 ? "\n我的备注: " + remark : "");
                     it.SubItems[1].Text = p.Vip == null ? "-" : p.Vip.ToString();
                     it.SubItems[2].Text = p.Direct ? "直连" : "中转";
                     it.SubItems[3].Text = RttText(p);
                     it.SubItems[4].Text = LossText(p.Loss);
-                    it.ForeColor = p.Direct ? T.Ok : T.Sub;
+                    it.SubItems[0].ForeColor = remark.Length > 0 ? remarkColor : T.Text;
+                }
+                if (myMac != null && _lvPeers.Items.Count > 0)
+                {
+                    string myNick = _link.Nick;
+                    string myDisp = string.IsNullOrEmpty(myNick) ? ShortMac(myMac) : myNick;
+                    if (_lvPeers.Items[0].Text != myDisp) _lvPeers.Items[0].Text = myDisp;
                 }
             }
             RefreshPeerCombo();
@@ -4497,7 +4638,7 @@ namespace Vela
             {
                 string err = null;
                 bool ok = false;
-                try { ok = _link.Start(_cfg, out err); }
+                try { _link.Nick = ClientPrefs.Get("nick", ""); ok = _link.Start(_cfg, out err); }
                 catch (Exception ex) { err = ex.Message; }
                 Safe(delegate
                 {
