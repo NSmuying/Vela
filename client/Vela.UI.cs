@@ -2157,7 +2157,10 @@ namespace Vela
 
                 _tray = new NotifyIcon();
                 _tray.Icon = trayIcon;
-                Icon = trayIcon;
+                // 窗口图标用 16×16 版本：音量合成器读取的是窗口小图标，
+                // 过大/未拆分的小图标会被它忽略并回落成系统默认图标。
+                try { Icon = new Icon(trayIcon, 16, 16); }
+                catch (Exception) { Icon = trayIcon; }
                 _tray.Text = Brand.Name + " " + Brand.Version;
                 _tray.ContextMenuStrip = menu;
                 _tray.DoubleClick += delegate { RestoreFromTray(); };
@@ -2833,7 +2836,8 @@ namespace Vela
 
             _lblAdminState = Big(host, c2, 18, 50);
             _lblAdminDetail = Small(host, c2, 18, 76, 214);
-            _btnReAdmin = new Btn { Text = "以管理员重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(126, 38, 106, 26), Font = T.F(8.3f) };
+            _btnReAdmin = new Btn { Text = "提权重启", Kind = Btn.Style.Ghost, Bounds = new Rectangle(166, 36, 78, 28), Font = T.F(8.5f) };
+            _btnReAdmin.Tag = "以管理员身份重新启动 Vela";
             _btnReAdmin.Click += delegate { RestartAsAdmin(); };
             c2.Controls.Add(_btnReAdmin);
 
